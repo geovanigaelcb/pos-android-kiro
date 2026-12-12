@@ -56,7 +56,7 @@ fun CategoryTabBar(
                 if (tabPositions.isNotEmpty()) {
                     TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(tabPositions[selectedIndex]),
-                        color = MaterialTheme.colorScheme.primaryContainer // suppress indicator by matching container
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
             },
@@ -70,7 +70,7 @@ fun CategoryTabBar(
                     text = {
                         Text(
                             text = category?.name ?: "TODO",
-                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = if (isSelected) 1f else 0.7f),
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                         )
                     }

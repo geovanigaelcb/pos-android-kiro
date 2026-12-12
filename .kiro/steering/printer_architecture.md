@@ -18,7 +18,7 @@ Un alta nueva usa: nombre `Nueva impresora`, IP vacía, puerto `9100`, papel `80
 
 En API 37 o superior, `PrinterScreen` solicita en runtime `android.permission.ACCESS_LOCAL_NETWORK`; en versiones anteriores inicia directamente. El manifest declara `INTERNET`, `ACCESS_NETWORK_STATE` y `ACCESS_LOCAL_NETWORK`. Si se deniega el permiso, se informa el error y no se escanea.
 
-`LanPrinterDiscovery` toma la primera IPv4 privada activa (`10/8`, `172.16/12` o `192.168/16`) y escanea su subred `/24`: hosts `1..254`, omitiendo la IP local. Usa el puerto del borrador; su default es `9100`. Ejecuta como máximo 32 probes TCP concurrentes, con timeout de conexión de 250 ms, y devuelve las IP ordenadas numéricamente cuyo puerto aceptó la conexión. El resultado es solo una lista de puertos abiertos: no garantiza que el host sea una impresora ni que hable ESC/POS.
+`LanPrinterDiscovery` toma la primera IPv4 privada activa (`10/8`, `172.16/12` o `192.168/16`) y escanea su subred `/24`: hosts `1..254`, omitiendo la IP local. Usa el puerto del borrador; su default es `9100`. Prioriza las interfaces Wi-Fi/Ethernet. Ejecuta como máximo 64 probes TCP concurrentes, con timeout de conexión de 1.000 ms (si no encuentra nada, repite una vez con 2.000 ms), y devuelve las IP ordenadas numéricamente cuyo puerto aceptó la conexión. El resultado es solo una lista de puertos abiertos: no garantiza que el host sea una impresora ni que hable ESC/POS.
 
 ## 4. Complete Order: fan-out secuencial
 

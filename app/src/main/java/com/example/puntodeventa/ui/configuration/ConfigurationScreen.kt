@@ -266,7 +266,7 @@ private fun CategoryTabsRow(
                 text = {
                     Text(
                         text = category.name,
-                        color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = if (isSelected) 1f else 0.7f),
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                     )
                 }
@@ -282,7 +282,7 @@ private fun CategoryTabsRow(
             indicator = { tabPositions ->
                 TabRowDefaults.SecondaryIndicator(
                     modifier = Modifier.tabIndicatorOffset(tabPositions[selectedIndex]),
-                    color = MaterialTheme.colorScheme.primaryContainer   // suppress pill by matching container color
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             },
             modifier = modifier.fillMaxWidth()
@@ -298,7 +298,7 @@ private fun CategoryTabsRow(
                 if (tabPositions.isNotEmpty()) {
                     TabRowDefaults.SecondaryIndicator(
                         modifier = Modifier.tabIndicatorOffset(tabPositions[selectedIndex]),
-                        color = MaterialTheme.colorScheme.primaryContainer   // suppress pill by matching container color
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
                     )
                 }
             },

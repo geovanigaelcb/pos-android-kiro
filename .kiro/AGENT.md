@@ -158,7 +158,7 @@ Ojo: `NavDestination.Settings` renderiza `ConfigurationScreen`, no `SettingsScre
   puerto, papel 58/80, autocorte y protocolo; defaults
   de alta: `Nueva impresora`, IP vacía, 9100, 80 mm, autocorte, ESC/POS y activa.
 - Discovery: `LanPrinterDiscovery` escanea la `/24` de una IPv4 privada activa, hosts 1..254 (excepto
-  la IP local), en el puerto del borrador/default 9100, con 32 probes concurrentes y timeout 250 ms.
+  la IP local), en el puerto del borrador/default 9100, con 64 probes concurrentes y timeout 1.000 ms (segunda pasada de 2.000 ms si no hay resultados), priorizando Wi-Fi/Ethernet.
   Solo detecta puertos TCP abiertos: **no garantiza ESC/POS ni que el host sea una impresora**.
   `ACCESS_LOCAL_NETWORK` se solicita en runtime desde API 37; el manifest también declara
   `INTERNET` y `ACCESS_NETWORK_STATE`.

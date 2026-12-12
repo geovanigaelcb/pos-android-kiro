@@ -14,11 +14,14 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -49,6 +52,22 @@ fun ControlPanel(
     onPrinterMenuClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    // The panel is painted with primaryContainer, so controls need its matching "on" color to be readable.
+    val onPanel = MaterialTheme.colorScheme.onPrimaryContainer
+    val fieldColors = OutlinedTextFieldDefaults.colors(
+        focusedTextColor = onPanel,
+        unfocusedTextColor = onPanel,
+        errorTextColor = onPanel,
+        focusedLabelColor = onPanel,
+        unfocusedLabelColor = onPanel.copy(alpha = 0.8f),
+        focusedBorderColor = onPanel,
+        unfocusedBorderColor = onPanel.copy(alpha = 0.6f),
+        cursorColor = onPanel
+    )
+    val outlinedColors = ButtonDefaults.outlinedButtonColors(
+        contentColor = onPanel,
+        disabledContentColor = onPanel.copy(alpha = 0.6f)
+    )
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -77,12 +96,14 @@ fun ControlPanel(
                 )
             }
             OutlinedButton(
+                colors = outlinedColors,
                 onClick = onPrinterMenuClick,
                 modifier = Modifier.semantics { contentDescription = "Menú de impresoras" }
             ) { Text("Impresoras") }
         }
 
         OutlinedTextField(
+            colors = fieldColors,
             value = state.draft.name,
             onValueChange = onNameChange,
             label = { Text("Nombre") },
@@ -90,6 +111,7 @@ fun ControlPanel(
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
+            colors = fieldColors,
             value = state.draft.ipAddress,
             onValueChange = onIpAddressChange,
             label = { Text("IP") },
@@ -102,6 +124,7 @@ fun ControlPanel(
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
+            colors = fieldColors,
             value = state.portInput,
             onValueChange = onPortChange,
             label = { Text("Puerto") },
@@ -121,6 +144,7 @@ fun ControlPanel(
                     selected = state.draft.paperSize == size,
                     onClick = { onPaperSizeChange(size) },
                     label = { Text("$size mm") },
+                    colors = FilterChipDefaults.filterChipColors(labelColor = onPanel),
                     modifier = Modifier.semantics { contentDescription = "Papel $size milímetros" }
                 )
             }
@@ -138,6 +162,7 @@ fun ControlPanel(
             )
         }
         OutlinedTextField(
+            colors = fieldColors,
             value = state.draft.protocol,
             onValueChange = onProtocolChange,
             label = { Text("Protocolo/Modelo") },
@@ -146,6 +171,7 @@ fun ControlPanel(
         )
 
         OutlinedButton(
+            colors = outlinedColors,
             onClick = onDiscoverClick,
             enabled = !state.isDiscovering,
             modifier = Modifier.fillMaxWidth()

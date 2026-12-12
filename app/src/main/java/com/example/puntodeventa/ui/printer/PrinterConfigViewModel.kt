@@ -16,7 +16,8 @@ import kotlinx.coroutines.launch
 
 class PrinterConfigViewModel(
     private val prefsRepository: PrinterPreferencesRepository,
-    private val discover: suspend (Int) -> List<String> = LanPrinterDiscovery::scan
+    private val discover: suspend (Int) -> List<String> = LanPrinterDiscovery::scan,
+    private val activeSubnet: () -> String? = LanPrinterDiscovery::activeSubnet
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(loadInitialState())
@@ -238,7 +239,7 @@ class PrinterConfigViewModel(
                     _uiState.value = _uiState.value.copy(
                         isDiscovering = false,
                         discoveredIps = ips,
-                        statusMessage = if (ips.isEmpty()) "No se encontraron impresoras" else "${ips.size} impresora(s) encontrada(s)"
+                        statusMessage = if (ips.isEmpty()) noPrintersMessage() else "${ips.size} impresora(s) encontrada(s)"
                     )
                 }
                 .onFailure { error ->
@@ -246,6 +247,12 @@ class PrinterConfigViewModel(
                     reportError("No se pudo buscar impresoras: ${error.message.orEmpty()}")
                 }
         }
+    }
+
+    private fun noPrintersMessage(): String {
+        val subnet = activeSubnet()
+            ?: return "No se encontraron impresoras: conecta la tablet a la red Wi-Fi de la impresora"
+        return "No se encontraron impresoras en la red $subnet. Revisa que esté encendida y en esa misma red"
     }
 
     fun selectDiscoveredIp(ipAddress: String) = updateIpAddress(ipAddress)
