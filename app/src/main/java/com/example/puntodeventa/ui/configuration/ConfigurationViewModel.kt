@@ -59,7 +59,7 @@ class ConfigurationViewModel(
     private val categoryRepository: CategoryRepository,
     private val productRepository: ProductRepository,
     private val catalogJsonRepository: CatalogJsonRepository,
-    private val menuId: String
+    val menuId: String
 ) : ViewModel() {
 
     // ── Internal mutable state ────────────────────────────────────────────────

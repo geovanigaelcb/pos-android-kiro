@@ -50,6 +50,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.puntodeventa.ui.ai.AiAddDialog
+import com.example.puntodeventa.ui.ai.AiAddViewModel
 import com.example.puntodeventa.data.model.Category
 import com.example.puntodeventa.data.model.Product
 import com.example.puntodeventa.ui.newproduct.NewProductModal
@@ -68,6 +71,8 @@ fun ConfigurationScreen(
     val context = LocalContext.current
 
     var showModal by remember { mutableStateOf(false) }
+
+    val aiViewModel: AiAddViewModel = viewModel(factory = AiAddViewModel.Factory(context.applicationContext))
 
     // ── SAF Launchers ─────────────────────────────────────────────────────────
 
@@ -123,6 +128,7 @@ fun ConfigurationScreen(
             searchQuery = uiState.searchQuery,
             onQueryChange = { viewModel.updateSearchQuery(it) },
             onNuevoProductoClick = { showModal = true },
+            onAgregarConIaClick = aiViewModel::open,
             onModificarJsonClick = { viewModel.openJsonEditor() },
             onImportarJsonClick = {
                 importLauncher.launch(arrayOf("application/json", "*/*"))
@@ -192,6 +198,8 @@ fun ConfigurationScreen(
             }
         }
     }
+
+    AiAddDialog(viewModel = aiViewModel, menuId = viewModel.menuId)
 
     if (showModal) {
         NewProductModal(
@@ -324,6 +332,7 @@ private fun ActionBarRow(
     onModificarJsonClick: () -> Unit,
     onImportarJsonClick: () -> Unit,
     onExportarJsonClick: () -> Unit,
+    onAgregarConIaClick: () -> Unit,
     isExporting: Boolean = false,
     isImporting: Boolean = false,
     modifier: Modifier = Modifier
@@ -396,6 +405,14 @@ private fun ActionBarRow(
                 color = MaterialTheme.colorScheme.primary,
                 fontSize = 12.sp
             )
+        }
+
+        OutlinedButton(
+            onClick = onAgregarConIaClick,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimaryContainer),
+            modifier = Modifier.padding(start = 8.dp)
+        ) {
+            Text(text = "Agregar con IA", color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 12.sp)
         }
 
         // Filled button: Nuevo Producto

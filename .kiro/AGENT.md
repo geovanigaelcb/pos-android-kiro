@@ -46,7 +46,7 @@ Flujo funcional completo hoy:
 | Navegación | **Sin Navigation Compose**: `mutableStateOf<NavDestination>` + `when` |
 | Tests (JVM) | JUnit4 `4.13.2`, kotest `5.9.1` (property), MockK `1.13.14`, Turbine `1.2.0`, coroutines-test — `useJUnitPlatform()` |
 | Tests (device) | androidx-junit `1.3.0`, espresso `3.7.0`, `room-testing`, `compose-ui-test-junit4` |
-| Red | Sockets TCP crudos; permisos `INTERNET`, `ACCESS_NETWORK_STATE` y `ACCESS_LOCAL_NETWORK` (runtime desde API 37). Sin Retrofit/OkHttp, Bluetooth ni USB |
+| Red | Sockets TCP crudos; permisos `INTERNET`, `ACCESS_NETWORK_STATE` y `ACCESS_LOCAL_NETWORK` (runtime desde API 37). Sin Retrofit/OkHttp, Bluetooth ni USB. **Agregar con IA** (`data/ai`, `ui/ai`, `AiCatalogSaver`): REST a Gemini (`gemini-flash-latest`) con la clave del usuario; solo agrega productos, nunca reemplaza |
 
 ---
 

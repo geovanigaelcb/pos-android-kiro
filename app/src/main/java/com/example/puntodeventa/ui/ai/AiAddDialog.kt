@@ -1,0 +1,288 @@
+package com.example.puntodeventa.ui.ai
+
+import android.net.Uri
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.content.FileProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.puntodeventa.data.ai.DraftGroup
+import com.example.puntodeventa.data.ai.DraftOption
+import com.example.puntodeventa.data.ai.DraftProduct
+import com.example.puntodeventa.data.ai.parsePrice
+import java.io.File
+
+/** "Agregar con IA": capture text and photos, review what the model found, then add it to the menu. */
+@Composable
+fun AiAddDialog(viewModel: AiAddViewModel, menuId: String) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    LaunchedEffect(state.savedCount) {
+        state.savedCount?.let {
+            Toast.makeText(context, "$it producto(s) agregado(s)", Toast.LENGTH_LONG).show()
+            viewModel.clearSavedCount()
+        }
+    }
+
+    var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
+    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
+        if (taken) cameraUri?.let { viewModel.addPhotos(listOf(Uri.parse(it))) }
+    }
+    val gallery = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)
+    ) { viewModel.addPhotos(it) }
+
+    if (!state.isOpen) return
+
+    Dialog(
+        onDismissRequest = viewModel::close,
+        // Outside taps and Back must not throw away what the user is reviewing.
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnClickOutside = false,
+            dismissOnBackPress = false
+        )
+    ) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Agregar con IA", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
+                    if (state.hasKey && !state.editingKey) TextButton(onClick = viewModel::editKey) { Text("Cambiar clave") }
+                    TextButton(onClick = viewModel::close) { Text("Cerrar") }
+                }
+                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+
+                when {
+                    !state.hasKey || state.editingKey -> KeyForm(viewModel::saveKey)
+                    state.drafts.isNotEmpty() -> Review(
+                        drafts = state.drafts,
+                        busy = state.isBusy,
+                        onChange = viewModel::updateDraft,
+                        onBack = viewModel::discardDrafts,
+                        onSave = { viewModel.save(menuId) }
+                    )
+                    else -> Column(
+                        Modifier.verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        OutlinedTextField(
+                            value = state.text,
+                            onValueChange = viewModel::setText,
+                            label = { Text("Describe tus productos (o solo toma fotos)") },
+                            placeholder = { Text("Ej. Tacos de bistec y chorizo a 16, con o sin cebolla") },
+                            minLines = 3,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                enabled = state.photos.size < MAX_PHOTOS && !state.isBusy,
+                                onClick = {
+                                    val folder = File(context.cacheDir, "ai_photos").apply { mkdirs() }
+                                    val file = File(folder, "foto_${System.currentTimeMillis()}.jpg")
+                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                                    cameraUri = uri.toString()
+                                    runCatching { camera.launch(uri) }.onFailure {
+                                        Toast.makeText(context, "No se encontró una cámara", Toast.LENGTH_LONG).show()
+                                    }
+                                }
+                            ) { Text("Tomar foto") }
+                            OutlinedButton(
+                                enabled = state.photos.size < MAX_PHOTOS && !state.isBusy,
+                                onClick = {
+                                    gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                }
+                            ) { Text("Elegir de galería") }
+                        }
+                        state.photos.forEachIndexed { index, uri ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("Foto ${index + 1} lista")
+                                TextButton(onClick = { viewModel.removePhoto(uri) }) { Text("Quitar") }
+                            }
+                        }
+                        Text(
+                            "El texto y las fotos se envían a Google. En la capa gratuita puede usarlos para " +
+                                "mejorar sus productos: no incluyas datos de clientes.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Button(
+                            enabled = !state.isBusy && (state.text.isNotBlank() || state.photos.isNotEmpty()),
+                            onClick = { viewModel.generate(context, menuId) }
+                        ) {
+                            if (state.isBusy) CircularProgressIndicator(Modifier.padding(end = 8.dp).width(20.dp))
+                            Text(if (state.isBusy) "Generando…" else "Generar productos")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun KeyForm(onSave: (String) -> Unit) {
+    var key by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Pega tu clave de Gemini. Se crea gratis en aistudio.google.com/apikey y se guarda solo en esta tablet.")
+        OutlinedTextField(
+            value = key,
+            onValueChange = { key = it },
+            label = { Text("Clave de Gemini") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(onClick = { onSave(key) }, enabled = key.isNotBlank()) { Text("Guardar clave") }
+    }
+}
+
+@Composable
+private fun Review(
+    drafts: List<DraftProduct>,
+    busy: Boolean,
+    onChange: (Int, DraftProduct) -> Unit,
+    onBack: () -> Unit,
+    onSave: () -> Unit
+) {
+    val selected = drafts.filter { it.include }
+    val incomplete = selected.count { !it.isComplete }
+
+    Column(Modifier.fillMaxSize()) {
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            itemsIndexed(drafts) { index, draft ->
+                ProductReview(draft) { onChange(index, it) }
+            }
+        }
+        if (incomplete > 0) {
+            Text("Faltan precios o datos en $incomplete producto(s)", color = MaterialTheme.colorScheme.error)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onBack, enabled = !busy) { Text("Volver") }
+            Button(onClick = onSave, enabled = !busy && selected.isNotEmpty() && incomplete == 0) {
+                Text("Agregar ${selected.size} producto(s)")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProductReview(draft: DraftProduct, onChange: (DraftProduct) -> Unit) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = draft.include,
+                    enabled = !draft.alreadyExists,
+                    onCheckedChange = { onChange(draft.copy(include = it)) }
+                )
+                Text(
+                    "${draft.emoji} ${draft.name}" + if (draft.alreadyExists) " (ya existe)" else "",
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+            if (!draft.include) return@Column
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Field("Nombre", draft.name, Modifier.weight(2f)) { onChange(draft.copy(name = it)) }
+                Field("Categoría", draft.category, Modifier.weight(2f)) { onChange(draft.copy(category = it)) }
+                PriceField("Precio $", draft.price, required = true, Modifier.weight(1f)) {
+                    onChange(draft.copy(price = it))
+                }
+            }
+            Field("¿Qué tiene?", draft.description, Modifier.fillMaxWidth()) { onChange(draft.copy(description = it)) }
+
+            draft.groups.forEachIndexed { groupIndex, group ->
+                fun replace(updated: DraftGroup) = onChange(
+                    draft.copy(groups = draft.groups.mapIndexed { i, old -> if (i == groupIndex) updated else old })
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Field("Grupo de opciones", group.name, Modifier.weight(1f)) { replace(group.copy(name = it)) }
+                    FilterChip(selected = !group.multiple, onClick = { replace(group.copy(multiple = false)) }, label = { Text("Elegir una") })
+                    FilterChip(selected = group.multiple, onClick = { replace(group.copy(multiple = true)) }, label = { Text("Varias") })
+                    TextButton(onClick = { onChange(draft.copy(groups = draft.groups.filterIndexed { i, _ -> i != groupIndex })) }) {
+                        Text("Quitar")
+                    }
+                }
+                group.options.forEachIndexed { optionIndex, option ->
+                    fun replaceOption(updated: DraftOption) = replace(
+                        group.copy(options = group.options.mapIndexed { i, old -> if (i == optionIndex) updated else old })
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Field("Opción", option.name, Modifier.weight(3f)) { replaceOption(option.copy(name = it)) }
+                        PriceField("Extra $", option.extraPrice, required = false, Modifier.weight(1f)) {
+                            replaceOption(option.copy(extraPrice = it))
+                        }
+                        TextButton(onClick = { replace(group.copy(options = group.options.filterIndexed { i, _ -> i != optionIndex })) }) {
+                            Text("Quitar")
+                        }
+                    }
+                }
+                TextButton(onClick = { replace(group.copy(options = group.options + DraftOption("", ""))) }) {
+                    Text("Agregar opción")
+                }
+            }
+            TextButton(onClick = {
+                onChange(draft.copy(groups = draft.groups + DraftGroup("Extras", true, listOf(DraftOption("", "")))))
+            }) { Text("Agregar grupo de extras") }
+        }
+    }
+}
+
+@Composable
+private fun Field(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) {
+    OutlinedTextField(value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true, modifier = modifier)
+}
+
+@Composable
+private fun PriceField(label: String, value: String, required: Boolean, modifier: Modifier, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        label = { Text(label) },
+        singleLine = true,
+        isError = if (value.isBlank()) required else parsePrice(value) == null,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = modifier
+    )
+}
