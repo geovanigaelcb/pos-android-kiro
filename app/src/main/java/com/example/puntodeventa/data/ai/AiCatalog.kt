@@ -19,13 +19,15 @@ data class AiResponse(val products: List<AiProduct> = emptyList())
 
 @Serializable
 data class AiProduct(
+    /** Reference of the product being changed ("E3", "D1"); empty for a new one. */
+    val ref: String = "",
     val category: String = "",
     val emoji: String = "",
     val name: String = "",
-    val description: String = "",
+    val description: String? = null,
     /** Null when the photo or text does not state a price; the user must type it. */
     val price: Double? = null,
-    val groups: List<AiGroup> = emptyList()
+    val groups: List<AiGroup>? = null
 )
 
 @Serializable
@@ -45,10 +47,16 @@ object AiCatalogProtocol {
 
     private val PROMPT = """
         Eres el asistente de un punto de venta de comida. A partir de las fotos y del texto del usuario,
-        lista los productos a vender. Responde SOLO con JSON con esta forma:
-        {"products":[{"category":"","emoji":"","name":"","description":"","price":null,
+        agregas productos nuevos o modificas los de la lista "Productos actuales". Responde SOLO con JSON:
+        {"products":[{"ref":"","category":"","emoji":"","name":"","description":"","price":null,
         "groups":[{"name":"","selectionType":"single_option","options":[{"name":"","extraPrice":null}]}]}]}
         Reglas:
+        - Devuelve SOLO los productos nuevos o los que cambian. Los demás no los incluyas.
+        - Para cambiar un producto usa su "ref" y devuelve su estado final COMPLETO: nombre, precio,
+          descripción y todos sus grupos, incluso lo que no cambia. Para uno nuevo deja "ref" vacío.
+        - "Todos los tacos" o similar significa cada producto de la lista que corresponda.
+        - Si piden un precio total o final, ese es price. Si piden un extra con costo, va en extraPrice.
+        - No puedes borrar productos.
         - Escribe en español. No inventes productos que no aparezcan.
         - price y extraPrice son números sin símbolo. Si no se ven ni se dicen, usa null. Nunca los inventes.
         - description: qué lleva el producto, solo si se ve o se dice; si no, "".
@@ -57,7 +65,12 @@ object AiCatalogProtocol {
         - Usa una de las categorías existentes cuando corresponda.
     """.trimIndent()
 
-    fun requestBody(userText: String, jpegBase64: List<String>, existingCategories: List<String>): String =
+    fun requestBody(
+        userText: String,
+        jpegBase64: List<String>,
+        existingCategories: List<String>,
+        currentProducts: List<AiProduct> = emptyList()
+    ): String =
         buildJsonObject {
             putJsonArray("contents") {
                 addJsonObject {
@@ -66,6 +79,10 @@ object AiCatalogProtocol {
                         addJsonObject { put("text", PROMPT) }
                         addJsonObject {
                             put("text", "Categorías existentes: ${existingCategories.joinToString().ifBlank { "ninguna" }}")
+                        }
+                        if (currentProducts.isNotEmpty()) addJsonObject {
+                            val list = json.encodeToString(AiResponse.serializer(), AiResponse(currentProducts))
+                            put("text", "Productos actuales: $list")
                         }
                         if (userText.isNotBlank()) addJsonObject { put("text", "Texto del usuario: $userText") }
                         jpegBase64.forEach { image ->
@@ -103,7 +120,7 @@ object AiCatalogProtocol {
         val response = runCatching {
             json.decodeFromString(AiResponse.serializer(), text.substring(start, end + 1))
         }.getOrElse { throw IllegalStateException("La respuesta de la IA no se pudo leer. Intenta de nuevo.") }
-        return response.products.filter { it.name.isNotBlank() }
+        return response.products.filter { it.name.isNotBlank() || it.ref.isNotBlank() }
     }
 
     /** Human readable message for a failed HTTP call. */

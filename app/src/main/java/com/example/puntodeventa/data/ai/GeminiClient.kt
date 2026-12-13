@@ -13,9 +13,10 @@ class GeminiClient(private val model: String = DEFAULT_MODEL) {
         apiKey: String,
         userText: String,
         jpegBase64: List<String>,
-        existingCategories: List<String>
+        existingCategories: List<String>,
+        currentProducts: List<AiProduct>
     ): List<AiProduct> = withContext(Dispatchers.IO) {
-        val body = AiCatalogProtocol.requestBody(userText, jpegBase64, existingCategories)
+        val body = AiCatalogProtocol.requestBody(userText, jpegBase64, existingCategories, currentProducts)
         val connection = URL("$BASE_URL/$model:generateContent").openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"

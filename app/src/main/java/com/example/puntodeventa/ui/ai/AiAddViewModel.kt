@@ -13,7 +13,8 @@ import androidx.lifecycle.viewModelScope
 import com.example.puntodeventa.data.ai.AiKeyStore
 import com.example.puntodeventa.data.ai.DraftProduct
 import com.example.puntodeventa.data.ai.GeminiClient
-import com.example.puntodeventa.data.ai.toDrafts
+import com.example.puntodeventa.data.ai.applyChanges
+import com.example.puntodeventa.data.ai.promptProducts
 import com.example.puntodeventa.data.local.AppDatabase
 import com.example.puntodeventa.data.repository.AiCatalogSaver
 import kotlinx.coroutines.CancellationException
@@ -38,6 +39,7 @@ data class AiAddUiState(
     val isBusy: Boolean = false,
     val error: String? = null,
     val drafts: List<DraftProduct> = emptyList(),
+    val followUp: String = "",
     val savedCount: Int? = null
 )
 
@@ -70,27 +72,45 @@ class AiAddViewModel(
     fun removePhoto(uri: Uri) = _uiState.update { it.copy(photos = it.photos - uri) }
     fun discardDrafts() = _uiState.update { it.copy(drafts = emptyList(), error = null) }
 
+    fun setFollowUp(value: String) = _uiState.update { it.copy(followUp = value) }
+
     fun updateDraft(index: Int, draft: DraftProduct) = _uiState.update { state ->
         state.copy(drafts = state.drafts.mapIndexed { i, old -> if (i == index) draft else old })
     }
 
     fun generate(context: Context, menuId: String) {
         val state = _uiState.value
-        if (state.isBusy || (state.text.isBlank() && state.photos.isEmpty())) return
+        if (state.text.isBlank() && state.photos.isEmpty()) return
         val appContext = context.applicationContext
+        ask(menuId, state.text) { state.photos.map { encodeJpeg(appContext, it) } }
+    }
+
+    /** Asks for more changes on top of the list being reviewed. */
+    fun refine(menuId: String) {
+        val request = _uiState.value.followUp
+        if (request.isNotBlank()) ask(menuId, request) { emptyList() }
+    }
+
+    private fun ask(menuId: String, request: String, images: () -> List<String>) {
+        val state = _uiState.value
+        if (state.isBusy) return
         _uiState.update { it.copy(isBusy = true, error = null) }
         job = viewModelScope.launch {
             try {
-                val images = withContext(Dispatchers.IO) { state.photos.map { encodeJpeg(appContext, it) } }
-                val products = client.extractProducts(
-                    keyStore.get(), state.text, images, saver.categoryNames(menuId)
+                val encoded = withContext(Dispatchers.IO) { images() }
+                val existing = saver.existingProducts(menuId)
+                val changes = client.extractProducts(
+                    keyStore.get(), request, encoded, saver.categoryNames(menuId),
+                    promptProducts(state.drafts, existing)
                 )
-                val drafts = toDrafts(products, saver.existingProducts(menuId))
+                val drafts = applyChanges(state.drafts, existing, changes)
+                // Edits typed while waiting would be overwritten, so the screen blocks them.
                 _uiState.update {
                     it.copy(
                         isBusy = false,
                         drafts = drafts,
-                        error = if (drafts.isEmpty()) "No encontré productos. Prueba con otra foto o descríbelos" else null
+                        followUp = "",
+                        error = if (drafts == state.drafts) "La IA no propuso cambios. Intenta decirlo de otra forma" else null
                     )
                 }
             } catch (e: CancellationException) {
@@ -100,14 +120,13 @@ class AiAddViewModel(
             }
         }
     }
-
     fun save(menuId: String) {
         val state = _uiState.value
         if (state.isBusy) return
         _uiState.update { it.copy(isBusy = true, error = null) }
         job = viewModelScope.launch {
             try {
-                val count = saver.add(menuId, state.drafts)
+                val count = saver.save(menuId, state.drafts)
                 _uiState.value = AiAddUiState(savedCount = count)
             } catch (e: CancellationException) {
                 throw e

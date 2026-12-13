@@ -9,7 +9,7 @@ class AiCatalogTest : FunSpec({
     test("reads products and keeps unknown prices empty") {
         val body = """{"candidates":[{"content":{"parts":[{"text":"{\"products\":[{\"category\":\"Tacos\",\"name\":\"Taco de Pastor\",\"price\":null,\"groups\":[{\"name\":\"Salsa\",\"selectionType\":\"single_option\",\"options\":[{\"name\":\"Verde\",\"extraPrice\":null}]}]}]}"}]}}]}"""
 
-        val draft = toDrafts(AiCatalogProtocol.parseResponse(body), emptyMap()).single()
+        val draft = applyChanges(emptyList(), emptyList(), AiCatalogProtocol.parseResponse(body)).single()
 
         draft.price shouldBe ""
         draft.isComplete shouldBe false
@@ -17,17 +17,52 @@ class AiCatalogTest : FunSpec({
         draft.copy(price = "18,50").isComplete shouldBe true
     }
 
-    test("existing products are left unchecked") {
-        val drafts = toDrafts(
-            listOf(AiProduct(category = "Tacos", name = " taco de bistec ", price = 16.0)),
-            mapOf("tacos" to setOf("taco de bistec"))
+    val taco = ExistingProduct(
+        "id-1",
+        DraftProduct(
+            true, false, "Tacos", "🌮", "Taco de Bistec", "Con cebolla", "16",
+            listOf(DraftGroup("Extras", true, listOf(DraftOption("Cebolla", "0"))))
         )
+    )
+
+    test("a repeated product without reference is left unchecked") {
+        val drafts = applyChanges(emptyList(), listOf(taco), listOf(AiProduct(category = "tacos", name = " taco de bistec ")))
 
         drafts.single().alreadyExists shouldBe true
         drafts.single().include shouldBe false
-        drafts.single().price shouldBe "16"
     }
 
+    test("changes an existing product and keeps what was not mentioned") {
+        val change = AiProduct(
+            ref = "E1",
+            groups = listOf(AiGroup("Extras", "multiple_checkboxes", listOf(AiOption("Queso", 5.0))))
+        )
+
+        val draft = applyChanges(emptyList(), listOf(taco), listOf(change)).single()
+
+        draft.existingId shouldBe "id-1"
+        draft.price shouldBe "16"
+        draft.description shouldBe "Con cebolla"
+        describeChanges(draft.before!!, draft) shouldBe listOf("Quita Extras: Cebolla", "Agrega Extras: Queso (+5)")
+    }
+
+    test("a follow up edits the pending draft instead of duplicating it") {
+        val first = applyChanges(emptyList(), emptyList(), listOf(AiProduct(category = "Bebidas", name = "Agua")))
+        val second = applyChanges(first, emptyList(), listOf(AiProduct(ref = "D1", price = 10.0)))
+
+        second.single().name shouldBe "Agua"
+        second.single().price shouldBe "10"
+    }
+
+    test("a product returned without changes is not listed") {
+        applyChanges(emptyList(), listOf(taco), listOf(AiProduct(ref = "E1"))) shouldBe emptyList()
+    }
+
+    test("pending modifications are not sent twice") {
+        val drafts = applyChanges(emptyList(), listOf(taco), listOf(AiProduct(ref = "E1", price = 18.0)))
+
+        promptProducts(drafts, listOf(taco)).map { it.ref } shouldBe listOf("D1")
+    }
     test("negative or unreadable prices are rejected") {
         parsePrice("-1") shouldBe null
         parsePrice("diez") shouldBe null

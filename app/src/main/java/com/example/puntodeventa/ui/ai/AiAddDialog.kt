@@ -50,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.puntodeventa.data.ai.DraftGroup
 import com.example.puntodeventa.data.ai.DraftOption
 import com.example.puntodeventa.data.ai.DraftProduct
+import com.example.puntodeventa.data.ai.describeChanges
 import com.example.puntodeventa.data.ai.parsePrice
 import java.io.File
 
@@ -61,7 +62,7 @@ fun AiAddDialog(viewModel: AiAddViewModel, menuId: String) {
 
     LaunchedEffect(state.savedCount) {
         state.savedCount?.let {
-            Toast.makeText(context, "$it producto(s) agregado(s)", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "$it producto(s) guardado(s)", Toast.LENGTH_LONG).show()
             viewModel.clearSavedCount()
         }
     }
@@ -99,6 +100,9 @@ fun AiAddDialog(viewModel: AiAddViewModel, menuId: String) {
                     state.drafts.isNotEmpty() -> Review(
                         drafts = state.drafts,
                         busy = state.isBusy,
+                        followUp = state.followUp,
+                        onFollowUpChange = viewModel::setFollowUp,
+                        onRefine = { viewModel.refine(menuId) },
                         onChange = viewModel::updateDraft,
                         onBack = viewModel::discardDrafts,
                         onSave = { viewModel.save(menuId) }
@@ -110,8 +114,8 @@ fun AiAddDialog(viewModel: AiAddViewModel, menuId: String) {
                         OutlinedTextField(
                             value = state.text,
                             onValueChange = viewModel::setText,
-                            label = { Text("Describe tus productos (o solo toma fotos)") },
-                            placeholder = { Text("Ej. Tacos de bistec y chorizo a 16, con o sin cebolla") },
+                            label = { Text("Describe productos nuevos o pide cambios (o toma fotos)") },
+                            placeholder = { Text("Ej. A todos los tacos agrega queso por 5 pesos y quita la cebolla") },
                             minLines = 3,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -151,7 +155,7 @@ fun AiAddDialog(viewModel: AiAddViewModel, menuId: String) {
                             onClick = { viewModel.generate(context, menuId) }
                         ) {
                             if (state.isBusy) CircularProgressIndicator(Modifier.padding(end = 8.dp).width(20.dp))
-                            Text(if (state.isBusy) "Generando…" else "Generar productos")
+                            Text(if (state.isBusy) "Pensando…" else "Generar")
                         }
                     }
                 }
@@ -182,6 +186,9 @@ private fun KeyForm(onSave: (String) -> Unit) {
 private fun Review(
     drafts: List<DraftProduct>,
     busy: Boolean,
+    followUp: String,
+    onFollowUpChange: (String) -> Unit,
+    onRefine: () -> Unit,
     onChange: (Int, DraftProduct) -> Unit,
     onBack: () -> Unit,
     onSave: () -> Unit
@@ -192,7 +199,14 @@ private fun Review(
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(drafts) { index, draft ->
-                ProductReview(draft) { onChange(index, it) }
+                ProductReview(draft) { if (!busy) onChange(index, it) }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Field("Pídele más cambios a la IA", followUp, Modifier.weight(1f), onFollowUpChange)
+            OutlinedButton(onClick = onRefine, enabled = !busy && followUp.isNotBlank()) {
+                if (busy) CircularProgressIndicator(Modifier.padding(end = 8.dp).width(20.dp))
+                Text(if (busy) "Pensando…" else "Aplicar con IA")
             }
         }
         if (incomplete > 0) {
@@ -201,7 +215,7 @@ private fun Review(
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onBack, enabled = !busy) { Text("Volver") }
             Button(onClick = onSave, enabled = !busy && selected.isNotEmpty() && incomplete == 0) {
-                Text("Agregar ${selected.size} producto(s)")
+                Text("Guardar ${selected.size} producto(s)")
             }
         }
     }
@@ -218,9 +232,16 @@ private fun ProductReview(draft: DraftProduct, onChange: (DraftProduct) -> Unit)
                     onCheckedChange = { onChange(draft.copy(include = it)) }
                 )
                 Text(
-                    "${draft.emoji} ${draft.name}" + if (draft.alreadyExists) " (ya existe)" else "",
+                    "${draft.emoji} ${draft.name}" + when {
+                        draft.existingId != null -> " (se modificará)"
+                        draft.alreadyExists -> " (ya existe)"
+                        else -> " (nuevo)"
+                    },
                     style = MaterialTheme.typography.titleMedium
                 )
+            }
+            draft.before?.let { before ->
+                describeChanges(before, draft).forEach { Text("• $it", color = MaterialTheme.colorScheme.primary) }
             }
             if (!draft.include) return@Column
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

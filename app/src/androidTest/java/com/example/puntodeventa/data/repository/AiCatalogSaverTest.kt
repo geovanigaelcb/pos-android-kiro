@@ -39,7 +39,7 @@ class AiCatalogSaverTest {
         database.categoryDao().insert(CategoryEntity("cat", "Tacos", "menu"))
         database.productDao().insert(ProductEntity("old", "🌮", "Taco de Bistec", "", 16.0, true, "cat"))
 
-        val added = AiCatalogSaver(database).add(
+        val added = AiCatalogSaver(database).save(
             "menu",
             listOf(
                 draft("taco de bistec", "tacos", "99"),
@@ -57,5 +57,29 @@ class AiCatalogSaverTest {
         val pastor = products.first { it.name == "Taco de Pastor" }
         val group = database.customizationGroupDao().getGroupsByProductOnce(pastor.id).single()
         assertEquals(1, database.customizationOptionDao().getOptionsByGroupOnce(group.id).size)
+    }
+
+    @Test
+    fun updatesAnApprovedProductAndReplacesItsOptions() = runBlocking {
+        database.menuItemDao().insert(MenuItemEntity(id = "menu", emoji = "🌮", name = "Tacos"))
+        database.categoryDao().insert(CategoryEntity("cat", "Tacos", "menu"))
+        database.productDao().insert(ProductEntity("old", "🌮", "Taco de Bistec", "", 16.0, false, "cat"))
+        val saver = AiCatalogSaver(database)
+        val before = saver.existingProducts("menu").single()
+        val change = before.draft.copy(
+            price = "20",
+            groups = listOf(DraftGroup("Extras", true, listOf(DraftOption("Queso", "5")))),
+            existingId = before.id
+        )
+
+        assertEquals(1, saver.save("menu", listOf(change)))
+        assertEquals(1, saver.save("menu", listOf(change.copy(price = "22"))))
+
+        val product = database.productDao().getProductsByCategoryOnce("cat").single()
+        assertEquals("old", product.id)
+        assertEquals(22.0, product.basePrice, 0.0)
+        assertEquals(false, product.isActive)
+        val group = database.customizationGroupDao().getGroupsByProductOnce("old").single()
+        assertEquals("Queso", database.customizationOptionDao().getOptionsByGroupOnce(group.id).single().optionName)
     }
 }
