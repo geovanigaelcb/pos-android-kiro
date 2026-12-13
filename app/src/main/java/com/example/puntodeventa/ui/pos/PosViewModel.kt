@@ -36,6 +36,15 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
+/** What the confirmation screen shows after a sale. */
+data class CompletedOrder(
+    val folio: String,
+    val total: Double,
+    val change: Double,
+    val paid: Boolean,
+    val clientTicketText: String
+)
+
 data class PosUiState(
     val categories: List<Category> = emptyList(),
     val selectedCategory: Category? = null,   // null = "TODO" tab
@@ -151,6 +160,48 @@ class PosViewModel(
             products
         } else {
             products.filter { it.name.contains(query, ignoreCase = true) }
+        }
+    }
+
+    /** Every active product of the menu, for category counts, best sellers and editing a line. */
+    val allProducts: StateFlow<List<Product>> = categoriesFlow
+        .flatMapLatest { cats ->
+            if (cats.isEmpty()) flowOf(emptyList())
+            else combine(cats.map { productRepository.getActiveProductsByCategory(it.id) }) { lists ->
+                lists.toList().flatten()
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    private val _completedOrder = MutableStateFlow<CompletedOrder?>(null)
+    val completedOrder: StateFlow<CompletedOrder?> = _completedOrder
+
+    fun dismissCompletedOrder() {
+        _completedOrder.value = null
+    }
+
+    fun reprintCompletedOrder() {
+        val order = _completedOrder.value ?: return
+        viewModelScope.launch {
+            try {
+                printerPreferencesRepository?.getPrinters().orEmpty().filter { it.isActive }.forEach {
+                    EscPosPrinterLan.printTicket(it.ipAddress, order.clientTicketText, it.port, it.paperSize, it.autoCut)
+                }
+            } catch (e: Exception) {
+                _error.value = "Error de impresión: ${e.message}"
+            }
+        }
+    }
+
+    /** Changes the quantity of one line and recalculates its total. */
+    fun changeQuantity(cartItemId: String, delta: Int) {
+        _cartItems.value = _cartItems.value.map { item ->
+            if (item.id != cartItemId || item.isDivider) return@map item
+            val quantity = clampQuantity(item.quantity, delta)
+            item.copy(
+                quantity = quantity,
+                totalPrice = calculateItemTotal(item.basePrice, item.selectedCustomizations.map { it.extraPrice }, quantity)
+            )
         }
     }
 
@@ -479,7 +530,6 @@ class PosViewModel(
 
     /** Returns whether the "Completar Orden" button should be enabled.
      *  Disabled when:
-     *  - customer name is blank (trimmed empty)
      *  - payment status is PAGADO, the tender is cash, and cash received < cart total
      *
      *  Card and transfer payments settle outside the drawer, so the denomination keypad is not part
@@ -488,7 +538,6 @@ class PosViewModel(
     fun isCompletarOrdenEnabled(): Boolean {
         val state = _checkoutState.value
         val cartTotal = _cartItems.value.filter { !it.isDivider }.sumOf { it.totalPrice }
-        if (state.customerName.trim().isEmpty()) return false
         val requiresCash = state.paymentStatus == PaymentStatus.PAGADO &&
             state.paymentMethod == PaymentMethod.CASH
         if (requiresCash && state.cashReceived < cartTotal) return false
@@ -686,6 +735,13 @@ class PosViewModel(
                 )
 
                 // Step 7: Persistence success — reset POS state (Req 13.1-13.5)
+                _completedOrder.value = CompletedOrder(
+                    folio = folio,
+                    total = totalAmount,
+                    change = change,
+                    paid = checkoutState.paymentStatus == PaymentStatus.PAGADO,
+                    clientTicketText = clientTicketText
+                )
                 resetPosState()
             } catch (e: Exception) {
                 // Step 8: Persistence failure — retain state, show error (Req 12.5)

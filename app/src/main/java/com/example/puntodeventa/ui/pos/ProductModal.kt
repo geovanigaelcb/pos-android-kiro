@@ -1,5 +1,12 @@
 package com.example.puntodeventa.ui.pos
 
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -73,7 +80,7 @@ fun ProductModal(
     var extraNotes by remember { mutableStateOf(editingCartItem?.extraNotes ?: "") }
 
     // For "multiple_checkboxes": track selected option IDs per group
-    val checkboxSelections = remember {
+    val checkboxSelections = remember(customizationGroups, customizationOptions) {
         mutableStateMapOf<String, Boolean>().apply {
             if (editingCartItem != null) {
                 val selectedOptionIds = editingCartItem.selectedCustomizations.map { it.optionId }.toSet()
@@ -89,7 +96,7 @@ fun ProductModal(
     }
 
     // For "single_option": track selected option ID per group
-    val radioSelections = remember {
+    val radioSelections = remember(customizationGroups, customizationOptions) {
         mutableStateMapOf<String, String>().apply {
             if (editingCartItem != null) {
                 val selectedOptionIds = editingCartItem.selectedCustomizations.map { it.optionId }.toSet()
@@ -104,244 +111,157 @@ fun ProductModal(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    val selected = buildSelectedCustomizations(
+        customizationGroups = customizationGroups,
+        customizationOptions = customizationOptions,
+        checkboxSelections = checkboxSelections,
+        radioSelections = radioSelections
+    )
+    val totalPrice = calculateItemTotal(product.basePrice, selected.map { it.extraPrice }, quantity)
+
+    // A tall, narrow sheet: options go top to bottom and the quantity stays always in reach.
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface
+            shape = RoundedCornerShape(28.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.width(520.dp).padding(vertical = 12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .padding(24.dp)
-                    .verticalScroll(rememberScrollState())
-            ) {
-                // ── Product info (left side concept in vertical layout) ──────
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = product.emoji,
-                        fontSize = 48.sp
-                    )
+            Column(modifier = Modifier.padding(24.dp)) {
+                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(text = product.emoji, fontSize = 48.sp)
                     Spacer(modifier = Modifier.width(16.dp))
                     Column {
                         Text(
                             text = product.name,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.ExtraBold,
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "$${String.format("%.2f", product.basePrice)}",
-                            fontSize = 16.sp,
+                            text = "${money(product.basePrice)} por pieza",
+                            fontSize = 15.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
-
-                // ── Customization groups (right side concept) ────────────────
-                if (customizationGroups.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(16.dp))
-
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState())
+                ) {
                     customizationGroups.forEach { group ->
-                        val options = customizationOptions[group.id].orEmpty()
-
-                        Text(
-                            text = group.groupName,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(top = 8.dp, bottom = 4.dp)
-                        )
-
-                        when (group.selectionType) {
-                            "multiple_checkboxes" -> {
-                                options.forEach { option ->
-                                    val isChecked = checkboxSelections[option.id] ?: false
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .toggleable(
-                                                value = isChecked,
-                                                role = Role.Checkbox,
-                                                onValueChange = { checked ->
-                                                    checkboxSelections[option.id] = checked
-                                                }
-                                            )
-                                            .padding(vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Checkbox(
-                                            checked = isChecked,
-                                            onCheckedChange = null
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = buildOptionLabel(option),
-                                            fontSize = 14.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                        SectionTitle(group.groupName)
+                        val single = group.selectionType == "single_option"
+                        customizationOptions[group.id].orEmpty().chunked(2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { option ->
+                                    val isSelected =
+                                        if (single) radioSelections[group.id] == option.id
+                                        else checkboxSelections[option.id] == true
+                                    ChoiceRow(
+                                        label = option.optionName,
+                                        price = if (option.extraPrice > 0) "+${money(option.extraPrice)}" else "",
+                                        selected = isSelected,
+                                        modifier = Modifier.weight(1f),
+                                        onClick = {
+                                            if (single) radioSelections[group.id] = option.id
+                                            else checkboxSelections[option.id] = !isSelected
+                                        }
+                                    )
                                 }
+                                if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
                             }
-
-                            "single_option" -> {
-                                val selectedOptionId = radioSelections[group.id]
-                                options.forEach { option ->
-                                    val isSelected = selectedOptionId == option.id
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .selectable(
-                                                selected = isSelected,
-                                                role = Role.RadioButton,
-                                                onClick = {
-                                                    radioSelections[group.id] = option.id
-                                                }
-                                            )
-                                            .padding(vertical = 4.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        RadioButton(
-                                            selected = isSelected,
-                                            onClick = null
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Text(
-                                            text = buildOptionLabel(option),
-                                            fontSize = 14.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
+                        }
+                    }
+                    SectionTitle("Notas rápidas")
+                    QUICK_NOTES.chunked(2).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { note ->
+                                val active = note in noteParts(extraNotes)
+                                ChoiceRow(note, "", active, Modifier.weight(1f)) {
+                                    val parts = noteParts(extraNotes)
+                                    extraNotes = (if (active) parts - note else parts + note)
+                                        .joinToString(", ").take(200)
                                 }
                             }
                         }
                     }
+                    OutlinedTextField(
+                        value = extraNotes,
+                        onValueChange = { if (it.length <= 200) extraNotes = it },
+                        label = { Text("Comentario extra") },
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        maxLines = 2
+                    )
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // ── Extra notes text field ───────────────────────────────────
-                OutlinedTextField(
-                    value = extraNotes,
-                    onValueChange = { newValue ->
-                        if (newValue.length <= 200) {
-                            extraNotes = newValue
-                        }
-                    },
-                    label = { Text("Comentario extra") },
-                    placeholder = { Text("Agregar nota...", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    modifier = Modifier.fillMaxWidth(),
-                    maxLines = 3,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.primary,
-                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface
-                    )
-                )
-
-                Spacer(modifier = Modifier.height(16.dp))
-
-                // ── Quantity selector ────────────────────────────────────────
+                Spacer(modifier = Modifier.height(12.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Button(
-                        onClick = { quantity = clampQuantity(quantity, -1) },
-                        enabled = quantity > 1,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondary,
-                            contentColor = MaterialTheme.colorScheme.onSecondary
-                        ),
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Text("−", fontSize = 20.sp)
-                    }
-
-                    Spacer(modifier = Modifier.width(24.dp))
-
+                    StepButton("−", quantity > 1) { quantity = clampQuantity(quantity, -1) }
                     Text(
                         text = quantity.toString(),
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        fontSize = 48.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.width(140.dp)
                     )
-
-                    Spacer(modifier = Modifier.width(24.dp))
-
-                    Button(
-                        onClick = { quantity = clampQuantity(quantity, 1) },
-                        enabled = quantity < 99,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondary,
-                            contentColor = MaterialTheme.colorScheme.onSecondary
-                        ),
-                        modifier = Modifier.size(48.dp)
-                    ) {
-                        Text("+", fontSize = 20.sp)
+                    StepButton("+", quantity < 99) { quantity = clampQuantity(quantity, 1) }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(1, 2, 3, 5, 10).forEach { number ->
+                        OutlinedButton(
+                            onClick = { quantity = number },
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(0.dp),
+                            modifier = Modifier.weight(1f).height(52.dp)
+                        ) {
+                            Text("$number", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        }
                     }
                 }
-
-                Spacer(modifier = Modifier.height(24.dp))
-
-                // ── Action buttons ───────────────────────────────────────────
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Button(
+                    OutlinedButton(
                         onClick = onDismiss,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error,
-                            contentColor = MaterialTheme.colorScheme.onError
-                        ),
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f).height(60.dp)
                     ) {
-                        Text("Cancelar")
+                        Text("Cancelar", fontSize = 16.sp)
                     }
-
                     Button(
                         onClick = {
-                            val selectedCustomizations = buildSelectedCustomizations(
-                                customizationGroups = customizationGroups,
-                                customizationOptions = customizationOptions,
-                                checkboxSelections = checkboxSelections,
-                                radioSelections = radioSelections
+                            onAddToCart(
+                                CartItem(
+                                    id = editingCartItem?.id ?: UUID.randomUUID().toString(),
+                                    productId = product.id,
+                                    productName = product.name,
+                                    emoji = product.emoji,
+                                    basePrice = product.basePrice,
+                                    quantity = quantity,
+                                    selectedCustomizations = selected,
+                                    extraNotes = extraNotes,
+                                    totalPrice = totalPrice
+                                )
                             )
-
-                            val extraPrices = selectedCustomizations.map { it.extraPrice }
-                            val totalPrice = calculateItemTotal(
-                                basePrice = product.basePrice,
-                                extraPrices = extraPrices,
-                                quantity = quantity
-                            )
-
-                            val cartItem = CartItem(
-                                id = editingCartItem?.id ?: UUID.randomUUID().toString(),
-                                productId = product.id,
-                                productName = product.name,
-                                emoji = product.emoji,
-                                basePrice = product.basePrice,
-                                quantity = quantity,
-                                selectedCustomizations = selectedCustomizations,
-                                extraNotes = extraNotes,
-                                totalPrice = totalPrice
-                            )
-
-                            onAddToCart(cartItem)
                         },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.secondary,
-                            contentColor = MaterialTheme.colorScheme.onSecondary
-                        ),
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(2f).height(60.dp)
                     ) {
-                        Text(if (isEditMode) "Actualizar" else "Agregar")
+                        Text(
+                            "${if (isEditMode) "Actualizar" else "Agregar"} $quantity · ${money(totalPrice)}",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }
@@ -349,15 +269,58 @@ fun ProductModal(
     }
 }
 
-/**
- * Builds the display label for a customization option.
- * Shows "optionName (+$X.XX)" if extraPrice > 0, otherwise just "optionName".
- */
-private fun buildOptionLabel(option: CustomizationOptionEntity): String {
-    return if (option.extraPrice > 0) {
-        "${option.optionName} (+$${String.format("%.2f", option.extraPrice)})"
-    } else {
-        option.optionName
+private val QUICK_NOTES = listOf("Bien dorado", "Poca grasa", "Para llevar", "Para aquí")
+
+private fun noteParts(notes: String): List<String> = notes.split(", ").filter { it.isNotBlank() }
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        fontSize = 17.sp,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurface,
+        modifier = Modifier.padding(top = 10.dp, bottom = 6.dp)
+    )
+}
+
+@Composable
+private fun ChoiceRow(
+    label: String,
+    price: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = modifier.fillMaxWidth().padding(bottom = 8.dp)
+    ) {
+        Row(Modifier.padding(horizontal = 16.dp).height(48.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (selected) {
+                Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.padding(end = 10.dp))
+            }
+            Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            if (price.isNotEmpty()) Text(price, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun StepButton(symbol: String, enabled: Boolean, onClick: () -> Unit) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        shape = RoundedCornerShape(20.dp),
+        contentPadding = PaddingValues(0.dp),
+        modifier = Modifier.width(100.dp).height(72.dp)
+    ) {
+        Text(symbol, fontSize = 36.sp, fontWeight = FontWeight.Bold)
     }
 }
 

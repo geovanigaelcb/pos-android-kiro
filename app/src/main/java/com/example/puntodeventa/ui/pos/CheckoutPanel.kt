@@ -2,25 +2,40 @@ package com.example.puntodeventa.ui.pos
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -30,254 +45,131 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.MaterialTheme
 import com.example.puntodeventa.data.model.PaymentMethod
+import kotlin.math.abs
 
-/**
- * Checkout panel composable with full "Calculator/Assistant" layout.
- * Uses a light mode theme (white background) and organizes sections top-to-bottom:
- * Customer name → PaymentStatusPills → TotalDisplay → BillsGrid →
- * Limpiar button → ChangeAssistant → "Completar Orden" button → "Cancelar" button.
- *
- * Satisfies Requirements: 6.1, 6.2, 7.1, 7.2, 7.3, 11.1, 11.2, 11.3, 11.4, 11.5
- */
+private val BILL_COLORS = mapOf(
+    20 to Color(0xFF2F7FC1), 50 to Color(0xFF8E3F99), 100 to Color(0xFFC63B32),
+    200 to Color(0xFF2E8B57), 500 to Color(0xFF2457A6), 1000 to Color(0xFF66676F)
+)
+
+private fun coinColor(value: Int) = if (value == 10) Color(0xFFD4AF5A) else Color(0xFFB9BAC2)
+
+/** Payment screen: tap the bills and coins received and see what is missing or the change. */
 @Composable
 fun CheckoutPanel(
     checkoutState: CheckoutState,
+    cartItems: List<CartItem>,
     cartTotal: Double,
     isCompletarEnabled: Boolean,
+    buttonText: String,
     onCustomerNameChange: (String) -> Unit,
     onPaymentStatusSelected: (PaymentStatus) -> Unit,
     onPaymentMethodSelected: (PaymentMethod) -> Unit,
     onDenominationPressed: (Int) -> Unit,
+    onExactCash: () -> Unit,
     onClearCashReceived: () -> Unit,
-    onCompletarOrden: () -> Unit,
-    onCancelar: () -> Unit,
+    onConfirm: () -> Unit,
     onBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-    ) {
-        // Back button - always visible, not scrollable
-        IconButton(onClick = onBack) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = "Regresar al catálogo"
-            )
+    val isCash = checkoutState.paymentMethod == PaymentMethod.CASH
+    val paysNow = checkoutState.paymentStatus == PaymentStatus.PAGADO
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Regresar al catálogo")
+            }
+            Text("Cobrar pedido", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
         }
+        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            OrderSummary(cartItems, cartTotal, checkoutState.customerName, onCustomerNameChange, Modifier.width(270.dp))
 
-        // Scrollable content
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp)
-        ) {
-            // 1. Customer name text field
-            OutlinedTextField(
-            value = checkoutState.customerName,
-            onValueChange = { input ->
-                onCustomerNameChange(input.take(40))
-            },
-            label = { Text("Nombre del cliente (obligatorio)") },
-            singleLine = true,
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-                unfocusedBorderColor = MaterialTheme.colorScheme.primary,
-                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                unfocusedTextColor = MaterialTheme.colorScheme.onSurface
-            ),
-            modifier = Modifier.fillMaxWidth()
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // 2. Payment status pills
-        PaymentStatusPills(
-            selectedStatus = checkoutState.paymentStatus,
-            onStatusSelected = onPaymentStatusSelected
-        )
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        // 2b. Payment method pills — the tender type reported by the statistics dashboard (Req 14.3)
-        PaymentMethodPills(
-            selectedMethod = checkoutState.paymentMethod,
-            onMethodSelected = onPaymentMethodSelected
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // 3. Total display section
-        TotalDisplay(cartTotal = cartTotal)
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // 4. Bills grid
-        BillsGrid(
-            denominationCounts = checkoutState.denominationCounts,
-            onDenominationPressed = onDenominationPressed
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // 5. Limpiar button (standalone, full-width)
-        Button(
-            onClick = onClearCashReceived,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.error,
-                contentColor = MaterialTheme.colorScheme.onError
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = "Limpiar",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // 6. Change assistant
-        ChangeAssistant(
-            cartTotal = cartTotal,
-            cashReceived = checkoutState.cashReceived
-        )
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // 7. "Completar Orden" button
-        Button(
-            onClick = onCompletarOrden,
-            enabled = isCompletarEnabled,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary,
-                disabledContainerColor = MaterialTheme.colorScheme.secondary,
-                disabledContentColor = MaterialTheme.colorScheme.onSecondary
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .glowWhenEnabled(isCompletarEnabled)
-        ) {
-            Text(
-                text = "Completar Orden",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // 8. "Cancelar" button
-        Button(
-            onClick = onCancelar,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.error,
-                contentColor = MaterialTheme.colorScheme.onError
-            ),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = "Cancelar",
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium
-            )
-        }
-        }
-    }
-}
-
-/**
- * Displays "Total a cobrar" label in medium gray and the cart total
- * in bold 32.sp with "$" prefix and 2 decimal places, both centered.
- *
- * Satisfies Requirements: 7.1, 7.2, 7.3
- */
-@Composable
-private fun TotalDisplay(
-    cartTotal: Double,
-    modifier: Modifier = Modifier
-) {
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(
-            text = "Total a cobrar",
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Normal,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "$${String.format("%,.2f", cartTotal)}",
-            fontSize = 32.sp,
-            fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-/**
- * Row of 3 pill-shaped mutually exclusive payment status buttons with equal width.
- * Selected pill: ButtonConfirm (green) background + white text.
- * Unselected pills: outlined with InputBorder color + default text.
- * Default selection: "Pagado" (determined by CheckoutState default).
- *
- * Satisfies Requirements: 6.3, 6.4, 6.5
- */
-@Composable
-fun PaymentStatusPills(
-    selectedStatus: PaymentStatus,
-    onStatusSelected: (PaymentStatus) -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val pillShape = RoundedCornerShape(50) // Fully rounded corners (pill shape)
-
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        PaymentStatus.entries.forEach { status ->
-            val isSelected = status == selectedStatus
-
-            if (isSelected) {
-                Button(
-                    onClick = { onStatusSelected(status) },
-                    shape = pillShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.secondary,
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier.weight(1f)
-                ) {
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PaymentMethod.entries.forEach { method ->
+                        MethodButton(method, method == checkoutState.paymentMethod, Modifier.weight(1f)) {
+                            onPaymentMethodSelected(method)
+                        }
+                    }
+                }
+                if (isCash && paysNow) {
+                    Text("Toca lo que te den", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    BILLS.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEach { value ->
+                                Bill(value, checkoutState.denominationCounts[value] ?: 0, Modifier.weight(1f)) {
+                                    onDenominationPressed(value)
+                                }
+                            }
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                        COINS.reversed().forEach { value ->
+                            Coin(value, checkoutState.denominationCounts[value] ?: 0) { onDenominationPressed(value) }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedButton(onClick = onExactCash, modifier = Modifier.weight(1f).height(52.dp)) {
+                            Text("Exacto ${money(cartTotal)}", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(onClick = onClearCashReceived, modifier = Modifier.weight(1f).height(52.dp)) {
+                            Text("Borrar y volver a contar", fontSize = 16.sp)
+                        }
+                    }
+                } else {
                     Text(
-                        text = status.displayText,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
+                        if (paysNow) "Cobra ${money(cartTotal)} con ${checkoutState.paymentMethod.displayName.lowercase()}"
+                        else "El pedido queda sin cobrar",
+                        fontSize = 22.sp,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 60.dp)
                     )
                 }
-            } else {
-                OutlinedButton(
-                    onClick = { onStatusSelected(status) },
-                    shape = pillShape,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = MaterialTheme.colorScheme.onSurface
-                    ),
-                    modifier = Modifier.weight(1f)
+            }
+
+            Column(Modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    if (isCash && paysNow) CashStatus(cartTotal, checkoutState.cashReceived)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    PaymentStatus.entries.forEach { status ->
+                        FilterChip(
+                            selected = status == checkoutState.paymentStatus,
+                            onClick = { onPaymentStatusSelected(status) },
+                            label = { Text(status.displayText, fontSize = 13.sp) }
+                        )
+                    }
+                }
+                Button(
+                    onClick = onConfirm,
+                    enabled = isCompletarEnabled && !checkoutState.isPrinting,
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = PayGreen, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth().height(72.dp)
+                ) {
+                    if (checkoutState.isPrinting) {
+                        CircularProgressIndicator(Modifier.size(24.dp), color = Color.White)
+                    } else {
+                        Icon(Icons.Rounded.Print, contentDescription = null)
+                    }
+                    Spacer(Modifier.width(10.dp))
                     Text(
-                        text = status.displayText,
-                        fontSize = 13.sp,
-                        fontWeight = FontWeight.Medium
+                        when {
+                            checkoutState.isPrinting -> "Imprimiendo…"
+                            buttonText == "Reintentar" -> "Reintentar impresión"
+                            else -> "Cobrar e imprimir"
+                        },
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }
@@ -285,70 +177,149 @@ fun PaymentStatusPills(
     }
 }
 
-/**
- * Row of 3 pill-shaped mutually exclusive tender buttons ("Efectivo", "Tarjeta", "Transferencia")
- * with equal width. Default selection is "Efectivo" (determined by CheckoutState default).
- *
- * The selected method is persisted on the order and drives the "Ventas por método de pago"
- * breakdown on the statistics dashboard.
- *
- * Satisfies Requirements: 14.3
- */
 @Composable
-fun PaymentMethodPills(
-    selectedMethod: PaymentMethod,
-    onMethodSelected: (PaymentMethod) -> Unit,
-    modifier: Modifier = Modifier
+private fun OrderSummary(
+    cartItems: List<CartItem>,
+    cartTotal: Double,
+    customerName: String,
+    onCustomerNameChange: (String) -> Unit,
+    modifier: Modifier
 ) {
-    val pillShape = RoundedCornerShape(50)
-
-    Column(modifier = modifier.fillMaxWidth()) {
-        Text(
-            text = "Método de pago",
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Normal,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(6.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            PaymentMethod.entries.forEach { method ->
-                val isSelected = method == selectedMethod
-
-                if (isSelected) {
-                    Button(
-                        onClick = { onMethodSelected(method) },
-                        shape = pillShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.tertiary,
-                            contentColor = MaterialTheme.colorScheme.onTertiary
-                        ),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = method.displayName,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxSize()) {
+        Column(Modifier.padding(14.dp)) {
+            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                items(cartItems.filterNot { it.isDivider }, key = { it.id }) { item ->
+                    Column {
+                        Row {
+                            Text("${item.quantity}× ${item.productName}", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
+                            Text(money(item.totalPrice), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+                        }
+                        val details = itemDetails(item)
+                        if (details.isNotEmpty()) {
+                            Text(details, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                } else {
-                    OutlinedButton(
-                        onClick = { onMethodSelected(method) },
-                        shape = pillShape,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.onSurface
+                }
+            }
+            OutlinedTextField(
+                value = customerName,
+                onValueChange = { onCustomerNameChange(it.take(40)) },
+                label = { Text("Nombre (opcional)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Total", fontSize = 18.sp, modifier = Modifier.weight(1f))
+                Text(money(cartTotal), fontSize = 38.sp, fontWeight = FontWeight.ExtraBold)
+            }
+        }
+    }
+}
+
+@Composable
+private fun MethodButton(method: PaymentMethod, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val icon = when (method) {
+        PaymentMethod.CASH -> Icons.Rounded.Payments
+        PaymentMethod.CARD -> Icons.Rounded.CreditCard
+        PaymentMethod.TRANSFER -> Icons.Rounded.AccountBalance
+    }
+    Surface(
+        selected = selected,
+        onClick = onClick,
+        shape = RoundedCornerShape(18.dp),
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+        contentColor = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+        modifier = modifier.height(88.dp)
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(34.dp))
+            Text(method.displayName, fontWeight = FontWeight.SemiBold)
+        }
+    }
+}
+
+/** A banknote: coloured paper with an inner frame, a round seal and its value. */
+@Composable
+private fun Bill(value: Int, count: Int, modifier: Modifier, onClick: () -> Unit) {
+    Surface(onClick = onClick, shape = RoundedCornerShape(8.dp), color = BILL_COLORS.getValue(value), modifier = modifier.height(86.dp)) {
+        Box(Modifier.padding(5.dp).border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(5.dp))) {
+            Box(
+                Modifier.align(Alignment.CenterEnd).padding(end = 10.dp).size(48.dp)
+                    .background(Color.White.copy(alpha = 0.22f), CircleShape)
+            )
+            Column(Modifier.align(Alignment.CenterStart).padding(start = 10.dp)) {
+                Text("$$value", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Black)
+                Text("PESOS", color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            }
+            if (count > 0) CountBadge(count, Modifier.align(Alignment.TopEnd))
+        }
+    }
+}
+
+@Composable
+private fun Coin(value: Int, count: Int, onClick: () -> Unit) {
+    Box {
+        Surface(onClick = onClick, shape = CircleShape, color = coinColor(value), modifier = Modifier.size(82.dp)) {
+            Box(
+                Modifier.padding(8.dp).border(2.dp, Color.White.copy(alpha = 0.7f), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("$$value", color = Color(0xFF2B2B2B), fontSize = 22.sp, fontWeight = FontWeight.Black)
+            }
+        }
+        if (count > 0) CountBadge(count, Modifier.align(Alignment.TopEnd))
+    }
+}
+
+@Composable
+private fun CountBadge(count: Int, modifier: Modifier) {
+    Box(modifier.size(30.dp).background(Color.White, CircleShape), contentAlignment = Alignment.Center) {
+        Text("×$count", color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Black)
+    }
+}
+
+@Composable
+private fun CashStatus(total: Double, received: Double) {
+    val difference = Math.round((received - total) * 100) / 100.0
+    val (title, color) = when {
+        difference < 0 -> "Le faltan" to Color(0xFFA6521B)
+        difference > 0 -> "Cambio" to PayGreen
+        else -> "Pago exacto" to PayGreen
+    }
+    Text("Recibido", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(money(received), fontSize = 40.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+    Surface(shape = RoundedCornerShape(20.dp), color = color, contentColor = Color.White, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
+            Text(money(abs(difference)), fontSize = 68.sp, fontWeight = FontWeight.ExtraBold)
+        }
+    }
+    if (difference > 0) ChangePicture(difference)
+}
+
+/** The bills and coins to hand back, drawn one group per value. */
+@Composable
+internal fun ChangePicture(change: Double) {
+    changePieces(change).chunked(3).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+            row.forEach { (value, count) ->
+                val isBill = value in BILLS
+                Box(
+                    Modifier
+                        .size(width = if (isBill) 92.dp else 50.dp, height = 50.dp)
+                        .background(
+                            if (isBill) BILL_COLORS.getValue(value) else coinColor(value),
+                            if (isBill) RoundedCornerShape(6.dp) else CircleShape
                         ),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = method.displayName,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        if (count > 1) "$count×$$value" else "$$value",
+                        color = if (isBill) Color.White else Color(0xFF2B2B2B),
+                        fontWeight = FontWeight.Black,
+                        fontSize = if (isBill) 18.sp else 13.sp
+                    )
                 }
             }
         }

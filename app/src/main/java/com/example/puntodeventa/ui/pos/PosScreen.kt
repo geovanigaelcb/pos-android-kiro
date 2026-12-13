@@ -1,5 +1,6 @@
 package com.example.puntodeventa.ui.pos
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -41,6 +42,8 @@ fun PosScreen(
     customizationGroupDao: CustomizationGroupDao,
     customizationOptionDao: CustomizationOptionDao,
     menuItems: List<MenuItem> = emptyList(),
+    topProductNames: List<String> = emptyList(),
+    onMenuChange: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -52,10 +55,12 @@ fun PosScreen(
     var customizationOptions by remember { mutableStateOf<Map<String, List<CustomizationOptionEntity>>>(emptyMap()) }
 
     // ── Edit mode: resolve the product for the editing cart item ──────────────
-    val editingProduct = remember(editingCartItem, uiState.products) {
+    val allProducts by viewModel.allProducts.collectAsStateWithLifecycle()
+    val completedOrder by viewModel.completedOrder.collectAsStateWithLifecycle()
+    val editingProduct = remember(editingCartItem, allProducts) {
         val item = editingCartItem
         if (item != null) {
-            uiState.products.find { it.id == item.productId }
+            allProducts.find { it.id == item.productId }
         } else null
     }
     var editCustomizationGroups by remember { mutableStateOf<List<CustomizationGroupEntity>>(emptyList()) }
@@ -113,81 +118,69 @@ fun PosScreen(
         },
         modifier = modifier
     ) { innerPadding ->
-        Row(
+        val order = completedOrder
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
-            if (uiState.isCheckoutVisible) {
-                CheckoutPanel(
+            when {
+                order != null -> OrderDoneScreen(
+                    order = order,
+                    onReprint = viewModel::reprintCompletedOrder,
+                    onNewOrder = viewModel::dismissCompletedOrder
+                )
+                uiState.isCheckoutVisible -> CheckoutPanel(
                     checkoutState = uiState.checkoutState,
+                    cartItems = uiState.cartItems,
                     cartTotal = uiState.cartTotal,
                     isCompletarEnabled = viewModel.isCompletarOrdenEnabled(),
-                    onCustomerNameChange = { viewModel.updateCustomerName(it) },
-                    onPaymentStatusSelected = { viewModel.selectPaymentStatus(it) },
-                    onPaymentMethodSelected = { viewModel.selectPaymentMethod(it) },
-                    onDenominationPressed = { viewModel.addDenomination(it) },
-                    onClearCashReceived = { viewModel.clearCashReceived() },
-                    onCompletarOrden = { viewModel.showConfirmationModal() },
-                    onCancelar = { viewModel.hideCheckout() },
-                    onBack = { viewModel.hideCheckout() },
-                    modifier = Modifier.weight(0.7f)
+                    buttonText = uiState.confirmButtonText,
+                    onCustomerNameChange = viewModel::updateCustomerName,
+                    onPaymentStatusSelected = viewModel::selectPaymentStatus,
+                    onPaymentMethodSelected = viewModel::selectPaymentMethod,
+                    onDenominationPressed = viewModel::addDenomination,
+                    onExactCash = {
+                        viewModel.clearCashReceived()
+                        viewModel.addCustomAmount(uiState.cartTotal.toString())
+                    },
+                    onClearCashReceived = viewModel::clearCashReceived,
+                    onConfirm = viewModel::confirmPayment,
+                    onBack = viewModel::hideCheckout
                 )
-            } else {
-                CatalogPanel(
-                    categories = uiState.categories,
-                    selectedCategory = uiState.selectedCategory,
-                    products = uiState.products,
-                    menuItems = menuItems,
-                    selectedMenuId = uiState.selectedMenuId,
-                    searchQuery = uiState.searchQuery,
-                    isSearchVisible = uiState.isSearchVisible,
-                    onCategorySelected = { category -> viewModel.selectCategory(category) },
-                    onProductTapped = { product -> selectedProduct = product },
-                    onMenuSelected = { menuId -> viewModel.selectMenu(menuId) },
-                    onSearchClick = { viewModel.toggleSearch() },
-                    onDividerClick = { viewModel.toggleDivider() },
-                    onQueryChange = { query -> viewModel.updateSearchQuery(query) },
-                    onClearSearch = { viewModel.clearSearch() },
-                    modifier = Modifier.weight(0.7f)
-                )
+                else -> Row(Modifier.fillMaxSize()) {
+                    CatalogPanel(
+                        categories = uiState.categories,
+                        selectedCategory = uiState.selectedCategory,
+                        products = uiState.products,
+                        allProducts = allProducts,
+                        topProductNames = topProductNames,
+                        cartQuantities = uiState.cartItems.filterNot { it.isDivider }
+                            .groupBy { it.productId }
+                            .mapValues { entry -> entry.value.sumOf { it.quantity } },
+                        menuItems = menuItems,
+                        selectedMenuId = uiState.selectedMenuId,
+                        searchQuery = uiState.searchQuery,
+                        onCategorySelected = viewModel::selectCategory,
+                        onProductTapped = { selectedProduct = it },
+                        onMenuSelected = onMenuChange,
+                        onQueryChange = viewModel::updateSearchQuery,
+                        modifier = Modifier.weight(0.68f)
+                    )
+                    CartPanel(
+                        cartItems = uiState.cartItems,
+                        cartTotal = uiState.cartTotal,
+                        onRemoveItem = viewModel::removeFromCart,
+                        onEditItem = { viewModel.startEditingItem(it.id) },
+                        onChangeQuantity = viewModel::changeQuantity,
+                        onToggleDivider = viewModel::toggleDivider,
+                        onCheckout = viewModel::showCheckout,
+                        modifier = Modifier.weight(0.32f)
+                    )
+                }
             }
-
-            CartPanel(
-                cartItems = uiState.cartItems,
-                cartTotal = uiState.cartTotal,
-                onRemoveItem = { cartItemId -> viewModel.removeFromCart(cartItemId) },
-                onItemClick = { viewModel.startEditingItem(it.id) },
-                onCompleteOrder = {
-                    if (uiState.isCheckoutVisible && viewModel.isCompletarOrdenEnabled()) {
-                        viewModel.showConfirmationModal()
-                    } else if (!uiState.isCheckoutVisible) {
-                        viewModel.showCheckout()
-                    }
-                },
-                isCartEmpty = uiState.cartItems.isEmpty(),
-                isCheckoutVisible = uiState.isCheckoutVisible,
-                isCompletarEnabled = viewModel.isCompletarOrdenEnabled(),
-                modifier = Modifier.weight(0.3f)
-            )
         }
     }
-
-    // ── Confirmation Modal ────────────────────────────────────────────────────
-    if (uiState.isConfirmationModalVisible) {
-        ConfirmationModal(
-            total = uiState.cartTotal,
-            paymentStatus = uiState.checkoutState.paymentStatus,
-            cashReceived = uiState.checkoutState.cashReceived,
-            change = uiState.checkoutState.cashReceived - uiState.cartTotal,
-            buttonText = uiState.confirmButtonText,
-            isButtonEnabled = !uiState.checkoutState.isPrinting,
-            onConfirm = { viewModel.confirmPayment() },
-            onDismiss = { viewModel.dismissConfirmationModal() }
-        )
-    }
-
-    // ── Product Modal (add mode) ─────────────────────────────────────────────
     if (selectedProduct != null) {
         ProductModal(
             product = selectedProduct!!,

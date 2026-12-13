@@ -147,7 +147,13 @@ class MainActivity : ComponentActivity() {
                                 posViewModel.selectMenu(activeMenuId)
                             }
 
+                            val topProducts by remember {
+                                orderRepo.getTopProductsFlow(0L, Long.MAX_VALUE)
+                            }.collectAsStateWithLifecycle(emptyList())
+
                             PosScreen(
+                                topProductNames        = topProducts.map { it.productName },
+                                onMenuChange           = { activeMenuId = it },
                                 viewModel              = posViewModel,
                                 customizationGroupDao  = db.customizationGroupDao(),
                                 customizationOptionDao = db.customizationOptionDao(),

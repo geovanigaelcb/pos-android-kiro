@@ -104,7 +104,6 @@ class CheckoutLogicPropertyTest : FunSpec({
         cashReceived: Double,
         cartTotal: Double
     ): Boolean {
-        if (customerName.trim().isEmpty()) return false
         if (paymentStatus == PaymentStatus.PAGADO && cashReceived < cartTotal) return false
         return true
     }
@@ -285,7 +284,7 @@ class CheckoutLogicPropertyTest : FunSpec({
      * Feature: 16_sprint_correcciones, Property 17: Completar Orden button enablement logic
      *
      * For any CheckoutState:
-     * - If customerName.trim().isEmpty() → button is disabled
+     * - The customer name is optional
      * - If paymentStatus == PAGADO AND cashReceived < cartTotal → button is disabled
      * - If paymentStatus ∈ {NO_PAGO, PAGA_DESPUES} AND customerName.trim().isNotEmpty() → enabled
      * - If paymentStatus == PAGADO AND cashReceived >= cartTotal AND customerName.trim().isNotEmpty() → enabled
@@ -307,7 +306,6 @@ class CheckoutLogicPropertyTest : FunSpec({
             val actual = isCompletarOrdenEnabled(customerName, paymentStatus, cashReceived, cartTotal)
 
             val expected = when {
-                customerName.trim().isEmpty() -> false
                 paymentStatus == PaymentStatus.PAGADO && cashReceived < cartTotal -> false
                 else -> true
             }

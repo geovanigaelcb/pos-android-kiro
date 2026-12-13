@@ -1,218 +1,190 @@
 package com.example.puntodeventa.ui.pos
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ContentCut
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Payments
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material3.MaterialTheme
+import java.util.Locale
 
-/**
- * The cart panel displaying the current in-memory order items and a total button.
- *
- * This panel occupies the right portion of the POS screen (width allocation handled by parent).
- * It shows a scrollable list of cart items with swipe-to-delete support and a green bottom
- * button displaying the running total.
- *
- * Satisfies Requirements: 5.1, 5.2, 5.3, 5.4, 5.5, 5.6, 5.7
- */
+internal fun money(value: Double): String =
+    if (value % 1.0 == 0.0) String.format(Locale.US, "$%,.0f", value) else String.format(Locale.US, "$%,.2f", value)
+
+/** Everything chosen for this line: options, extras with their price and the note. */
+internal fun itemDetails(item: CartItem): String = buildList {
+    item.selectedCustomizations.forEach {
+        add(if (it.extraPrice > 0) "${it.optionName} +${money(it.extraPrice)}" else it.optionName)
+    }
+    if (item.extraNotes.isNotBlank()) add("Nota: ${item.extraNotes}")
+}.joinToString(" · ")
+
+/** The order being taken, with quantity and edit buttons on every line. */
 @Composable
 fun CartPanel(
     cartItems: List<CartItem>,
     cartTotal: Double,
     onRemoveItem: (String) -> Unit,
-    onItemClick: (CartItem) -> Unit,
-    onCompleteOrder: () -> Unit,
-    isCartEmpty: Boolean = false,
-    isCheckoutVisible: Boolean = false,
-    isCompletarEnabled: Boolean = false,
+    onEditItem: (CartItem) -> Unit,
+    onChangeQuantity: (String, Int) -> Unit,
+    onToggleDivider: () -> Unit,
+    onCheckout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val count = cartItems.filterNot { it.isDivider }.sumOf { it.quantity }
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surface)
+            .padding(12.dp)
     ) {
-        LazyColumn(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-        ) {
-            items(
-                items = cartItems,
-                key = { it.id }
-            ) { cartItem ->
-                if (cartItem.isDivider) {
-                    CartDividerRow()
-                } else {
-                    CartItemRow(
-                        cartItem = cartItem,
-                        onRemove = { onRemoveItem(cartItem.id) },
-                        onClick = { onItemClick(cartItem) }
-                    )
-                }
-            }
-        }
-
-        Button(
-            onClick = onCompleteOrder,
-            enabled = !isCartEmpty,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.secondary,
-                contentColor = MaterialTheme.colorScheme.onSecondary
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(8.dp)
-                .glowWhenEnabled(
-                    if (isCheckoutVisible) isCompletarEnabled else !isCartEmpty
-                )
-        ) {
-            Text(
-                text = "TOTAL: $${String.format("%.2f", cartTotal)}",
-                fontSize = 18.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
-    }
-}
-
-/**
- * Renders a full-width horizontal dashed line for divider items in the cart.
- * No product name, price, quantity, emoji, or controls are displayed.
- *
- * Satisfies Requirements: 3.2
- */
-@Composable
-private fun CartDividerRow() {
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(24.dp)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
-    ) {
-        val dashPathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f)
-        drawLine(
-            color = Color.Gray,
-            start = Offset(0f, size.height / 2),
-            end = Offset(size.width, size.height / 2),
-            strokeWidth = 2f,
-            pathEffect = dashPathEffect
-        )
-    }
-}
-
-@Composable
-private fun CartItemRow(
-    cartItem: CartItem,
-    onRemove: () -> Unit,
-    onClick: () -> Unit
-) {
-    val dismissState = rememberSwipeToDismissBoxState()
-
-    LaunchedEffect(dismissState.currentValue) {
-        if (dismissState.currentValue == SwipeToDismissBoxValue.EndToStart) {
-            onRemove()
-        }
-    }
-
-    SwipeToDismissBox(
-        state = dismissState,
-        enableDismissFromStartToEnd = false,
-        enableDismissFromEndToStart = true,
-        backgroundContent = {
-            val color by animateColorAsState(
-                targetValue = if (dismissState.targetValue == SwipeToDismissBoxValue.EndToStart) {
-                    Color(0xFFE53935)
-                } else {
-                    Color.Transparent
-                },
-                label = "dismissBackground"
-            )
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(color)
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.CenterEnd
-            ) {
-                Icon(
-                    imageVector = Icons.Default.Delete,
-                    contentDescription = "Eliminar",
-                    tint = Color.White
-                )
-            }
-        }
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .clickable(onClickLabel = "Editar artículo", onClick = onClick)
-                .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top
-        ) {
-            // Left: quantity, name, and customizations
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "${cartItem.quantity}x ${cartItem.productName}",
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (cartItem.selectedCustomizations.isNotEmpty()) {
+        Text("Pedido", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(8.dp))
+        LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (cartItems.isEmpty()) {
+                item {
                     Text(
-                        text = cartItem.selectedCustomizations.joinToString(", ") { it.optionName },
-                        color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
-                        fontSize = 12.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+                        "Toca un producto para agregarlo",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 40.dp)
                     )
                 }
             }
+            items(cartItems, key = { it.id }) { item ->
+                if (item.isDivider) {
+                    DividerRow { onRemoveItem(item.id) }
+                } else {
+                    CartLine(
+                        item = item,
+                        onRemove = { onRemoveItem(item.id) },
+                        onEdit = { onEditItem(item) },
+                        onChangeQuantity = { onChangeQuantity(item.id, it) }
+                    )
+                }
+            }
+        }
+        if (cartItems.isNotEmpty()) {
+            TextButton(onClick = onToggleDivider) {
+                Icon(Icons.Rounded.ContentCut, contentDescription = null, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Separar pedido (otra persona)")
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("$count producto(s)", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text(money(cartTotal), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
+        }
+        Button(
+            onClick = onCheckout,
+            enabled = count > 0,
+            shape = RoundedCornerShape(16.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = PayGreen, contentColor = Color.White),
+            modifier = Modifier.fillMaxWidth().height(68.dp)
+        ) {
+            Icon(Icons.Rounded.Payments, contentDescription = null)
+            Spacer(Modifier.width(10.dp))
+            Text("Cobrar ${money(cartTotal)}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
 
-            // Right: row total price
-            Text(
-                text = "$${String.format("%.2f", cartItem.totalPrice)}",
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 8.dp)
+@Composable
+private fun CartLine(item: CartItem, onRemove: () -> Unit, onEdit: () -> Unit, onChangeQuantity: (Int) -> Unit) {
+    Card(
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+    ) {
+        Column(Modifier.padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    "${item.emoji} ${item.productName}",
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(money(item.totalPrice), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                IconButton(onClick = onEdit) {
+                    Icon(Icons.Rounded.Edit, contentDescription = "Editar ${item.productName}", tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+            val details = itemDetails(item)
+            if (details.isNotEmpty()) {
+                Text(details, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f))
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                FilledTonalIconButton(onClick = { if (item.quantity > 1) onChangeQuantity(-1) else onRemove() }) {
+                    if (item.quantity > 1) {
+                        Icon(Icons.Rounded.Remove, contentDescription = "Quitar uno")
+                    } else {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+                Box(Modifier.width(52.dp), contentAlignment = Alignment.Center) {
+                    Text("${item.quantity}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                FilledTonalIconButton(onClick = { onChangeQuantity(1) }, enabled = item.quantity < 99) {
+                    Icon(Icons.Rounded.Add, contentDescription = "Agregar uno")
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DividerRow(onRemove: () -> Unit) {
+    val color = MaterialTheme.colorScheme.outline
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.weight(1f).height(2.dp)) {
+            drawLine(
+                color = color,
+                start = Offset(0f, size.height / 2),
+                end = Offset(size.width, size.height / 2),
+                strokeWidth = 2f,
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 6f), 0f)
             )
+        }
+        IconButton(onClick = onRemove) {
+            Icon(Icons.Rounded.Close, contentDescription = "Quitar separador")
         }
     }
 }
