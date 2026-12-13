@@ -78,7 +78,9 @@ abstract class AppDatabase : RoomDatabase() {
                         "punto_de_venta_db"
                     )
                         .addMigrations(MIGRATION_4_5)      // preserves order history on upgrade
-                        .fallbackToDestructiveMigration(dropAllTables = true)
+                        // Only the very old, pre-sales schemas may be rebuilt. A later version without a
+                        // migration fails loudly instead of erasing the order history.
+                        .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3)
                         .addCallback(foreignKeyCallback)   // enables CASCADE at runtime
                         .build()
                     INSTANCE = db

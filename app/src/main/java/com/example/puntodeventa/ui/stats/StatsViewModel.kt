@@ -61,13 +61,15 @@ class StatsViewModel(
     }.flatMapLatest { selection ->
         val (start, end) = resolveRange(selection)
         val previousRange = computePreviousRange(selection.filter, start, end)
+        // "Hoy", "Este mes" and "Todo" are still open: a sale made after this moment belongs too.
+        val queryEnd = if (selection.filter in OPEN_FILTERS) endOfDay(end) else end
 
         val currentPeriod = combine(
-            orderRepository.getPeriodSummaryFlow(start, end),
-            orderRepository.getTopProductsFlow(start, end),
-            orderRepository.getRecentOrdersFlow(start, end),
-            orderRepository.getPaymentMethodBreakdownFlow(start, end),
-            orderRepository.getOrderTotalsFlow(start, end)
+            orderRepository.getPeriodSummaryFlow(start, queryEnd),
+            orderRepository.getTopProductsFlow(start, queryEnd),
+            orderRepository.getRecentOrdersFlow(start, queryEnd),
+            orderRepository.getPaymentMethodBreakdownFlow(start, queryEnd),
+            orderRepository.getOrderTotalsFlow(start, queryEnd)
         ) { summary, products, orders, breakdown, totals ->
             CurrentPeriodData(summary, products, orders, breakdown, totals)
         }
@@ -78,7 +80,7 @@ class StatsViewModel(
             }
             ?: flowOf(PeriodSummary.EMPTY)
 
-        combine(currentPeriod, previousSummary) { data, previous ->
+        combine(currentPeriod, previousSummary, orderRepository.getPendingOrdersFlow()) { data, previous, pending ->
             buildState(
                 selection = selection,
                 start = start,
@@ -86,7 +88,7 @@ class StatsViewModel(
                 hasComparison = previousRange != null,
                 data = data,
                 previous = previous
-            )
+            ).copy(pendingOrders = pending)
         }
     }.catch { throwable ->
         emit(uiState.value.copy(isLoading = false, errorMessage = throwable.message))
@@ -159,6 +161,24 @@ class StatsViewModel(
                 )
             }
         }
+    }
+
+    /** The money of a pending order came in. */
+    fun markPaid(orderId: String, method: PaymentMethod) {
+        viewModelScope.launch {
+            _transient.value = try {
+                orderRepository.markPaid(orderId, method)
+                _transient.value.copy(userMessage = "Pedido marcado como pagado")
+            } catch (e: Exception) {
+                _transient.value.copy(userMessage = "No se pudo guardar: ${e.message}")
+            }
+        }
+    }
+
+    private fun endOfDay(millis: Long): Long {
+        val zone = ZoneId.systemDefault()
+        return Instant.ofEpochMilli(millis).atZone(zone).toLocalDate().plusDays(1)
+            .atStartOfDay(zone).toInstant().toEpochMilli() - 1
     }
 
     /** Consumes the transient message so it is shown exactly once. (Req 16.3) */
@@ -264,6 +284,8 @@ class StatsViewModel(
     )
 
     companion object {
+
+        private val OPEN_FILTERS = setOf(TimeFilter.TODAY, TimeFilter.THIS_MONTH, TimeFilter.ALL)
 
         fun computeRange(
             filter: TimeFilter,

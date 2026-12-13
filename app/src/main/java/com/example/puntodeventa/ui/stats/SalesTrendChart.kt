@@ -71,7 +71,7 @@ fun SalesTrendChart(
         ) {
             Text(
                 text = "Sin ventas en este periodo",
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                 fontSize = 14.sp
             )
         }
@@ -83,7 +83,7 @@ fun SalesTrendChart(
     val axisColor = MaterialTheme.colorScheme.outline
     val barColor = MaterialTheme.colorScheme.primary
     val highlightColor = MaterialTheme.colorScheme.tertiary
-    val labelColor = MaterialTheme.colorScheme.onBackground
+    val labelColor = MaterialTheme.colorScheme.onSurface
     val textMeasurer = rememberTextMeasurer()
 
     val axisTextStyle = TextStyle(
@@ -168,7 +168,7 @@ fun SalesTrendChart(
 
             when (mode) {
                 ChartMode.BAR -> {
-                    val barWidth = slotWidth * 0.62f
+                    val barWidth = (slotWidth * 0.62f).coerceAtMost(72.dp.toPx())
                     series.forEachIndexed { index, point ->
                         val height = barHeight(point.revenue)
                         if (height <= 0f) return@forEachIndexed

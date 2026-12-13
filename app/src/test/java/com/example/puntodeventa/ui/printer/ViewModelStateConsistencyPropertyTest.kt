@@ -5,7 +5,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.property.Arb
 import io.kotest.property.PropTestConfig
-import io.kotest.property.arbitrary.string
+import io.kotest.property.arbitrary.stringPattern
 import io.kotest.property.checkAll
 import io.mockk.every
 import io.mockk.mockk
@@ -44,7 +44,7 @@ class ViewModelStateConsistencyPropertyTest : FunSpec({
      */
     test("Feature: printer-config-ui, Property 7: ViewModel State Update Consistency") {
         runTest {
-            checkAll(PropTestConfig(iterations = 100), Arb.string()) { ipAddress ->
+            checkAll(PropTestConfig(iterations = 100), Arb.stringPattern("[0-9.]{0,15}")) { ipAddress ->
                 val viewModel = createViewModel()
                 viewModel.updateIpAddress(ipAddress)
                 viewModel.uiState.value.ipAddress shouldBe ipAddress

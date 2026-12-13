@@ -7,6 +7,7 @@ import com.example.puntodeventa.data.local.OrderEntity
 import com.example.puntodeventa.data.local.OrderItemCustomizationEntity
 import com.example.puntodeventa.data.local.OrderItemEntity
 import com.example.puntodeventa.data.model.OrderTotalPoint
+import com.example.puntodeventa.data.model.PaymentMethod
 import com.example.puntodeventa.data.model.PaymentMethodRevenue
 import com.example.puntodeventa.data.model.PeriodSummary
 import com.example.puntodeventa.data.model.ProductSaleSummary
@@ -36,6 +37,11 @@ class OrderRepository(
 
     suspend fun getOrdersByTimeRange(start: Long, end: Long): List<OrderEntity> =
         orderDao.getOrdersByTimeRange(start, end)
+
+    fun getPendingOrdersFlow(): Flow<List<OrderEntity>> = orderDao.getPendingOrdersFlow()
+
+    suspend fun markPaid(orderId: String, method: PaymentMethod) =
+        orderDao.markPaid(orderId, method.storageValue)
 
     // ── Enterprise dashboard (v2) ─────────────────────────────────────────────
 

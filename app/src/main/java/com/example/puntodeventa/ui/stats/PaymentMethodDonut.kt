@@ -61,7 +61,7 @@ fun PaymentMethodDonut(
         ) {
             Text(
                 text = "Sin ventas en este periodo",
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.7f),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.7f),
                 fontSize = 14.sp
             )
         }
@@ -70,7 +70,7 @@ fun PaymentMethodDonut(
 
     val palette = slicePalette()
     val trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.18f)
-    val textColor = MaterialTheme.colorScheme.onBackground
+    val textColor = MaterialTheme.colorScheme.onSurface
 
     Column(
         modifier = modifier.fillMaxWidth(),

@@ -42,6 +42,9 @@ data class StatsUiState(
     val topProducts: List<ProductSaleSummary> = emptyList(),
     val recentOrders: List<OrderEntity> = emptyList(),
 
+    /** Orders nobody has paid yet, from any date. */
+    val pendingOrders: List<OrderEntity> = emptyList(),
+
     // ── Flags and transient messages ─────────────────────────────────────────
     val isLoading: Boolean = false,
     val isExporting: Boolean = false,

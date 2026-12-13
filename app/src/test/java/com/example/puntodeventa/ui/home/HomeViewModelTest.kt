@@ -13,7 +13,9 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -46,9 +48,11 @@ class HomeViewModelTest : StringSpec({
             coEvery { repository.menuItems } returns flowOf(items)
 
             val vm = HomeViewModel(repository)
+            val collector = CoroutineScope(dispatcher).launch { vm.uiState.collect {} }
             dispatcher.scheduler.advanceUntilIdle()
 
             val state = vm.uiState.value
+            collector.cancel()
             assert(state.menuItems == items) {
                 "Expected menuItems=$items, got ${state.menuItems}"
             }

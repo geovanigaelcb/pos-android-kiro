@@ -1,6 +1,9 @@
 package com.example.puntodeventa.ui.pos
 
 import com.example.puntodeventa.data.model.PaymentMethod
+import com.example.puntodeventa.data.model.STATUS_NOT_PAID
+import com.example.puntodeventa.data.model.STATUS_PAID
+import com.example.puntodeventa.data.model.STATUS_PAY_LATER
 
 data class CheckoutState(
     val customerName: String = "",
@@ -15,7 +18,7 @@ data class CheckoutState(
 )
 
 enum class PaymentStatus(val displayText: String) {
-    PAGADO("Pagado"),
-    NO_PAGO("No pagó"),
-    PAGA_DESPUES("Paga después")
+    PAGADO(STATUS_PAID),
+    NO_PAGO(STATUS_NOT_PAID),
+    PAGA_DESPUES(STATUS_PAY_LATER)
 }

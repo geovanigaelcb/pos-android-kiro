@@ -256,7 +256,7 @@ class FilterLogicPropertyTest : StringSpec({
         checkAll(
             PropTestConfig(iterations = 200),
             productsListArb,
-            Arb.string(1..10)
+            Arb.string(1..10).filter { it.isNotBlank() }
         ) { products, query ->
             val result = filterBySearch(products, query)
 

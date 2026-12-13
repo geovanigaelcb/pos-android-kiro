@@ -7,6 +7,8 @@ import com.example.puntodeventa.data.model.OrderTotalPoint
 import com.example.puntodeventa.data.model.PaymentMethodRevenue
 import com.example.puntodeventa.data.model.PeriodSummary
 import com.example.puntodeventa.data.model.ProductSaleSummary
+import com.example.puntodeventa.data.model.STATUS_PAID
+import com.example.puntodeventa.data.model.UNPAID_SQL
 
 @Dao
 interface OrderDao {
@@ -59,6 +61,13 @@ interface OrderDao {
     """)
     suspend fun getOrdersByTimeRange(start: Long, end: Long): List<OrderEntity>
 
+    /** Every order still owed, whatever its date, oldest debt last. */
+    @Query("SELECT * FROM orders WHERE status IN $UNPAID_SQL ORDER BY timestamp DESC")
+    fun getPendingOrdersFlow(): kotlinx.coroutines.flow.Flow<List<OrderEntity>>
+
+    @Query("UPDATE orders SET status = '$STATUS_PAID', paymentMethod = :paymentMethod WHERE id = :orderId")
+    suspend fun markPaid(orderId: String, paymentMethod: String)
+
     // ── Enterprise dashboard (v2) ─────────────────────────────────────────────
 
     /**
@@ -70,7 +79,7 @@ interface OrderDao {
                COUNT(*)                        AS orderCount,
                COUNT(DISTINCT customerName)    AS customerCount
         FROM orders
-        WHERE timestamp >= :start AND timestamp <= :end
+        WHERE timestamp >= :start AND timestamp <= :end AND status NOT IN $UNPAID_SQL
     """)
     fun getPeriodSummaryFlow(start: Long, end: Long): kotlinx.coroutines.flow.Flow<PeriodSummary>
 
@@ -83,7 +92,7 @@ interface OrderDao {
                COALESCE(SUM(totalAmount), 0.0) AS totalRevenue,
                COUNT(*)                        AS orderCount
         FROM orders
-        WHERE timestamp >= :start AND timestamp <= :end
+        WHERE timestamp >= :start AND timestamp <= :end AND status NOT IN $UNPAID_SQL
         GROUP BY paymentMethod
         ORDER BY totalRevenue DESC, paymentMethod ASC
     """)
@@ -99,7 +108,7 @@ interface OrderDao {
     @Query("""
         SELECT timestamp AS timestamp, totalAmount AS amount
         FROM orders
-        WHERE timestamp >= :start AND timestamp <= :end
+        WHERE timestamp >= :start AND timestamp <= :end AND status NOT IN $UNPAID_SQL
         ORDER BY timestamp ASC
     """)
     fun getOrderTotalsFlow(start: Long, end: Long): kotlinx.coroutines.flow.Flow<List<OrderTotalPoint>>

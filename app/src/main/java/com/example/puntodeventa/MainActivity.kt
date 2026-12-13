@@ -191,7 +191,8 @@ class MainActivity : ComponentActivity() {
                                 onDateRangePickerDismissed = statsViewModel::onDateRangePickerDismissed,
                                 onChartModeChange = statsViewModel::onChartModeChange,
                                 onExportUriReceived = statsViewModel::onExportUriReceived,
-                                onUserMessageShown = statsViewModel::clearUserMessage
+                                onUserMessageShown = statsViewModel::clearUserMessage,
+                                onMarkPaid = statsViewModel::markPaid
                             )
                         }
                         NavDestination.Tickets  -> {

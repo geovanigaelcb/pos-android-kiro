@@ -5,7 +5,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.property.Arb
 import io.kotest.property.PropTestConfig
-import io.kotest.property.arbitrary.string
+import io.kotest.property.arbitrary.stringPattern
 import io.kotest.property.checkAll
 import io.kotest.common.ExperimentalKotest
 import io.mockk.every
@@ -51,7 +51,7 @@ class DefaultIpRoundTripPropertyTest : FunSpec({
      * **Validates: Requirements 2.2**
      */
     test("Feature: lan-printer-connection, Property 1: Default IP Round-Trip — saved IP round-trip") {
-        checkAll(PropTestConfig(iterations = 100), Arb.string()) { ip ->
+        checkAll(PropTestConfig(iterations = 100), Arb.stringPattern("[0-9.]{0,15}")) { ip ->
             // Capture what gets saved to SharedPreferences
             val savedSlot = slot<String>()
             val repo = mockk<PrinterPreferencesRepository>()

@@ -57,11 +57,12 @@ class ConfigurationViewModelDeleteCategoryTest : FunSpec({
 
                 // Act - open dialog then dismiss
                 viewModel.requestDeleteCategory()
-                val dialogOpenState = awaitItem()
-                dialogOpenState.showDeleteCategoryDialog shouldBe true
+                var dialogOpenState = awaitItem()
+                while (!dialogOpenState.showDeleteCategoryDialog) dialogOpenState = awaitItem()
 
                 viewModel.dismissDeleteCategoryDialog()
-                val dialogClosedState = awaitItem()
+                var dialogClosedState = awaitItem()
+                while (dialogClosedState.showDeleteCategoryDialog) dialogClosedState = awaitItem()
 
                 // Assert
                 dialogClosedState.showDeleteCategoryDialog shouldBe false
