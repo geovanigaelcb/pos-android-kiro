@@ -5,6 +5,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.puntodeventa.data.ai.nameKey
 import com.example.puntodeventa.data.model.Category
 import com.example.puntodeventa.data.model.Product
 import com.example.puntodeventa.data.repository.CatalogJsonRepository
@@ -45,6 +46,8 @@ data class ConfigurationUiState(
     val importPendingJson: String? = null,
     val toastMessage: String? = null
 )
+
+internal const val MAX_CATEGORY_NAME = 80
 
 internal fun applyFilter(products: List<Product>, query: String): List<Product> {
     val trimmed = query.trim().take(100)
@@ -102,9 +105,8 @@ class ConfigurationViewModel(
         categoriesFlow
             .onEach { cats ->
                 val current = _selectedCategory.value
-                if (current == null || cats.none { it.id == current.id }) {
-                    _selectedCategory.value = cats.firstOrNull()
-                }
+                // Taken from the new list, so an edited category shows its new name.
+                _selectedCategory.value = cats.firstOrNull { it.id == current?.id } ?: cats.firstOrNull()
                 // isLoading stays true until the first category emission arrives.
                 _isLoading.value = false
             }
@@ -252,6 +254,22 @@ class ConfigurationViewModel(
     /** Clears the error state after the UI has consumed it. */
     fun clearError() {
         _error.value = null
+    }
+
+    /** Saves the new name and emoji of [category]; returns what is wrong, or null if it was accepted. */
+    fun updateCategory(category: Category, name: String, emoji: String): String? {
+        val newName = name.trim()
+        if (newName.isEmpty()) return "Escribe un nombre"
+        val repeated = uiState.value.categories.any { it.id != category.id && nameKey(it.name) == nameKey(newName) }
+        if (repeated) return "Ya hay una categoría con ese nombre"
+        viewModelScope.launch {
+            try {
+                categoryRepository.insert(category.copy(name = newName, emoji = emoji.trim()))
+            } catch (e: Exception) {
+                _error.value = "No se pudo guardar la categoría: ${e.message}"
+            }
+        }
+        return null
     }
 
     /**

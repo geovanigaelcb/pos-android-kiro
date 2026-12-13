@@ -25,7 +25,9 @@ import com.example.puntodeventa.ui.common.AppDialog
 import com.example.puntodeventa.ui.common.DialogHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -58,11 +60,14 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.puntodeventa.data.model.PaymentMethod
@@ -108,128 +113,143 @@ fun CheckoutPanel(
             onDismiss = { typing = false }
         )
     }
-    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Regresar al catálogo")
-            }
-            Text("Cobrar pedido", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
-        }
-        Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            OrderSummary(cartItems, cartTotal, Modifier.width(270.dp))
-
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // At the top so the on-screen keyboard never covers it.
-                OutlinedTextField(
-                    value = checkoutState.customerName,
-                    onValueChange = { onCustomerNameChange(it.take(40)) },
-                    label = { Text("Nombre del cliente (opcional)") },
-                    leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    keyboardOptions = KeyboardOptions(
-                        capitalization = KeyboardCapitalization.Words,
-                        imeAction = ImeAction.Done
-                    ),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PaymentMethod.entries.forEach { method ->
-                        MethodButton(method, method == checkoutState.paymentMethod, Modifier.weight(1f)) {
-                            onPaymentMethodSelected(method)
-                        }
-                    }
+    FitWidth(modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(onClick = onBack) {
+                    Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Regresar al catálogo")
                 }
-                if (isCash && paysNow) {
-                    Text("Toca lo que te den", color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    BILLS.chunked(3).forEach { row ->
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            row.forEach { value ->
-                                Bill(value, checkoutState.denominationCounts[value] ?: 0, Modifier.weight(1f)) {
-                                    onDenominationPressed(value)
-                                }
+                Text("Cobrar pedido", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+            }
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                OrderSummary(cartItems, cartTotal, Modifier.width(270.dp))
+
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // At the top so the on-screen keyboard never covers it.
+                    OutlinedTextField(
+                        value = checkoutState.customerName,
+                        onValueChange = { onCustomerNameChange(it.take(40)) },
+                        label = { Text("Nombre del cliente (opcional)") },
+                        leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.Words,
+                            imeAction = ImeAction.Done
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PaymentMethod.entries.forEach { method ->
+                            MethodButton(method, method == checkoutState.paymentMethod, Modifier.weight(1f)) {
+                                onPaymentMethodSelected(method)
                             }
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        COINS.reversed().forEach { value ->
-                            Coin(value, checkoutState.denominationCounts[value] ?: 0) { onDenominationPressed(value) }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedButton(onClick = onExactCash, modifier = Modifier.weight(1f).height(52.dp)) {
-                            Text("Exacto ${money(cartTotal)}", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                        }
-                        OutlinedButton(onClick = onClearCashReceived, modifier = Modifier.weight(1f).height(52.dp)) {
-                            Text("Borrar y volver a contar", fontSize = 16.sp)
-                        }
-                    }
-                    OutlinedButton(onClick = { typing = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-                        Icon(Icons.Rounded.Keyboard, contentDescription = null)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Escribir la cantidad que te dio", fontSize = 16.sp, fontWeight = FontWeight.Bold)
-                    }
-                } else {
-                    Text(
-                        if (paysNow) "Cobra ${money(cartTotal)} con ${checkoutState.paymentMethod.displayName.lowercase()}"
-                        else "El pedido queda sin cobrar",
-                        fontSize = 22.sp,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 60.dp)
-                    )
-                }
-            }
-
-            Column(Modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
                     if (isCash && paysNow) {
-                        CashStatus(cartTotal, checkoutState.cashReceived) {
-                            ReceivedPieces(checkoutState.denominationCounts, onDenominationRemoved)
+                        Text("Toca lo que te den", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        BILLS.chunked(3).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                row.forEach { value ->
+                                    Bill(value, checkoutState.denominationCounts[value] ?: 0, Modifier.weight(1f)) {
+                                        onDenominationPressed(value)
+                                    }
+                                }
+                            }
                         }
-                    }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PaymentStatus.entries.forEach { status ->
-                        FilterChip(
-                            selected = status == checkoutState.paymentStatus,
-                            onClick = { onPaymentStatusSelected(status) },
-                            label = { Text(status.displayText, fontSize = 13.sp) }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                            COINS.reversed().forEach { value ->
+                                Coin(value, checkoutState.denominationCounts[value] ?: 0) { onDenominationPressed(value) }
+                            }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            OutlinedButton(onClick = onExactCash, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.weight(1f).height(52.dp)) {
+                                Text("Exacto ${money(cartTotal)}", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                            }
+                            OutlinedButton(onClick = onClearCashReceived, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.weight(1f).height(52.dp)) {
+                                Text("Borrar y volver a contar", fontSize = 16.sp)
+                            }
+                        }
+                        OutlinedButton(onClick = { typing = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                            Icon(Icons.Rounded.Keyboard, contentDescription = null)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Escribir la cantidad que te dio", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                        }
+                    } else {
+                        Text(
+                            if (paysNow) "Cobra ${money(cartTotal)} con ${checkoutState.paymentMethod.displayName.lowercase()}"
+                            else "El pedido queda sin cobrar",
+                            fontSize = 22.sp,
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 60.dp)
                         )
                     }
                 }
-                Button(
-                    onClick = onConfirm,
-                    enabled = isCompletarEnabled && !checkoutState.isPrinting,
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = PayGreen, contentColor = Color.White),
-                    modifier = Modifier.fillMaxWidth().height(72.dp)
-                ) {
-                    if (checkoutState.isPrinting) {
-                        CircularProgressIndicator(Modifier.size(24.dp), color = Color.White)
-                    } else {
-                        Icon(Icons.Rounded.Print, contentDescription = null)
+
+                Column(Modifier.width(320.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (isCash && paysNow) {
+                            CashStatus(cartTotal, checkoutState.cashReceived) {
+                                ReceivedPieces(checkoutState.denominationCounts, onDenominationRemoved)
+                            }
+                        }
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        when {
-                            checkoutState.isPrinting -> "Imprimiendo…"
-                            buttonText == "Reintentar" -> "Reintentar impresión"
-                            else -> "Cobrar e imprimir"
-                        },
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        PaymentStatus.entries.forEach { status ->
+                            FilterChip(
+                                selected = status == checkoutState.paymentStatus,
+                                onClick = { onPaymentStatusSelected(status) },
+                                label = { Text(status.displayText, fontSize = 13.sp) }
+                            )
+                        }
+                    }
+                    Button(
+                        onClick = onConfirm,
+                        enabled = isCompletarEnabled && !checkoutState.isPrinting,
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = PayGreen, contentColor = Color.White),
+                        modifier = Modifier.fillMaxWidth().height(72.dp)
+                    ) {
+                        if (checkoutState.isPrinting) {
+                            CircularProgressIndicator(Modifier.size(24.dp), color = Color.White)
+                        } else {
+                            Icon(Icons.Rounded.Print, contentDescription = null)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            when {
+                                checkoutState.isPrinting -> "Imprimiendo…"
+                                buttonText == "Reintentar" -> "Reintentar impresión"
+                                else -> "Cobrar e imprimir"
+                            },
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+/** Narrower than this, the amounts on the bills no longer fit in one line. */
+private val MIN_CHECKOUT_WIDTH = 1080.dp
+
+/** Draws [content] smaller when the app is so big that the payment screen would not fit. */
+@Composable
+private fun FitWidth(modifier: Modifier, content: @Composable () -> Unit) {
+    BoxWithConstraints(modifier) {
+        val density = LocalDensity.current
+        val scale = (maxWidth / MIN_CHECKOUT_WIDTH).coerceAtMost(1f)
+        CompositionLocalProvider(LocalDensity provides Density(density.density * scale, density.fontScale), content = content)
     }
 }
 

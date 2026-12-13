@@ -438,7 +438,7 @@ private fun CategoryDropdown(
             modifier         = Modifier.fillMaxWidth()
         ) {
             OutlinedTextField(
-                value          = selectedCategory?.name ?: "",
+                value          = selectedCategory?.label ?: "",
                 onValueChange  = {},
                 readOnly       = true,
                 enabled        = menuSelected,
@@ -462,7 +462,7 @@ private fun CategoryDropdown(
                     // Existing categories
                     categories.forEach { category ->
                         DropdownMenuItem(
-                            text    = { Text(category.name) },
+                            text    = { Text(category.label) },
                             onClick = {
                                 onCategorySelected(category)
                                 expanded = false

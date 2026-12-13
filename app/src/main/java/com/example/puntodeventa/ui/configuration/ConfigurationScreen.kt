@@ -80,6 +80,7 @@ fun ConfigurationScreen(
 
     var showModal by remember { mutableStateOf(false) }
     var showQuickNotes by remember { mutableStateOf(false) }
+    var editingCategory by remember { mutableStateOf<Category?>(null) }
 
     val aiViewModel: AiAddViewModel = viewModel(factory = AiAddViewModel.Factory(context.applicationContext))
 
@@ -149,6 +150,7 @@ fun ConfigurationScreen(
             productCount = uiState.products.size,
             onSelected = viewModel::selectCategory,
             onQueryChange = viewModel::updateSearchQuery,
+            onEditSection = { editingCategory = uiState.selectedCategory },
             onDeleteSection = viewModel::requestDeleteCategory
         )
 
@@ -214,6 +216,14 @@ fun ConfigurationScreen(
                 newProductViewModel.dismiss()
                 showModal = false
             }
+        )
+    }
+
+    editingCategory?.let { category ->
+        EditCategoryDialog(
+            category = category,
+            onSave = { name, emoji -> viewModel.updateCategory(category, name, emoji) },
+            onDismiss = { editingCategory = null }
         )
     }
 

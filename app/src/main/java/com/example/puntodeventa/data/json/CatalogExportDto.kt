@@ -30,7 +30,9 @@ data class MenuItemDto(
 data class CategoryDto(
     val id: String,
     val name: String,
-    val products: List<ProductDto>
+    val products: List<ProductDto>,
+    /** Missing in copies saved before categories had one. */
+    val emoji: String = ""
 )
 
 @Serializable

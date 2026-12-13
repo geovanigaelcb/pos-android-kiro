@@ -90,7 +90,8 @@ class CatalogJsonRepository(
                 CategoryDto(
                     id = category.id,
                     name = category.name,
-                    products = productDtos
+                    products = productDtos,
+                    emoji = category.emoji
                 )
             }
 
@@ -167,7 +168,8 @@ class CatalogJsonRepository(
                             CategoryEntity(
                                 id = catDto.id,
                                 name = catDto.name,
-                                associatedMenuId = menuDto.id
+                                associatedMenuId = menuDto.id,
+                                emoji = catDto.emoji
                             )
                         )
 

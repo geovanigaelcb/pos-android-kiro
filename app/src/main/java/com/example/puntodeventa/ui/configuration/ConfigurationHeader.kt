@@ -20,6 +20,7 @@ import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
@@ -128,7 +129,7 @@ private fun ActionTile(
     }
 }
 
-/** Search, the sections as chips and the button that deletes the chosen one. */
+/** Search, the sections as chips and the buttons that edit or delete the chosen one. */
 @Composable
 internal fun SectionBar(
     categories: List<Category>,
@@ -137,6 +138,7 @@ internal fun SectionBar(
     productCount: Int,
     onSelected: (Category) -> Unit,
     onQueryChange: (String) -> Unit,
+    onEditSection: () -> Unit,
     onDeleteSection: () -> Unit
 ) {
     OutlinedTextField(
@@ -165,7 +167,7 @@ internal fun SectionBar(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items(categories, key = { it.id }) { category ->
-            CategoryChip(category.name, category.id == selected?.id) { onSelected(category) }
+            CategoryChip(category.label, category.id == selected?.id) { onSelected(category) }
         }
     }
     if (selected != null) {
@@ -174,12 +176,16 @@ internal fun SectionBar(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "${selected.name}: $productCount producto(s)",
+                "${selected.label}: $productCount producto(s)",
                 color = MaterialTheme.colorScheme.onBackground,
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
+            TextButton(onClick = onEditSection) {
+                Icon(Icons.Rounded.Edit, contentDescription = null)
+                Text("Editar categoría", modifier = Modifier.padding(start = 6.dp))
+            }
             TextButton(onClick = onDeleteSection) {
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                 Text("Borrar sección", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 6.dp))

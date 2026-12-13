@@ -100,7 +100,7 @@ internal fun QuickNotesDialog(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             StepSection(number = 1, title = "¿De qué sección?") {
-                ChoiceRow(categories.map { it.name }, categories.indexOfFirst { it.id == category?.id }) { index ->
+                ChoiceRow(categories.map { it.label }, categories.indexOfFirst { it.id == category?.id }) { index ->
                     category = categories[index]
                     product = null
                     resetField()

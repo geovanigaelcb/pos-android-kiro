@@ -1,5 +1,7 @@
 package com.example.puntodeventa
 
+import android.content.Context
+import android.content.res.Configuration
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -30,6 +32,7 @@ import com.example.puntodeventa.data.repository.OrderRepository
 import com.example.puntodeventa.data.repository.PrinterPreferencesRepository
 import com.example.puntodeventa.data.repository.ProductRepository
 import com.example.puntodeventa.data.repository.TicketNumberRepository
+import com.example.puntodeventa.data.repository.UiScaleRepository
 import com.example.puntodeventa.ui.configuration.ConfigurationScreen
 import com.example.puntodeventa.ui.configuration.ConfigurationViewModel
 import com.example.puntodeventa.ui.home.HomeScreen
@@ -53,6 +56,23 @@ import com.example.puntodeventa.ui.tickets.TicketHistoryScreen
 import com.example.puntodeventa.ui.tickets.TicketHistoryViewModel
 
 class MainActivity : ComponentActivity() {
+
+    private fun uiScaleOf(context: Context) =
+        UiScaleRepository(context.getSharedPreferences(UiScaleRepository.PREFS_NAME, MODE_PRIVATE))
+
+    /** Applied to the Activity and not to one composable, so dialogs and menus change size too. */
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(newBase)
+        val percent = uiScaleOf(newBase).percent
+        if (percent != UiScaleRepository.NORMAL) {
+            val density = newBase.resources.configuration.densityDpi
+            applyOverrideConfiguration(Configuration().apply {
+                fontScale = 0f // not set: keep the one chosen on the tablet
+                densityDpi = density * percent / 100
+            })
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
@@ -72,6 +92,7 @@ class MainActivity : ComponentActivity() {
         val orderRepo = OrderRepository(db.orderDao(), db)
         val ticketNumbers = TicketNumberRepository(getSharedPreferences("ticket_numbers", MODE_PRIVATE))
         val cartDraft = CartDraftRepository(getSharedPreferences("cart_draft", MODE_PRIVATE))
+        val uiScale = uiScaleOf(this)
         val themePrefsRepo = ThemePreferencesRepository(themeDataStore)
         val catalogJsonRepo = CatalogJsonRepository(
             database   = db,
@@ -234,7 +255,12 @@ class MainActivity : ComponentActivity() {
                         )
                         NavDestination.Appearance -> ThemeSelectorScreen(
                             currentTheme = currentTheme,
-                            onThemeSelected = themeViewModel::selectTheme
+                            onThemeSelected = themeViewModel::selectTheme,
+                            uiScale = uiScale.percent,
+                            onUiScaleChange = { percent ->
+                                uiScale.percent = percent
+                                recreate()
+                            }
                         )
                     }
                 }

@@ -1,9 +1,12 @@
 package com.example.puntodeventa.ui.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Home
@@ -57,34 +60,36 @@ fun AppNavRail(
             .background(surfaceColor),
         containerColor = surfaceColor,
     ) {
-        railItems.forEach { item ->
-            val selected = currentDestination == item.destination
-            NavigationRailItem(
-                selected  = selected,
-                onClick   = { onDestinationSelected(item.destination) },
-                icon = {
-                    Icon(
-                        imageVector        = item.icon,
-                        contentDescription = item.destination.label,
-                        tint               = if (selected) primaryColor else onSurfaceColor,
-                        modifier           = Modifier.size(28.dp)
-                    )
-                },
-                label = {
-                    Text(
-                        text       = item.destination.label,
-                        fontSize   = 9.sp,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                        textAlign  = TextAlign.Center,
-                        color      = if (selected) primaryColor else onSurfaceColor,
-                        maxLines   = 2,
-                    )
-                },
-                colors = NavigationRailItemDefaults.colors(
-                    indicatorColor = surfaceColor,
-                ),
-                modifier = Modifier.padding(vertical = 4.dp)
-            )
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            railItems.forEach { item ->
+                val selected = currentDestination == item.destination
+                NavigationRailItem(
+                    selected  = selected,
+                    onClick   = { onDestinationSelected(item.destination) },
+                    icon = {
+                        Icon(
+                            imageVector        = item.icon,
+                            contentDescription = item.destination.label,
+                            tint               = if (selected) primaryColor else onSurfaceColor,
+                            modifier           = Modifier.size(28.dp)
+                        )
+                    },
+                    label = {
+                        Text(
+                            text       = item.destination.label,
+                            fontSize   = 9.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                            textAlign  = TextAlign.Center,
+                            color      = if (selected) primaryColor else onSurfaceColor,
+                            maxLines   = 2,
+                        )
+                    },
+                    colors = NavigationRailItemDefaults.colors(
+                        indicatorColor = surfaceColor,
+                    ),
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
+            }
         }
     }
 }

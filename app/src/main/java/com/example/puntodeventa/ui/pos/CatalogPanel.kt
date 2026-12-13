@@ -116,7 +116,7 @@ fun CatalogPanel(
             }
             items(categories.sortedBy { it.name.lowercase() }, key = { it.id }) { category ->
                 CategoryChip(
-                    "${category.name} · ${counts[category.id] ?: 0}",
+                    "${category.label} · ${counts[category.id] ?: 0}",
                     !showTop && selectedCategory?.id == category.id
                 ) {
                     showTop = false

@@ -1,5 +1,6 @@
 package com.example.puntodeventa.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -20,5 +21,6 @@ import androidx.room.PrimaryKey
 data class CategoryEntity(
     @PrimaryKey val id: String,
     val name: String,
-    val associatedMenuId: String
+    val associatedMenuId: String,
+    @ColumnInfo(defaultValue = "") val emoji: String = ""
 )

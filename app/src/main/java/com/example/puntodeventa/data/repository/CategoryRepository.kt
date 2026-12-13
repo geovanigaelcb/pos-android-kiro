@@ -24,8 +24,8 @@ class CategoryRepository(private val dao: CategoryDao) {
     // ── Mapping helpers ───────────────────────────────────────────────────────
 
     private fun CategoryEntity.toDomain(): Category =
-        Category(id = id, name = name, associatedMenuId = associatedMenuId)
+        Category(id = id, name = name, associatedMenuId = associatedMenuId, emoji = emoji)
 
     private fun Category.toEntity(): CategoryEntity =
-        CategoryEntity(id = id, name = name, associatedMenuId = associatedMenuId)
+        CategoryEntity(id = id, name = name, associatedMenuId = associatedMenuId, emoji = emoji)
 }

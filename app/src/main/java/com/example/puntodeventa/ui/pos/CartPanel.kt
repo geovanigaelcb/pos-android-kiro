@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -162,10 +163,10 @@ private fun CartLine(item: CartItem, onRemove: () -> Unit, onEdit: () -> Unit, o
                     Icon(Icons.Rounded.Add, contentDescription = "Agregar uno")
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onRemove) {
+                TextButton(onClick = onRemove, contentPadding = PaddingValues(horizontal = 8.dp)) {
                     Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                     Spacer(Modifier.width(4.dp))
-                    Text("Borrar", color = MaterialTheme.colorScheme.error)
+                    Text("Borrar", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
                 }
             }
         }
