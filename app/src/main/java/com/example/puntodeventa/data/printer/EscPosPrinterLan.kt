@@ -29,7 +29,6 @@ object EscPosPrinterLan {
 
     private val ESC_INIT = byteArrayOf(0x1B, 0x40)
     private val ESC_CUT = byteArrayOf(0x1D, 0x56, 0x00)
-    private val ESC_DOUBLE_HEIGHT = byteArrayOf(0x1B, 0x21, 0x10)
     private val ESC_NORMAL_SIZE = byteArrayOf(0x1B, 0x21, 0x00)
     private val ALIGN_LEFT = byteArrayOf(0x1B, 0x61, 0x00)
     private val ALIGN_CENTER = byteArrayOf(0x1B, 0x61, 0x01)
@@ -102,8 +101,9 @@ object EscPosPrinterLan {
         writeInternalTicket(
             output,
             fitToPaper(headerText, paperSize),
-            fitToPaper(itemsText, paperSize),
+            itemsText,
             fitToPaper(footerText, paperSize),
+            paperSize,
             autoCut
         )
     }
@@ -129,8 +129,9 @@ object EscPosPrinterLan {
             writeInternalTicket(
                 output,
                 fitToPaper(internalHeader, printer.paperSize),
-                fitToPaper(internalItems, printer.paperSize),
+                internalItems,
                 fitToPaper(internalFooter, printer.paperSize),
+                printer.paperSize,
                 printer.autoCut
             )
         }
@@ -219,15 +220,49 @@ object EscPosPrinterLan {
         header: String,
         items: String,
         footer: String,
+        paperSize: Int,
         autoCut: Boolean
     ) {
         output.write(ESC_INIT)
         output.write(styled(header))
-        output.write(ESC_DOUBLE_HEIGHT)
-        output.write(items.toByteArray(CHARSET))
-        output.write(ESC_NORMAL_SIZE)
+        output.write('\n'.code)
+        output.write(kitchenItems(items, paperSize))
         output.write(styled(footer))
         finishTicket(output, autoCut)
+    }
+
+    /**
+     * What the cook reads: quantity, dish, options and notes at double width and height. That halves
+     * the columns (24 on 80 mm, 16 on 58 mm), so lines are wrapped between words, indented.
+     */
+    internal fun kitchenItems(items: String, paperSize: Int): ByteArray {
+        val columns = if (paperSize == 58) NARROW else WIDE
+        val out = ByteArrayOutputStream()
+        var first = true
+        for (line in items.split('\n').filter { it.isNotBlank() }) {
+            if (line.all { it == '-' }) {
+                out.write("${"-".repeat(columns)}\n".toByteArray(CHARSET))
+                first = true
+                continue
+            }
+            val isDish = line.first().isDigit()
+            // A blank line between dishes keeps each one with its own notes.
+            if (isDish && !first) out.write('\n'.code)
+            first = false
+
+            val width = columns / 2
+            val margin = if (isDish) "" else "  "
+            val head = wrap(line, width - margin.length).first()
+            val rest = line.drop(head.length).trim()
+            val rows = listOf(margin + head) +
+                if (rest.isEmpty()) emptyList() else wrap(rest, width - 2).map { "  $it" }
+            for (row in rows) {
+                out.write(byteArrayOf(0x1B, 0x21, MODE_BIG))
+                out.write("$row\n".toByteArray(CHARSET))
+            }
+            out.write(ESC_NORMAL_SIZE)
+        }
+        return out.toByteArray()
     }
 
     /**
@@ -268,6 +303,7 @@ object EscPosPrinterLan {
     }
 
     private const val NARROW = 32
+    private const val WIDE = 48
     private val AMOUNT_COLUMN = Regex("^(.*?) {2,}(\\$\\S+|IMPORTE)$")
 
     /** One 80 mm line laid out again for 32 columns. */

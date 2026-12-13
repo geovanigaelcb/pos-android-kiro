@@ -200,28 +200,19 @@ object TicketFormatter {
         headerSb.appendLine("Nombre: $customerName")
         headerSb.appendLine(paymentStatus)
         headerSb.appendLine(SEPARATOR)
-        headerSb.appendLine("CANT ".padEnd(5) + "DESCRIPCION".padEnd(30) + "IMPORTE".padStart(13))
-        headerSb.appendLine(SEPARATOR)
 
         val itemsSb = StringBuilder()
 
-        // Items: product rows including customization sub-lines, notes, and divider dashes
+        // One entry per line, whole and unpadded: the printer wraps them for its paper width.
         for (item in items) {
             if (item.isDivider) {
-                itemsSb.appendLine("-".repeat(48))
-            } else {
-                val qty = item.quantity.toString().padEnd(5)
-                val name = item.productName.take(30).padEnd(30)
-                val emptyPrice = "".padStart(13)
-                itemsSb.appendLine("$qty$name$emptyPrice")
-                for (customization in item.customizations) {
-                    itemsSb.appendLine("      - ${customization.take(40)}")
-                }
-                val notesBlock = formatExtraNotes(item.extraNotes)
-                if (notesBlock.isNotEmpty()) {
-                    itemsSb.append(notesBlock)
-                }
+                itemsSb.appendLine(SEPARATOR)
+                continue
             }
+            itemsSb.appendLine("${item.quantity} x ${item.productName}")
+            item.customizations.forEach { itemsSb.appendLine("- $it") }
+            val notes = item.extraNotes.replace('\n', ' ').trim()
+            if (notes.isNotEmpty()) itemsSb.appendLine("* $notes")
         }
 
         val footerSb = StringBuilder()
