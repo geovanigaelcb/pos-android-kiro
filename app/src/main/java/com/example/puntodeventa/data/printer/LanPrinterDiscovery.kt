@@ -13,29 +13,54 @@ import java.net.NetworkInterface
 import java.net.Socket
 import kotlin.coroutines.coroutineContext
 
-/** Discovers hosts exposing a TCP printer port on the active private IPv4 /24 subnet. */
+/** Discovers hosts exposing a TCP printer port on the local subnet and on the usual router ranges. */
 object LanPrinterDiscovery {
-    private const val MAX_CONCURRENCY = 64
+    private const val MAX_CONCURRENCY = 128
+
+    /** Ranges that home and shop routers ship with, most frequent first. */
+    private val COMMON_PREFIXES = listOf(
+        "192.168.1", "192.168.0", "192.168.100", "192.168.123", "192.168.2",
+        "192.168.10", "192.168.8", "192.168.68", "10.0.0", "10.0.1"
+    )
     // Idle Wi-Fi printers can take well over 250 ms to answer the first connection (ARP + power save).
     private const val CONNECT_TIMEOUT_MS = 1_000
     private const val RETRY_TIMEOUT_MS = 2_000
 
     /**
-     * Returns numerically sorted IP addresses whose requested TCP [port] accepted a connection.
+     * Returns the IP addresses whose TCP [port] accepted a connection, scanning the tablet subnet,
+     * the subnets of [hints] (addresses or "a.b.c" ranges) and then the common router ranges.
+     * A range on another network only answers when the router lets the tablet reach it.
      * An open port does not imply any particular printer model or protocol.
      */
-    suspend fun scan(port: Int = 9100): List<String> = coroutineScope {
+    suspend fun scan(port: Int = 9100, hints: List<String> = emptyList()): List<String> = coroutineScope {
         require(port in 1..65535) { "El puerto debe estar entre 1 y 65535" }
         val localAddress = findActivePrivateIpv4() ?: return@coroutineScope emptyList()
-        val octets = localAddress.address.map { it.toInt() and 0xFF }
-        val prefix = "${octets[0]}.${octets[1]}.${octets[2]}"
-        val localHost = octets[3]
-        val hosts = (1..254).filter { it != localHost }.map { "$prefix.$it" }
+        val local = localAddress.hostAddress.orEmpty()
+        val prefixes = prefixesToScan(local, hints)
+        val found = mutableListOf<String>()
+        for (prefix in prefixes) {
+            val hosts = (1..254).map { "$prefix.$it" }.filter { it != local }
+            found += probe(hosts, port, CONNECT_TIMEOUT_MS).sortedWith(compareBy(::ipv4NumericValue))
+        }
+        // Idle printers may miss the first pass: retry the nearest ranges with more patience.
+        if (found.isEmpty()) {
+            for (prefix in prefixes.take(2)) {
+                val hosts = (1..254).map { "$prefix.$it" }.filter { it != local }
+                found += probe(hosts, port, RETRY_TIMEOUT_MS)
+            }
+        }
+        found
+    }
 
-        // A second, more patient pass only when the first one found nothing.
-        probe(hosts, port, CONNECT_TIMEOUT_MS)
-            .ifEmpty { probe(hosts, port, RETRY_TIMEOUT_MS) }
-            .sortedWith(compareBy(::ipv4NumericValue))
+    internal fun prefixesToScan(localAddress: String?, hints: List<String>): List<String> {
+        val hinted = (listOfNotNull(localAddress) + hints).mapNotNull(::prefixOf)
+        return (hinted + COMMON_PREFIXES).distinct()
+    }
+
+    private fun prefixOf(value: String): String? {
+        val parts = value.trim().split('.').filter { it.isNotEmpty() }
+        if (parts.size !in 3..4 || parts.any { it.toIntOrNull() !in 0..255 }) return null
+        return parts.take(3).joinToString(".")
     }
 
     /** Returns the scanned subnet as "a.b.c.x", or null when there is no usable local network. */

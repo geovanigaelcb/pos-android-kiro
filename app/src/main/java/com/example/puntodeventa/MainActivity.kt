@@ -95,8 +95,10 @@ class MainActivity : ComponentActivity() {
 
                 // Initialize activeMenuId from the first menu item when available
                 LaunchedEffect(homeUiState.menuItems) {
-                    if (activeMenuId.isEmpty() && homeUiState.menuItems.isNotEmpty()) {
-                        activeMenuId = homeUiState.menuItems.first().id
+                    // Also covers the active menu being deleted or replaced by an import.
+                    val items = homeUiState.menuItems
+                    if (items.isNotEmpty() && items.none { it.id == activeMenuId }) {
+                        activeMenuId = items.first().id
                     }
                 }
 
@@ -128,7 +130,9 @@ class MainActivity : ComponentActivity() {
                             viewModel = homeViewModel
                         )
                         NavDestination.Pos -> {
+                            // One ViewModel per menu: it reads its categories from the menu it was built for.
                             val posViewModel: PosViewModel = viewModel(
+                                key = "pos-$activeMenuId",
                                 factory = PosViewModel.Factory(
                                     categoryRepository          = categoryRepo,
                                     productRepository           = productRepo,
@@ -152,6 +156,7 @@ class MainActivity : ComponentActivity() {
                         }
                         NavDestination.Settings -> ConfigurationScreen(
                             viewModel = viewModel(
+                                key = "config-$activeMenuId",
                                 factory = ConfigurationViewModel.Factory(
                                     categoryRepository = categoryRepo,
                                     productRepository  = productRepo,

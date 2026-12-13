@@ -82,4 +82,28 @@ class AiCatalogSaverTest {
         val group = database.customizationGroupDao().getGroupsByProductOnce("old").single()
         assertEquals("Queso", database.customizationOptionDao().getOptionsByGroupOnce(group.id).single().optionName)
     }
+
+    @Test
+    fun deletesProductsAndCategoriesButKeepsMovedProducts() = runBlocking {
+        database.menuItemDao().insert(MenuItemEntity(id = "menu", emoji = "🌮", name = "Tacos"))
+        database.categoryDao().insert(CategoryEntity("cat", "Tacos", "menu"))
+        database.categoryDao().insert(CategoryEntity("old-cat", "Vieja", "menu"))
+        database.productDao().insert(ProductEntity("gone", "🌮", "Taco de Tripa", "", 16.0, true, "cat"))
+        database.productDao().insert(ProductEntity("moved", "🌮", "Taco de Suadero", "", 16.0, true, "old-cat"))
+        val saver = AiCatalogSaver(database)
+        val existing = saver.existingProducts("menu").associateBy { it.id }
+
+        val applied = saver.save(
+            "menu",
+            listOf(
+                existing.getValue("gone").draft.copy(delete = true, existingId = "gone"),
+                existing.getValue("moved").draft.copy(category = "Tacos", existingId = "moved"),
+                draft("", "Vieja", "").copy(delete = true)
+            )
+        )
+
+        assertEquals(3, applied)
+        assertEquals(listOf("moved"), database.productDao().getProductsByCategoryOnce("cat").map { it.id })
+        assertEquals(listOf("cat"), database.categoryDao().getCategoriesByMenuOnce("menu").map { it.id })
+    }
 }

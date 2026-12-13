@@ -16,7 +16,7 @@ import kotlinx.coroutines.launch
 
 class PrinterConfigViewModel(
     private val prefsRepository: PrinterPreferencesRepository,
-    private val discover: suspend (Int) -> List<String> = LanPrinterDiscovery::scan,
+    private val discover: suspend (Int, List<String>) -> List<String> = LanPrinterDiscovery::scan,
     private val activeSubnet: () -> String? = LanPrinterDiscovery::activeSubnet
 ) : ViewModel() {
 
@@ -227,14 +227,17 @@ class PrinterConfigViewModel(
             reportError("El puerto debe estar entre 1 y 65535")
             return
         }
+        // What the user typed goes first, then the printers already saved.
+        val hints = (listOf(_uiState.value.draft.ipAddress) + _uiState.value.printers.map { it.ipAddress })
+            .filter { it.isNotBlank() }
         _uiState.value = _uiState.value.copy(
             isDiscovering = true,
             discoveredIps = emptyList(),
             errorMessage = null,
-            statusMessage = "Buscando impresoras…"
+            statusMessage = "Buscando en varios rangos, puede tardar un minuto. Buscando impresoras…"
         )
         viewModelScope.launch {
-            runCatching { discover(port) }
+            runCatching { discover(port, hints) }
                 .onSuccess { ips ->
                     _uiState.value = _uiState.value.copy(
                         isDiscovering = false,
@@ -252,7 +255,7 @@ class PrinterConfigViewModel(
     private fun noPrintersMessage(): String {
         val subnet = activeSubnet()
             ?: return "No se encontraron impresoras: conecta la tablet a la red Wi-Fi de la impresora"
-        return "No se encontraron impresoras en la red $subnet. Revisa que esté encendida y en esa misma red"
+        return "No se encontraron impresoras ni en la red $subnet ni en los rangos comunes. Revisa que esté encendida y en esa misma red"
     }
 
     fun selectDiscoveredIp(ipAddress: String) = updateIpAddress(ipAddress)

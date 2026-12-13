@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -62,7 +63,7 @@ fun AiAddDialog(viewModel: AiAddViewModel, menuId: String) {
 
     LaunchedEffect(state.savedCount) {
         state.savedCount?.let {
-            Toast.makeText(context, "$it producto(s) guardado(s)", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "$it cambio(s) guardado(s)", Toast.LENGTH_LONG).show()
             viewModel.clearSavedCount()
         }
     }
@@ -195,6 +196,21 @@ private fun Review(
 ) {
     val selected = drafts.filter { it.include }
     val incomplete = selected.count { !it.isComplete }
+    val deletions = selected.filter { it.delete }
+    var confirmDelete by remember { mutableStateOf(false) }
+
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false },
+        title = { Text("¿Eliminar?") },
+        text = {
+            val names = deletions.joinToString("\n") {
+                if (it.deletesCategory) "• Categoría ${it.category} y todos sus productos" else "• ${it.name}"
+            }
+            Text("Se eliminará para siempre:\n$names", Modifier.verticalScroll(rememberScrollState()))
+        },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; onSave() }) { Text("Eliminar y guardar") } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar") } }
+    )
 
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -214,8 +230,8 @@ private fun Review(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onBack, enabled = !busy) { Text("Volver") }
-            Button(onClick = onSave, enabled = !busy && selected.isNotEmpty() && incomplete == 0) {
-                Text("Guardar ${selected.size} producto(s)")
+            Button(onClick = { if (deletions.isEmpty()) onSave() else confirmDelete = true }, enabled = !busy && selected.isNotEmpty() && incomplete == 0) {
+                Text("Guardar ${selected.size} cambio(s)")
             }
         }
     }
@@ -223,6 +239,20 @@ private fun Review(
 
 @Composable
 private fun ProductReview(draft: DraftProduct, onChange: (DraftProduct) -> Unit) {
+    if (draft.delete) {
+        Card(Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(checked = draft.include, onCheckedChange = { onChange(draft.copy(include = it)) })
+                Text(
+                    if (draft.deletesCategory) "Categoría ${draft.category} y todos sus productos (se eliminará)"
+                    else "${draft.emoji} ${draft.name} (se eliminará)",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+            }
+        }
+        return
+    }
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {

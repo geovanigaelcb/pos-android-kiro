@@ -13,12 +13,17 @@ data class DraftProduct(
     /** Set when this draft changes a product that is already in the menu. */
     val existingId: String? = null,
     /** How that product looks today, to show the difference. */
-    val before: DraftProduct? = null
+    val before: DraftProduct? = null,
+    /** Removes [existingId], or the whole [category] when [deletesCategory]. */
+    val delete: Boolean = false,
+    val active: Boolean = true
 ) {
+    val deletesCategory: Boolean get() = delete && existingId == null
+
     /** A price is mandatory; extras may be left empty (no extra charge). */
     val isComplete: Boolean
-        get() = name.isNotBlank() && category.isNotBlank() && parsePrice(price) != null &&
-            groups.all { group -> group.options.all { it.extraPrice.isBlank() || parsePrice(it.extraPrice) != null } }
+        get() = delete || (name.isNotBlank() && category.isNotBlank() && parsePrice(price) != null &&
+            groups.all { group -> group.options.all { it.extraPrice.isBlank() || parsePrice(it.extraPrice) != null } })
 }
 
 data class DraftGroup(val name: String, val multiple: Boolean, val options: List<DraftOption>)
@@ -61,7 +66,9 @@ private fun merge(base: DraftProduct, change: AiProduct): DraftProduct = base.co
     name = change.name.trim().ifBlank { base.name }.take(120),
     description = change.description?.trim()?.take(500) ?: base.description,
     price = priceText(change.price).ifBlank { base.price },
-    groups = change.groups?.let { toDraftGroups(it, base.groups) } ?: base.groups
+    groups = change.groups?.let { toDraftGroups(it, base.groups) } ?: base.groups,
+    delete = change.delete ?: base.delete,
+    active = change.active ?: base.active
 )
 
 /** The list sent to the model: pending drafts as D1.. and untouched menu products as E1.. */
@@ -79,7 +86,9 @@ fun promptProducts(drafts: List<DraftProduct>, existing: List<ExistingProduct>):
                 selectionType = if (group.multiple) "multiple_checkboxes" else "single_option",
                 options = group.options.map { AiOption(it.name, parsePrice(it.extraPrice) ?: 0.0) }
             )
-        }
+        },
+        delete = if (draft.delete) true else null,
+        active = draft.active
     )
     val pending = drafts.mapNotNull { it.existingId }.toSet()
     return drafts.mapIndexed { i, draft -> toAi("D${i + 1}", draft) } +
@@ -95,13 +104,37 @@ fun applyChanges(
     changes: List<AiProduct>
 ): List<DraftProduct> {
     val result = drafts.toMutableList()
+    val dropped = mutableSetOf<Int>()
     for (change in changes) {
         val ref = change.ref.trim().uppercase()
         val number = ref.drop(1).toIntOrNull()?.minus(1) ?: -1
         val draftIndex = if (ref.startsWith("D") && number in drafts.indices) number else -1
         val target = if (ref.startsWith("E")) existing.getOrNull(number) else null
         when {
-            draftIndex >= 0 -> result[draftIndex] = merge(result[draftIndex], change).copy(include = true)
+            draftIndex >= 0 -> {
+                val old = result[draftIndex]
+                val updated = merge(old, change).copy(include = true)
+                // Deleting something not saved yet, or taking a category deletion back, just drops the card.
+                if ((change.delete == true && old.existingId == null) || (old.deletesCategory && change.delete == false)) {
+                    dropped += draftIndex
+                } else {
+                    result[draftIndex] = updated
+                }
+            }
+            target != null && change.delete == true -> {
+                val removal = target.draft.copy(
+                    include = true, delete = true, existingId = target.id, before = target.draft
+                )
+                val at = result.indexOfFirst { it.existingId == target.id }
+                if (at >= 0) result[at] = removal else result.add(removal)
+            }
+            change.delete == true -> {
+                val category = change.category.trim()
+                val repeated = result.any { it.deletesCategory && nameKey(it.category) == nameKey(category) }
+                if (change.name.isBlank() && category.isNotBlank() && !repeated) {
+                    result.add(DraftProduct(true, false, category, "", "", "", "", emptyList(), delete = true))
+                }
+            }
             target != null -> {
                 val updated = merge(target.draft, change).copy(
                     include = true, alreadyExists = false, existingId = target.id, before = target.draft
@@ -121,7 +154,7 @@ fun applyChanges(
             }
         }
     }
-    return result
+    return result.filterIndexed { index, _ -> index !in dropped }
 }
 
 /** Human readable differences; empty when nothing really changes. */
@@ -130,6 +163,8 @@ fun describeChanges(before: DraftProduct, after: DraftProduct): List<String> {
     fun field(label: String, old: String, new: String) {
         if (old.trim() != new.trim()) lines += "$label: ${old.ifBlank { "—" }} → ${new.ifBlank { "—" }}"
     }
+    if (after.delete) return listOf("Se elimina")
+    if (before.active != after.active) lines += if (after.active) "Se activa" else "Se desactiva"
     field("Nombre", before.name, after.name)
     field("Categoría", before.category, after.category)
     if (parsePrice(before.price) != parsePrice(after.price)) lines += "Precio: ${before.price} → ${after.price}"

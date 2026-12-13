@@ -92,6 +92,14 @@ fun ConfigurationScreen(
         }
     }
 
+    // A failed action must not replace the product list until the app restarts.
+    LaunchedEffect(uiState.error) {
+        uiState.error?.let { message ->
+            Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            viewModel.clearError()
+        }
+    }
+
     // ── Toast feedback ────────────────────────────────────────────────────────
 
     LaunchedEffect(uiState.toastMessage) {
@@ -127,7 +135,10 @@ fun ConfigurationScreen(
         ActionBarRow(
             searchQuery = uiState.searchQuery,
             onQueryChange = { viewModel.updateSearchQuery(it) },
-            onNuevoProductoClick = { showModal = true },
+            onNuevoProductoClick = {
+                newProductViewModel.prepareFor(viewModel.menuId, uiState.selectedCategory?.id)
+                showModal = true
+            },
             onAgregarConIaClick = aiViewModel::open,
             onModificarJsonClick = { viewModel.openJsonEditor() },
             onImportarJsonClick = {
@@ -147,12 +158,6 @@ fun ConfigurationScreen(
             when {
                 uiState.isLoading -> {
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                }
-                uiState.error != null -> {
-                    Text(
-                        text = uiState.error!!,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
                 }
                 uiState.categories.isEmpty() -> {
                     Text(
@@ -185,6 +190,7 @@ fun ConfigurationScreen(
                                 onMenuOpen = { viewModel.setExpandedProductMenu(product.id) },
                                 onMenuDismiss = { viewModel.setExpandedProductMenu(null) },
                                 onEditar = { product ->
+                                    newProductViewModel.prepareFor(viewModel.menuId, product.categoryId)
                                     newProductViewModel.loadForEdit(product)
                                     showModal = true
                                     viewModel.setExpandedProductMenu(null)

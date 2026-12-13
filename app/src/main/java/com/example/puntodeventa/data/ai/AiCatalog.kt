@@ -27,7 +27,11 @@ data class AiProduct(
     val description: String? = null,
     /** Null when the photo or text does not state a price; the user must type it. */
     val price: Double? = null,
-    val groups: List<AiGroup>? = null
+    val groups: List<AiGroup>? = null,
+    /** True to delete the product, or the whole category when there is no ref nor name. */
+    val delete: Boolean? = null,
+    /** False hides the product from the sales screen. */
+    val active: Boolean? = null
 )
 
 @Serializable
@@ -47,16 +51,20 @@ object AiCatalogProtocol {
 
     private val PROMPT = """
         Eres el asistente de un punto de venta de comida. A partir de las fotos y del texto del usuario,
-        agregas productos nuevos o modificas los de la lista "Productos actuales". Responde SOLO con JSON:
+        agregas productos nuevos y modificas o eliminas los de la lista "Productos actuales". Responde SOLO con JSON:
         {"products":[{"ref":"","category":"","emoji":"","name":"","description":"","price":null,
-        "groups":[{"name":"","selectionType":"single_option","options":[{"name":"","extraPrice":null}]}]}]}
+        "groups":[{"name":"","selectionType":"single_option","options":[{"name":"","extraPrice":null}]}],
+        "delete":false,"active":null}]}
         Reglas:
         - Devuelve SOLO los productos nuevos o los que cambian. Los demás no los incluyas.
         - Para cambiar un producto usa su "ref" y devuelve su estado final COMPLETO: nombre, precio,
           descripción y todos sus grupos, incluso lo que no cambia. Para uno nuevo deja "ref" vacío.
         - "Todos los tacos" o similar significa cada producto de la lista que corresponda.
         - Si piden un precio total o final, ese es price. Si piden un extra con costo, va en extraPrice.
-        - No puedes borrar productos.
+        - Para eliminar un producto (solo si el usuario lo pide) devuelve {"ref":"<su ref>","delete":true}.
+        - Para eliminar una categoría completa devuelve {"category":"<nombre exacto>","delete":true}, sin ref ni name.
+        - Para cambiar de nombre una categoría, cambia la "category" de sus productos y elimina la anterior.
+        - "active": false desactiva un producto (no se vende) y true lo activa. Si no lo piden, usa null.
         - Escribe en español. No inventes productos que no aparezcan.
         - price y extraPrice son números sin símbolo. Si no se ven ni se dicen, usa null. Nunca los inventes.
         - description: qué lleva el producto, solo si se ve o se dice; si no, "".
@@ -120,7 +128,9 @@ object AiCatalogProtocol {
         val response = runCatching {
             json.decodeFromString(AiResponse.serializer(), text.substring(start, end + 1))
         }.getOrElse { throw IllegalStateException("La respuesta de la IA no se pudo leer. Intenta de nuevo.") }
-        return response.products.filter { it.name.isNotBlank() || it.ref.isNotBlank() }
+        return response.products.filter {
+            it.name.isNotBlank() || it.ref.isNotBlank() || (it.delete == true && it.category.isNotBlank())
+        }
     }
 
     /** Human readable message for a failed HTTP call. */

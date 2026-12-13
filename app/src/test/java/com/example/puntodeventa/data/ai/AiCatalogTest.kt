@@ -79,4 +79,24 @@ class AiCatalogTest : FunSpec({
     test("garbage response fails with a message") {
         shouldThrow<IllegalStateException> { AiCatalogProtocol.parseResponse("""{"candidates":[]}""") }
     }
+
+    test("deletions are proposed and can be taken back") {
+        val answer = AiCatalogProtocol.parseProducts(
+            """{"products":[{"ref":"E1","delete":true},{"category":"Bebidas","delete":true}]}"""
+        )
+
+        val drafts = applyChanges(emptyList(), listOf(taco), answer)
+
+        drafts.map { it.delete } shouldBe listOf(true, true)
+        drafts[0].existingId shouldBe "id-1"
+        drafts[0].isComplete shouldBe true
+        drafts[1].deletesCategory shouldBe true
+        applyChanges(drafts, listOf(taco), listOf(AiProduct(ref = "D2", delete = false))).size shouldBe 1
+    }
+
+    test("deactivating a product shows as a change") {
+        val draft = applyChanges(emptyList(), listOf(taco), listOf(AiProduct(ref = "E1", active = false))).single()
+
+        describeChanges(draft.before!!, draft) shouldBe listOf("Se desactiva")
+    }
 })

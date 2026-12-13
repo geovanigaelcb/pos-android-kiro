@@ -14,6 +14,7 @@ import com.example.puntodeventa.data.model.Product
 import com.example.puntodeventa.data.repository.CategoryRepository
 import com.example.puntodeventa.data.repository.MenuRepository
 import com.example.puntodeventa.data.repository.ProductRepository
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -105,6 +106,20 @@ class NewProductViewModel(
 
     // ── Exposed StateFlow ─────────────────────────────────────────────────────
     val uiState: StateFlow<NewProductUiState> = _uiState.asStateFlow()
+
+    private var categoriesJob: Job? = null
+    /** Category to select once its menu finishes loading. */
+    private var pendingCategoryId: String? = null
+    private var editIsActive = true
+
+    /** Opens the form on the menu and category the user is looking at. */
+    fun prepareFor(menuId: String, categoryId: String?) {
+        dismiss()
+        pendingCategoryId = categoryId
+        val menu = _uiState.value.menus.firstOrNull { it.id == menuId } ?: _uiState.value.selectedMenu ?: return
+        _uiState.update { it.copy(selectedMenu = menu, categories = emptyList(), selectedCategory = null) }
+        loadCategories(menu.id)
+    }
 
     init {
         // Collect MenuRepository.menuItems; auto-select first on first emission
@@ -354,6 +369,8 @@ class NewProductViewModel(
     fun loadForEdit(product: Product) {
         // Step 1 — synchronous state update with all basic fields
         val matchingCategory = _uiState.value.categories.firstOrNull { it.id == product.categoryId }
+        pendingCategoryId = if (matchingCategory == null) product.categoryId else null
+        editIsActive = product.isActive
         _uiState.update { s ->
             s.copy(
                 isEditMode        = true,
@@ -475,7 +492,7 @@ class NewProductViewModel(
                                 name        = s.name.trim(),
                                 description = s.description.trim(),
                                 basePrice   = basePrice,
-                                isActive    = true,
+                                isActive    = editIsActive,
                                 categoryId  = s.selectedCategory!!.id
                             )
                         )
@@ -587,8 +604,16 @@ class NewProductViewModel(
     }
 
     private fun loadCategories(menuId: String) {
-        categoryRepository.getCategoriesByMenu(menuId)
-            .onEach { cats -> _uiState.update { it.copy(categories = cats) } }
+        // Only the current menu may feed the list; older collectors would overwrite it.
+        categoriesJob?.cancel()
+        categoriesJob = categoryRepository.getCategoriesByMenu(menuId)
+            .onEach { cats ->
+                val pending = cats.firstOrNull { it.id == pendingCategoryId }
+                if (pending != null) pendingCategoryId = null
+                _uiState.update {
+                    it.copy(categories = cats, selectedCategory = pending ?: it.selectedCategory)
+                }
+            }
             .launchIn(viewModelScope)
     }
 

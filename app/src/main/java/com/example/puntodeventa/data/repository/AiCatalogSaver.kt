@@ -40,14 +40,14 @@ class AiCatalogSaver(private val database: AppDatabase) {
                     DraftProduct(
                         include = true, alreadyExists = false, category = category.name, emoji = product.emoji,
                         name = product.name, description = product.description,
-                        price = priceText(product.basePrice), groups = groups
+                        price = priceText(product.basePrice), groups = groups, active = product.isActive
                     )
                 )
             }
         }
     }
 
-    /** Returns how many products were added or changed. */
+    /** Returns how many changes (added, edited or deleted) were applied. */
     suspend fun save(menuId: String, drafts: List<DraftProduct>): Int = database.withTransaction {
         val categoryIds = database.categoryDao().getCategoriesByMenuOnce(menuId)
             .associate { nameKey(it.name) to it.id }
@@ -60,7 +60,8 @@ class AiCatalogSaver(private val database: AppDatabase) {
         }
 
         var saved = 0
-        for (draft in drafts.filter { it.include && it.isComplete }) {
+        val chosen = drafts.filter { it.include && it.isComplete }
+        for (draft in chosen.filterNot { it.delete }) {
             if (draft.existingId == null) {
                 if (!names.add(nameKey(draft.category) to nameKey(draft.name))) continue
                 val productId = newId()
@@ -71,7 +72,7 @@ class AiCatalogSaver(private val database: AppDatabase) {
                         name = draft.name.trim(),
                         description = draft.description.trim(),
                         basePrice = parsePrice(draft.price)!!,
-                        isActive = true,
+                        isActive = draft.active,
                         categoryId = categoryId(draft.category)
                     )
                 )
@@ -90,6 +91,7 @@ class AiCatalogSaver(private val database: AppDatabase) {
                         name = draft.name.trim(),
                         description = draft.description.trim(),
                         basePrice = parsePrice(draft.price)!!,
+                        isActive = draft.active,
                         categoryId = categoryId(draft.category)
                     )
                 )
@@ -97,6 +99,22 @@ class AiCatalogSaver(private val database: AppDatabase) {
                     .forEach { database.customizationGroupDao().deleteById(it.id) }
                 insertGroups(old.id, draft.groups)
             }
+            saved++
+        }
+
+        for (draft in chosen.filter { it.delete && !it.deletesCategory }) {
+            // Only products of this menu can be deleted.
+            val old = current.firstOrNull { it.id == draft.existingId } ?: continue
+            database.productDao().deleteById(old.id)
+            saved++
+        }
+        // Categories go last, so products moved out of them above survive the cascade.
+        val stillUsed = chosen.filterNot { it.delete }.map { nameKey(it.category) }.toSet()
+        for (draft in chosen.filter { it.deletesCategory }) {
+            val key = nameKey(draft.category)
+            if (key in stillUsed) continue
+            val id = categoryIds.remove(key) ?: continue
+            database.categoryDao().deleteById(id)
             saved++
         }
         saved

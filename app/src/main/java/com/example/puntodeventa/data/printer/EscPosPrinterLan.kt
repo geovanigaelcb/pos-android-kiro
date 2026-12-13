@@ -2,8 +2,12 @@ package com.example.puntodeventa.data.printer
 
 import com.example.puntodeventa.data.model.PrinterConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.io.IOException
 import java.io.OutputStream
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -13,8 +17,12 @@ import java.nio.charset.Charset
 object EscPosPrinterLan {
     private const val DEFAULT_PORT = 9100
     private const val DEFAULT_PAPER_SIZE = 80
-    private const val CONNECT_TIMEOUT_MS = 5_000
-    private const val OVERALL_TIMEOUT_MS = 15_000L
+    private const val CONNECT_TIMEOUT_MS = 4_000
+    private const val CONNECT_ATTEMPTS = 3
+    private const val RETRY_DELAY_MS = 700L
+    private const val CLOSE_GRACE_MS = 300L
+    private val printMutex = Mutex()
+    private const val OVERALL_TIMEOUT_MS = 25_000L
     private const val ESC_POS_PROTOCOL = "ESC/POS"
     private val CHARSET = Charset.forName("Cp850")
 
@@ -153,19 +161,42 @@ object EscPosPrinterLan {
     ) {
         require(ipAddress.isNotBlank()) { "La dirección IP de la impresora está vacía" }
         require(port in 1..65535) { "El puerto debe estar entre 1 y 65535" }
-        withTimeout(OVERALL_TIMEOUT_MS) {
-            withContext(Dispatchers.IO) {
-                val socket = Socket()
-                try {
-                    socket.connect(InetSocketAddress(ipAddress, port), CONNECT_TIMEOUT_MS)
-                    socket.soTimeout = CONNECT_TIMEOUT_MS
-                    socket.getOutputStream().use { output ->
+        // Most of these printers accept one connection at a time, so jobs take turns.
+        printMutex.withLock {
+            withTimeout(OVERALL_TIMEOUT_MS) {
+                withContext(Dispatchers.IO) {
+                    val socket = connectWithRetry(ipAddress, port)
+                    try {
+                        socket.soTimeout = CONNECT_TIMEOUT_MS
+                        val output = socket.getOutputStream()
                         block(output)
                         output.flush()
+                        // Send FIN and give the printer a moment so the end of the ticket is not cut off.
+                        socket.shutdownOutput()
+                        delay(CLOSE_GRACE_MS)
+                    } finally {
+                        runCatching { socket.close() }
                     }
-                } finally {
-                    runCatching { socket.close() }
                 }
+            }
+        }
+    }
+
+    /**
+     * A printer that is asleep or still busy often refuses the first connection. Only the
+     * connection is retried: nothing has been sent yet, so a ticket can never print twice.
+     */
+    private suspend fun connectWithRetry(ipAddress: String, port: Int): Socket {
+        var attempt = 1
+        while (true) {
+            val socket = Socket()
+            try {
+                socket.connect(InetSocketAddress(ipAddress, port), CONNECT_TIMEOUT_MS)
+                return socket
+            } catch (e: IOException) {
+                runCatching { socket.close() }
+                if (attempt++ >= CONNECT_ATTEMPTS) throw e
+                delay(RETRY_DELAY_MS)
             }
         }
     }
