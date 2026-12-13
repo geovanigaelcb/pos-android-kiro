@@ -5,6 +5,10 @@ import kotlin.math.roundToLong
 internal val BILLS = listOf(20, 50, 100, 200, 500, 1000)
 internal val COINS = listOf(1, 2, 5, 10)
 
+/** Every bill and coin received, one entry each, largest first: two $50 stay as two, never as $100. */
+internal fun receivedPieces(counts: Map<Int, Int>): List<Int> =
+    counts.entries.sortedByDescending { it.key }.flatMap { (value, count) -> List(count) { value } }
+
 /** How to hand back [change] with as few bills and coins as possible; cents are left out. */
 internal fun changePieces(change: Double): List<Pair<Int, Int>> {
     var left = (change * 100).roundToLong() / 100

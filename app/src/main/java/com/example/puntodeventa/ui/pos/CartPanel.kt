@@ -151,19 +151,21 @@ private fun CartLine(item: CartItem, onRemove: () -> Unit, onEdit: () -> Unit, o
             if (details.isNotEmpty()) {
                 Text(details, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f))
             }
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
-                FilledTonalIconButton(onClick = { if (item.quantity > 1) onChangeQuantity(-1) else onRemove() }) {
-                    if (item.quantity > 1) {
-                        Icon(Icons.Rounded.Remove, contentDescription = "Quitar uno")
-                    } else {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Eliminar", tint = MaterialTheme.colorScheme.error)
-                    }
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                FilledTonalIconButton(onClick = { onChangeQuantity(-1) }, enabled = item.quantity > 1) {
+                    Icon(Icons.Rounded.Remove, contentDescription = "Quitar uno")
                 }
                 Box(Modifier.width(52.dp), contentAlignment = Alignment.Center) {
                     Text("${item.quantity}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 FilledTonalIconButton(onClick = { onChangeQuantity(1) }, enabled = item.quantity < 99) {
                     Icon(Icons.Rounded.Add, contentDescription = "Agregar uno")
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onRemove) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                    Spacer(Modifier.width(4.dp))
+                    Text("Borrar", color = MaterialTheme.colorScheme.error)
                 }
             }
         }

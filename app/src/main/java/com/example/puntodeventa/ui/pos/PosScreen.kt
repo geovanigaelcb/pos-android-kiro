@@ -146,6 +146,7 @@ fun PosScreen(
                     onPaymentStatusSelected = viewModel::selectPaymentStatus,
                     onPaymentMethodSelected = viewModel::selectPaymentMethod,
                     onDenominationPressed = viewModel::addDenomination,
+                    onDenominationRemoved = viewModel::removeDenomination,
                     onExactCash = {
                         viewModel.clearCashReceived()
                         viewModel.addCustomAmount(uiState.cartTotal.toString())

@@ -7,6 +7,9 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -71,6 +74,7 @@ fun CheckoutPanel(
     onPaymentStatusSelected: (PaymentStatus) -> Unit,
     onPaymentMethodSelected: (PaymentMethod) -> Unit,
     onDenominationPressed: (Int) -> Unit,
+    onDenominationRemoved: (Int) -> Unit,
     onExactCash: () -> Unit,
     onClearCashReceived: () -> Unit,
     onConfirm: () -> Unit,
@@ -156,7 +160,11 @@ fun CheckoutPanel(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    if (isCash && paysNow) CashStatus(cartTotal, checkoutState.cashReceived)
+                    if (isCash && paysNow) {
+                        CashStatus(cartTotal, checkoutState.cashReceived) {
+                            ReceivedPieces(checkoutState.denominationCounts, onDenominationRemoved)
+                        }
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     PaymentStatus.entries.forEach { status ->
@@ -289,7 +297,7 @@ private fun CountBadge(count: Int, modifier: Modifier) {
 }
 
 @Composable
-private fun CashStatus(total: Double, received: Double) {
+private fun CashStatus(total: Double, received: Double, receivedDetail: @Composable () -> Unit) {
     val difference = Math.round((received - total) * 100) / 100.0
     val (title, color) = when {
         difference < 0 -> "Le faltan" to Color(0xFFA6521B)
@@ -298,21 +306,61 @@ private fun CashStatus(total: Double, received: Double) {
     }
     Text("Recibido", color = MaterialTheme.colorScheme.onSurfaceVariant)
     Text(money(received), fontSize = 40.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
+    receivedDetail()
     Surface(shape = RoundedCornerShape(20.dp), color = color, contentColor = Color.White, modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(vertical = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)
-            Text(money(abs(difference)), fontSize = 68.sp, fontWeight = FontWeight.ExtraBold)
+            Text(money(abs(difference)), fontSize = 56.sp, fontWeight = FontWeight.ExtraBold)
         }
     }
     if (difference > 0) ChangePicture(difference)
 }
 
-/** The bills and coins to hand back, drawn one group per value. */
+/** What the customer handed over, piece by piece; tapping one takes only that one back. */
+@Composable
+private fun ReceivedPieces(counts: Map<Int, Int>, onRemove: (Int) -> Unit) {
+    val pieces = receivedPieces(counts)
+    if (pieces.isEmpty()) return
+    Text(
+        "Te dio (toca uno para quitarlo)",
+        fontSize = 13.sp,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    pieces.chunked(3).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            row.forEach { value ->
+                val isBill = value in BILLS
+                val shape = if (isBill) RoundedCornerShape(6.dp) else CircleShape
+                Box(
+                    Modifier
+                        .size(width = if (isBill) 96.dp else 52.dp, height = if (isBill) 48.dp else 52.dp)
+                        .clip(shape)
+                        .background(if (isBill) BILL_COLORS.getValue(value) else coinColor(value))
+                        .clickable(onClickLabel = "Quitar $$value") { onRemove(value) },
+                    contentAlignment = Alignment.Center
+                ) {
+                    val ink = if (isBill) Color.White else Color(0xFF2B2B2B)
+                    Text("$$value", color = ink, fontWeight = FontWeight.Black, fontSize = if (isBill) 19.sp else 14.sp)
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Quitar $$value",
+                        tint = ink.copy(alpha = 0.8f),
+                        modifier = Modifier.align(if (isBill) Alignment.TopEnd else Alignment.TopCenter).padding(2.dp)
+                            .size(if (isBill) 16.dp else 11.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The bills and coins to hand back, each one drawn on its own. */
 @Composable
 internal fun ChangePicture(change: Double) {
-    changePieces(change).chunked(3).forEach { row ->
+    val pieces = changePieces(change).flatMap { (value, count) -> List(count) { value } }
+    pieces.chunked(3).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            row.forEach { (value, count) ->
+            row.forEach { value ->
                 val isBill = value in BILLS
                 Box(
                     Modifier
@@ -324,7 +372,7 @@ internal fun ChangePicture(change: Double) {
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        if (count > 1) "$count×$$value" else "$$value",
+                        "$$value",
                         color = if (isBill) Color.White else Color(0xFF2B2B2B),
                         fontWeight = FontWeight.Black,
                         fontSize = if (isBill) 18.sp else 13.sp

@@ -502,6 +502,17 @@ class PosViewModel(
         )
     }
 
+    /** Takes back one bill or coin of [value], for when it was tapped by mistake. */
+    fun removeDenomination(value: Int) {
+        val current = _checkoutState.value
+        val count = current.denominationCounts[value] ?: return
+        _checkoutState.value = current.copy(
+            denominationCounts = if (count > 1) current.denominationCounts + (value to count - 1)
+                else current.denominationCounts - value,
+            cashReceived = (current.cashReceived - value).coerceAtLeast(0.0)
+        )
+    }
+
     /**
      * Parses the input amount and adds it to cashReceived.
      * Ignores if null, zero, or negative. Guards against exceeding $999,999.99.

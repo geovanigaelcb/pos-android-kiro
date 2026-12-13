@@ -9,4 +9,9 @@ class CashMathTest : FunSpec({
         changePieces(0.0) shouldBe emptyList()
         changePieces(186.5) shouldBe listOf(100 to 1, 50 to 1, 20 to 1, 10 to 1, 5 to 1, 1 to 1)
     }
+
+    test("received money keeps every bill and coin separate") {
+        receivedPieces(mapOf(5 to 1, 50 to 2)) shouldBe listOf(50, 50, 5)
+        receivedPieces(emptyMap()) shouldBe emptyList()
+    }
 })
