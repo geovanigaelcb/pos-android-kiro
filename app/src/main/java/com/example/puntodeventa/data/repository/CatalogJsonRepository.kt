@@ -218,6 +218,10 @@ class CatalogJsonRepository(
         return Result.success(productCount)
     }
 
+    private companion object {
+        const val MAX_PRICE = 999_999.99
+    }
+
     // ── Validation ────────────────────────────────────────────────────────────
 
     private fun validate(export: CatalogExport): Result<Unit> {
@@ -226,6 +230,11 @@ class CatalogJsonRepository(
             return Result.failure(
                 IllegalArgumentException("Versión de esquema no soportada (${export.version})")
             )
+        }
+
+        // Importing replaces everything, so an empty file would just erase the catalogue.
+        if (export.catalog.menuItems.isEmpty()) {
+            return Result.failure(IllegalArgumentException("El archivo no trae ningún menú"))
         }
 
         val allIds = mutableSetOf<String>()
@@ -271,6 +280,12 @@ class CatalogJsonRepository(
                         )
                     }
 
+                    if (prod.basePrice > MAX_PRICE) {
+                        return Result.failure(
+                            IllegalArgumentException("Precio demasiado alto en producto '${prod.name}'")
+                        )
+                    }
+
                     for (group in prod.customizationGroups) {
                         if (group.id.isBlank()) {
                             return Result.failure(
@@ -300,6 +315,11 @@ class CatalogJsonRepository(
                             if (!allIds.add(opt.id)) {
                                 return Result.failure(
                                     IllegalArgumentException("ID duplicado: ${opt.id}")
+                                )
+                            }
+                            if (opt.extraPrice > MAX_PRICE) {
+                                return Result.failure(
+                                    IllegalArgumentException("Precio demasiado alto en opción '${opt.optionName}'")
                                 )
                             }
                             if (opt.extraPrice < 0.0) {

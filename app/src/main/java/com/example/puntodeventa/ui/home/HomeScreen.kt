@@ -8,14 +8,21 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.puntodeventa.data.model.MenuItem
+import com.example.puntodeventa.ui.common.ConfirmDialog
 
 @Composable
 fun HomeScreen(
@@ -23,6 +30,7 @@ fun HomeScreen(
     viewModel: HomeViewModel = viewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    var deleting by remember { mutableStateOf<MenuItem?>(null) }
 
     Box(
         modifier = Modifier
@@ -67,12 +75,26 @@ fun HomeScreen(
             // onDelete is only provided in edit mode (editingItem != null).
             // In create mode it is null, so the delete button is entirely absent.
             onDelete    = if (editingItem != null) {
-                {
-                    viewModel.deleteMenu(editingItem.id)
-                    viewModel.dismissDialog()
-                }
+                { deleting = editingItem }
             } else null,
             onDismiss   = { viewModel.dismissDialog() }
+        )
+    }
+
+    // Deleting a menu takes its categories and products with it, so it always asks first.
+    deleting?.let { menu ->
+        ConfirmDialog(
+            icon = Icons.Rounded.DeleteOutline,
+            title = "¿Eliminar ${menu.name}?",
+            message = "Se borran también todas sus categorías y productos. No se puede deshacer.",
+            confirmText = "Eliminar",
+            destructive = true,
+            onConfirm = {
+                viewModel.deleteMenu(menu.id)
+                viewModel.dismissDialog()
+                deleting = null
+            },
+            onDismiss = { deleting = null }
         )
     }
 }

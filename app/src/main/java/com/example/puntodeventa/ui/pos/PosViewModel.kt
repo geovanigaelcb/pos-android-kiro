@@ -10,6 +10,7 @@ import com.example.puntodeventa.data.model.Category
 import com.example.puntodeventa.data.model.PaymentMethod
 import com.example.puntodeventa.data.model.Product
 import com.example.puntodeventa.data.printer.EscPosPrinterLan
+import com.example.puntodeventa.data.repository.CartDraftRepository
 import com.example.puntodeventa.data.repository.CategoryRepository
 import com.example.puntodeventa.data.repository.OrderRepository
 import com.example.puntodeventa.data.repository.PrinterPreferencesRepository
@@ -17,12 +18,14 @@ import com.example.puntodeventa.data.repository.ProductRepository
 import com.example.puntodeventa.data.repository.TicketNumberRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
@@ -31,6 +34,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.SimpleDateFormat
@@ -73,14 +77,16 @@ class PosViewModel(
     private val orderRepository: OrderRepository,
     private val menuId: String,
     private val printerPreferencesRepository: PrinterPreferencesRepository? = null,
-    private val ticketNumbers: TicketNumberRepository? = null
+    private val ticketNumbers: TicketNumberRepository? = null,
+    private val cartDraft: CartDraftRepository? = null
 ) : ViewModel() {
 
     // ── Internal mutable state ────────────────────────────────────────────────
 
     private val _selectedMenu = MutableStateFlow<String?>(null)
     private val _selectedCategory = MutableStateFlow<Category?>(null)
-    private val _cartItems = MutableStateFlow<List<CartItem>>(emptyList())
+    // Starts with the order left unfinished if the app was closed in the middle of it.
+    private val _cartItems = MutableStateFlow(cartDraft?.load().orEmpty())
     private val _isLoading = MutableStateFlow(true)
     private val _error = MutableStateFlow<String?>(null)
     private val _isModalOpen = MutableStateFlow(false)
@@ -93,6 +99,8 @@ class PosViewModel(
     val editingCartItem: StateFlow<CartItem?> = _editingCartItem
     // Tracks successful destinations during manual retries so already printed tickets are not duplicated.
     private val printedPrinterIds = mutableSetOf<String>()
+    // What those tickets say: if the order or the payment changes, they have to be printed again.
+    private var printedContent: Pair<List<CartItem>, CheckoutState>? = null
 
     // ── Search state ──────────────────────────────────────────────────────────
     private val _searchQuery = MutableStateFlow("")
@@ -116,8 +124,14 @@ class PosViewModel(
         // Auto-select "TODO" tab (null) on init. Mark loading as false once
         // categories are first emitted.
         categoriesFlow
-            .onEach { _isLoading.value = false }
+            .onEach { cats ->
+                _isLoading.value = false
+                // The chosen category may have been deleted or replaced by an import.
+                val chosen = _selectedCategory.value
+                if (chosen != null && cats.none { it.id == chosen.id }) _selectedCategory.value = null
+            }
             .launchIn(viewModelScope)
+        if (cartDraft != null) _cartItems.drop(1).onEach(cartDraft::save).launchIn(viewModelScope)
     }
 
     // Step 2 — flatMapLatest: when selectedCategory or selectedMenu changes, load products.
@@ -193,8 +207,12 @@ class PosViewModel(
         _completedOrder.value = null
     }
 
+    private var isReprinting = false
+
     fun reprintCompletedOrder() {
         val order = _completedOrder.value ?: return
+        if (isReprinting) return
+        isReprinting = true
         viewModelScope.launch {
             try {
                 printerPreferencesRepository?.getPrinters().orEmpty().filter { it.isActive }.forEach {
@@ -202,6 +220,8 @@ class PosViewModel(
                 }
             } catch (e: Exception) {
                 _error.value = "Error de impresión: ${e.message}"
+            } finally {
+                isReprinting = false
             }
         }
     }
@@ -386,6 +406,12 @@ class PosViewModel(
         }
     }
 
+    /** Opens a line for editing, or says why it cannot be opened. */
+    fun editLine(item: CartItem) {
+        if (allProducts.value.any { it.id == item.productId } || item.productId in knownProducts) startEditingItem(item.id)
+        else _error.value = "Para editarlo, abre el menú de ese producto"
+    }
+
     /**
      * Finds the CartItem by ID in the current cart and sets it as the editing item.
      * If no item with the given ID exists, this is a no-op (editingCartItem stays null).
@@ -487,7 +513,6 @@ class PosViewModel(
         if (_cartItems.value.isNotEmpty()) {
             _isCheckoutVisible.value = true
             _checkoutState.value = CheckoutState() // fresh state each time
-            printedPrinterIds.clear()
         }
     }
 
@@ -623,7 +648,8 @@ class PosViewModel(
 
         viewModelScope.launch {
             try {
-                printAndSave()
+                // Once the ticket is on its way the sale is finished even if the screen goes away.
+                withContext(NonCancellable) { printAndSave() }
             } catch (e: Exception) {
                 _checkoutState.value = _checkoutState.value.copy(isPrinting = false)
                 _confirmButtonText.value = "Confirmar Pago"
@@ -659,6 +685,11 @@ class PosViewModel(
 
         val checkoutState = _checkoutState.value
         val cartItems = _cartItems.value
+        val content = cartItems to checkoutState.copy(printAttempts = 0, isPrinting = false)
+        if (content != printedContent) {
+            printedPrinterIds.clear()
+            printedContent = content
+        }
         val totalAmount = calculateCartTotal(cartItems)
 
         val ticketLineItems = cartItems.map { item ->
@@ -817,7 +848,9 @@ class PosViewModel(
      */
     private fun resetPosState() {
         printedPrinterIds.clear()
+        printedContent = null
         _cartItems.value = emptyList()
+        cartDraft?.save(emptyList())
         _checkoutState.value = CheckoutState()
         _isCheckoutVisible.value = false
         _isConfirmationModalVisible.value = false
@@ -882,10 +915,11 @@ class PosViewModel(
         private val orderRepository: OrderRepository,
         private val menuId: String,
         private val printerPreferencesRepository: PrinterPreferencesRepository? = null,
-        private val ticketNumbers: TicketNumberRepository? = null
+        private val ticketNumbers: TicketNumberRepository? = null,
+        private val cartDraft: CartDraftRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            PosViewModel(categoryRepository, productRepository, orderRepository, menuId, printerPreferencesRepository, ticketNumbers) as T
+            PosViewModel(categoryRepository, productRepository, orderRepository, menuId, printerPreferencesRepository, ticketNumbers, cartDraft) as T
     }
 }

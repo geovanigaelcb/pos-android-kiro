@@ -31,7 +31,7 @@ data class DraftGroup(val name: String, val multiple: Boolean, val options: List
 data class DraftOption(val name: String, val extraPrice: String)
 
 fun parsePrice(text: String): Double? =
-    text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it >= 0.0 && it.isFinite() }
+    text.trim().replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..999_999.99 }
 
 fun priceText(value: Double?): String = when {
     value == null || value < 0 -> ""

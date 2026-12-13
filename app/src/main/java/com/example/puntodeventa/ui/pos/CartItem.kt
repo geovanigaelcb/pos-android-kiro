@@ -1,5 +1,7 @@
 package com.example.puntodeventa.ui.pos
 
+import kotlinx.serialization.Serializable
+
 /**
  * Represents a selected customization option for a cart item.
  *
@@ -7,6 +9,7 @@ package com.example.puntodeventa.ui.pos
  * @property optionName Display name of the customization option
  * @property extraPrice Additional price for this customization (≥ 0.00)
  */
+@Serializable
 data class SelectedCustomization(
     val optionId: String,
     val optionName: String,
@@ -28,6 +31,7 @@ data class SelectedCustomization(
  * @property extraNotes Additional notes from the cashier (0..280 characters)
  * @property totalPrice Calculated as (basePrice + Σ extraPrices) × quantity, rounded to 2 decimal places
  */
+@Serializable
 data class CartItem(
     val id: String,
     val productId: String,

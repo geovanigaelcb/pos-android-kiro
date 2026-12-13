@@ -6,7 +6,8 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ProductDao {
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // Not REPLACE: it deletes the old row first, and the cascade takes everything inside with it.
+    @Upsert
     suspend fun insert(product: ProductEntity)
 
     @Query("SELECT * FROM products WHERE categoryId = :categoryId ORDER BY name COLLATE NOCASE ASC, id ASC")

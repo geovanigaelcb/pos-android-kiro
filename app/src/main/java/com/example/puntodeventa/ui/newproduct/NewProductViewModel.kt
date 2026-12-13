@@ -14,6 +14,7 @@ import com.example.puntodeventa.data.model.Product
 import com.example.puntodeventa.data.repository.CategoryRepository
 import com.example.puntodeventa.data.repository.MenuRepository
 import com.example.puntodeventa.data.repository.ProductRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -85,6 +86,8 @@ data class NewProductUiState(
 
     // ── Save lifecycle ────────────────────────────────────────────────────────
     val isSaving: Boolean = false,
+    /** Saving rewrites the options, so it waits until the current ones have been read. */
+    val isLoadingOptions: Boolean = false,
     val saveResult: SaveResult? = null,
     val error: String? = null,
 
@@ -109,6 +112,8 @@ class NewProductViewModel(
     val uiState: StateFlow<NewProductUiState> = _uiState.asStateFlow()
 
     private var categoriesJob: Job? = null
+    private var optionsJob: Job? = null
+    private var isSavingCategory = false
     /** Category to select once its menu finishes loading. */
     private var pendingCategoryId: String? = null
     private var editIsActive = true
@@ -227,6 +232,8 @@ class NewProductViewModel(
             return
         }
         val menuId = state.selectedMenu?.id ?: return
+        if (isSavingCategory) return
+        isSavingCategory = true
         viewModelScope.launch {
             runCatching {
                 val newCategory = Category(
@@ -244,6 +251,7 @@ class NewProductViewModel(
             }.onFailure { e ->
                 _uiState.update { it.copy(error = "Error al guardar categoría: ${e.message}") }
             }
+            isSavingCategory = false
         }
     }
 
@@ -383,6 +391,9 @@ class NewProductViewModel(
                 selectedCategory  = matchingCategory,
                 isSaving          = false,
                 saveResult        = null,
+                groups            = emptyList(),
+                isLoadingOptions  = true,
+                error             = null,
                 nameError         = null,
                 categoryError     = null,
                 newCategoryNameError = null
@@ -390,7 +401,8 @@ class NewProductViewModel(
         }
 
         // Step 2 — async load of customization groups and options
-        viewModelScope.launch {
+        optionsJob?.cancel()
+        optionsJob = viewModelScope.launch {
             runCatching {
                 val groups = database.customizationGroupDao().getGroupsByProductOnce(product.id)
                 val groupDrafts = groups.map { group ->
@@ -409,9 +421,10 @@ class NewProductViewModel(
                         }
                     )
                 }
-                _uiState.update { it.copy(groups = groupDrafts) }
+                _uiState.update { it.copy(groups = groupDrafts, isLoadingOptions = false) }
             }.onFailure { e ->
-                _uiState.update { it.copy(error = "Error al cargar grupos: ${e.message}") }
+                if (e is CancellationException) throw e
+                _uiState.update { it.copy(error = "No se pudieron leer las opciones, ciérralo y vuelve a abrirlo: ${e.message}") }
             }
         }
     }
@@ -422,7 +435,7 @@ class NewProductViewModel(
      */
     fun save() {
         val s = _uiState.value
-        if (s.isSaving) return
+        if (s.isSaving || s.isLoadingOptions || s.saveResult is SaveResult.Success) return
 
         // ── Field-level validation ────────────────────────────────────────────
 
@@ -591,6 +604,7 @@ class NewProductViewModel(
      * Called on successful save dismissal and on "Cancelar" (Req 1.3, 9.8).
      */
     fun dismiss() {
+        optionsJob?.cancel()
         _uiState.update { current ->
             NewProductUiState(
                 menus        = current.menus,

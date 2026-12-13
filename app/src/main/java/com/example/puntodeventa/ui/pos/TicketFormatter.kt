@@ -2,6 +2,8 @@ package com.example.puntodeventa.ui.pos
 
 import java.math.BigDecimal
 import java.math.RoundingMode
+import java.nio.charset.Charset
+import java.text.Normalizer
 
 /**
  * Data class representing a single line item on a ticket.
@@ -62,6 +64,35 @@ object TicketFormatter {
             .toDouble()
     }
 
+    private val SAME_AS = mapOf(
+        '\u201C' to "\"", '\u201D' to "\"", '\u201E' to "\"", '\u2018' to "'", '\u2019' to "'",
+        '\u2013' to "-", '\u2014' to "-", '\u2026' to "...", '\u2022' to "*", '\u00A0' to " "
+    )
+
+    /**
+     * Only what the printer can draw: typographic signs become plain ones, emoji go away, and line
+     * breaks or control codes (which the printer would obey) become spaces.
+     */
+    internal fun printable(text: String): String {
+        val encoder = Charset.forName("Cp850").newEncoder()
+        return buildString {
+            for (char in Normalizer.normalize(text, Normalizer.Form.NFC)) {
+                val plain = SAME_AS[char]
+                when {
+                    plain != null -> append(plain)
+                    char.isISOControl() -> append(' ')
+                    encoder.canEncode(char) -> append(char)
+                }
+            }
+        }
+    }
+
+    private fun TicketLineItem.printable() = copy(
+        productName = printable(productName).ifBlank { "(sin nombre)" },
+        customizations = customizations.map(::printable),
+        extraNotes = printable(extraNotes)
+    )
+
     private const val TICKET_WIDTH = 48
     private val SEPARATOR = "-".repeat(TICKET_WIDTH)
 
@@ -85,7 +116,7 @@ object TicketFormatter {
         sb.appendLine("LOS TACOS".centerIn(TICKET_WIDTH))
         sb.appendLine("Ticket: $ticketId")
         sb.appendLine(dateTime)
-        sb.appendLine("Nombre: $customerName")
+        sb.appendLine("Nombre: ${printable(customerName)}")
         sb.appendLine(paymentStatus)
         sb.appendLine(SEPARATOR)
 
@@ -93,7 +124,7 @@ object TicketFormatter {
         sb.appendLine("CANT ".padEnd(5) + "DESCRIPCION".padEnd(30) + "IMPORTE".padStart(13))
 
         // Items
-        for (item in items) {
+        for (item in items.map { it.printable() }) {
             if (item.isDivider) {
                 sb.appendLine("-".repeat(48))
                 continue
@@ -140,7 +171,7 @@ object TicketFormatter {
         sb.appendLine("LOS TACOS".centerIn(TICKET_WIDTH))
         sb.appendLine("Ticket: $ticketId")
         sb.appendLine(dateTime)
-        sb.appendLine("Nombre: $customerName")
+        sb.appendLine("Nombre: ${printable(customerName)}")
         sb.appendLine(paymentStatus)
         sb.appendLine(SEPARATOR)
 
@@ -149,7 +180,7 @@ object TicketFormatter {
         sb.appendLine(SEPARATOR)
 
         // Item lines: quantity + product name + trailing spaces (no price)
-        for (item in items) {
+        for (item in items.map { it.printable() }) {
             if (item.isDivider) {
                 sb.appendLine("-".repeat(48))
                 continue
@@ -197,21 +228,21 @@ object TicketFormatter {
         headerSb.appendLine("LOS TACOS".centerIn(TICKET_WIDTH))
         headerSb.appendLine("Ticket: $ticketId")
         headerSb.appendLine(dateTime)
-        headerSb.appendLine("Nombre: $customerName")
+        headerSb.appendLine("Nombre: ${printable(customerName)}")
         headerSb.appendLine(paymentStatus)
         headerSb.appendLine(SEPARATOR)
 
         val itemsSb = StringBuilder()
 
         // One entry per line, whole and unpadded: the printer wraps them for its paper width.
-        for (item in items) {
+        for (item in items.map { it.printable() }) {
             if (item.isDivider) {
                 itemsSb.appendLine(SEPARATOR)
                 continue
             }
             itemsSb.appendLine("${item.quantity} x ${item.productName}")
             item.customizations.forEach { itemsSb.appendLine("- $it") }
-            val notes = item.extraNotes.replace('\n', ' ').trim()
+            val notes = item.extraNotes.trim()
             if (notes.isNotEmpty()) itemsSb.appendLine("* $notes")
         }
 

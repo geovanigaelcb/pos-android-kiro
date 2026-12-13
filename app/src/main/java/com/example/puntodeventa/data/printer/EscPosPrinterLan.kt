@@ -2,7 +2,9 @@ package com.example.puntodeventa.data.printer
 
 import com.example.puntodeventa.data.model.PrinterConfig
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -23,7 +25,7 @@ object EscPosPrinterLan {
     private const val RETRY_DELAY_MS = 700L
     private const val CLOSE_GRACE_MS = 300L
     private val printMutex = Mutex()
-    private const val OVERALL_TIMEOUT_MS = 25_000L
+    internal var overallTimeoutMs = 25_000L
     private const val ESC_POS_PROTOCOL = "ESC/POS"
     private val CHARSET = Charset.forName("Cp850")
 
@@ -171,24 +173,37 @@ object EscPosPrinterLan {
         require(port in 1..65535) { "El puerto debe estar entre 1 y 65535" }
         // Most of these printers accept one connection at a time, so jobs take turns.
         printMutex.withLock {
-            withTimeout(OVERALL_TIMEOUT_MS) {
-                withContext(Dispatchers.IO) {
-                    val socket = connectWithRetry(ipAddress, port)
-                    try {
-                        socket.soTimeout = CONNECT_TIMEOUT_MS
-                        val output = socket.getOutputStream()
-                        block(output)
-                        output.flush()
-                        // Send FIN and give the printer a moment so the end of the ticket is not cut off.
-                        socket.shutdownOutput()
-                        delay(CLOSE_GRACE_MS)
-                    } finally {
-                        runCatching { socket.close() }
-                    }
-                }
+            val start = System.nanoTime()
+            try {
+                withTimeout(overallTimeoutMs) { send(ipAddress, port, block) }
+            } catch (e: Exception) {
+                val expired = System.nanoTime() - start >= overallTimeoutMs * 1_000_000
+                if (expired) throw IOException("la impresora dejó de responder", e)
+                throw e
             }
         }
     }
+
+    private suspend fun send(ipAddress: String, port: Int, block: (OutputStream) -> Unit) =
+        withContext(Dispatchers.IO) {
+            val socket = connectWithRetry(ipAddress, port)
+            // A blocked write ignores cancellation; closing the socket is what frees it.
+            val guard = launch {
+                try { awaitCancellation() } finally { runCatching { socket.close() } }
+            }
+            try {
+                socket.soTimeout = CONNECT_TIMEOUT_MS
+                val output = socket.getOutputStream()
+                block(output)
+                output.flush()
+                // Send FIN and give the printer a moment so the end of the ticket is not cut off.
+                socket.shutdownOutput()
+                delay(CLOSE_GRACE_MS)
+            } finally {
+                guard.cancel()
+                runCatching { socket.close() }
+            }
+        }
 
     /**
      * A printer that is asleep or still busy often refuses the first connection. Only the

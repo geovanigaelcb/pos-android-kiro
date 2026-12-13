@@ -1,6 +1,7 @@
 package com.example.puntodeventa.ui.pos
 
 import com.example.puntodeventa.data.repository.notesFor
+import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalContext
 import com.example.puntodeventa.data.repository.QuickNotesRepository
 import androidx.compose.foundation.layout.Box
@@ -69,6 +70,7 @@ fun PosScreen(
             allProducts.find { it.id == item.productId } ?: viewModel.knownProduct(item.productId)
         } else null
     }
+    var editLoadedFor by remember { mutableStateOf<String?>(null) }
     var editCustomizationGroups by remember { mutableStateOf<List<CustomizationGroupEntity>>(emptyList()) }
     var editCustomizationOptions by remember { mutableStateOf<Map<String, List<CustomizationOptionEntity>>>(emptyMap()) }
 
@@ -82,7 +84,9 @@ fun PosScreen(
             }
             editCustomizationGroups = groups
             editCustomizationOptions = optionsMap
+            editLoadedFor = product.id
         } else {
+            editLoadedFor = null
             editCustomizationGroups = emptyList()
             editCustomizationOptions = emptyMap()
         }
@@ -113,6 +117,11 @@ fun PosScreen(
             snackbarHostState.showSnackbar(errorMessage)
             viewModel.clearError()
         }
+    }
+
+    // Back undoes one step; while a sale is printing it does nothing.
+    BackHandler(enabled = completedOrder != null || uiState.isCheckoutVisible) {
+        if (completedOrder != null) viewModel.dismissCompletedOrder() else viewModel.hideCheckout()
     }
 
     // ── Layout ────────────────────────────────────────────────────────────────
@@ -182,7 +191,7 @@ fun PosScreen(
                         cartItems = uiState.cartItems,
                         cartTotal = uiState.cartTotal,
                         onRemoveItem = viewModel::removeFromCart,
-                        onEditItem = { viewModel.startEditingItem(it.id) },
+                        onEditItem = viewModel::editLine,
                         onChangeQuantity = viewModel::changeQuantity,
                         onToggleDivider = viewModel::toggleDivider,
                         onCheckout = viewModel::showCheckout,
@@ -199,7 +208,8 @@ fun PosScreen(
             customizationGroups = customizationGroups,
             customizationOptions = customizationOptions,
             onAddToCart = { cartItem ->
-                viewModel.addToCart(cartItem)
+                // A second tap can arrive before the window closes.
+                if (selectedProduct != null) viewModel.addToCart(cartItem)
                 selectedProduct = null
             },
             onDismiss = { selectedProduct = null }
@@ -207,7 +217,8 @@ fun PosScreen(
     }
 
     // ── Product Modal (edit mode) ─────────────────────────────────────────────
-    if (editingCartItem != null && editingProduct != null) {
+    // Only once its options are loaded: updating before that would drop the chosen ones.
+    if (editingCartItem != null && editingProduct != null && editLoadedFor == editingProduct.id) {
         ProductModal(
             quickNotes = notesFor(allQuickNotes, editingProduct.categoryId, editingProduct.id),
             product = editingProduct!!,

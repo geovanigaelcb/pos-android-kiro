@@ -2,6 +2,7 @@ package com.example.puntodeventa
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
@@ -14,11 +15,14 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.puntodeventa.data.local.AppDatabase
+import com.example.puntodeventa.data.repository.CartDraftRepository
 import com.example.puntodeventa.data.repository.CategoryRepository
 import com.example.puntodeventa.data.repository.CatalogJsonRepository
 import com.example.puntodeventa.data.repository.MenuRepository
@@ -67,6 +71,7 @@ class MainActivity : ComponentActivity() {
         val printerPrefsRepo = PrinterPreferencesRepository(this)
         val orderRepo = OrderRepository(db.orderDao(), db)
         val ticketNumbers = TicketNumberRepository(getSharedPreferences("ticket_numbers", MODE_PRIVATE))
+        val cartDraft = CartDraftRepository(getSharedPreferences("cart_draft", MODE_PRIVATE))
         val themePrefsRepo = ThemePreferencesRepository(themeDataStore)
         val catalogJsonRepo = CatalogJsonRepository(
             database   = db,
@@ -91,7 +96,7 @@ class MainActivity : ComponentActivity() {
                 val homeUiState by homeViewModel.uiState.collectAsStateWithLifecycle()
 
                 // Mutable active menu ID — updated when user taps a MenuItemCard
-                var activeMenuId by remember {
+                var activeMenuId by rememberSaveable {
                     mutableStateOf("")
                 }
 
@@ -104,8 +109,14 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                var currentDestination: NavDestination by remember {
+                // Saved, so a theme or language change, or Android closing the app, returns to the same screen.
+                var currentDestination: NavDestination by rememberSaveable(
+                    stateSaver = Saver({ it.route }, NavDestination::fromRoute)
+                ) {
                     mutableStateOf(NavDestination.Home)
+                }
+                BackHandler(enabled = currentDestination != NavDestination.Home) {
+                    currentDestination = NavDestination.Home
                 }
 
                 // The status bar gets its own uniform strip so it never straddles the rail and content colors.
@@ -141,7 +152,8 @@ class MainActivity : ComponentActivity() {
                                     orderRepository             = orderRepo,
                                     menuId                      = activeMenuId,
                                     printerPreferencesRepository = printerPrefsRepo,
-                                    ticketNumbers = ticketNumbers
+                                    ticketNumbers = ticketNumbers,
+                                    cartDraft = cartDraft
                                 )
                             )
 

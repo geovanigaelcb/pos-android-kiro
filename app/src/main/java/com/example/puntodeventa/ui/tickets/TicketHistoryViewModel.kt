@@ -87,8 +87,14 @@ class TicketHistoryViewModel(
     fun restartNumbers() {
         val numbers = ticketNumbers ?: return
         viewModelScope.launch {
-            numbers.restart(orderRepository.getOrderCount())
-            _uiState.update { it.copy(nextNumber = 1, message = "Listo: el siguiente ticket será el 001") }
+            try {
+                numbers.restart(orderRepository.getOrderCount())
+                _uiState.update { it.copy(nextNumber = 1, message = "Listo: el siguiente ticket será el 001") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = "No se pudo reiniciar: ${e.message}") }
+            }
         }
     }
 
@@ -99,12 +105,19 @@ class TicketHistoryViewModel(
     private fun loadNextNumber() {
         val numbers = ticketNumbers ?: return
         viewModelScope.launch {
-            val next = numbers.next(orderRepository.getOrderCount())
-            _uiState.update { it.copy(nextNumber = next) }
+            try {
+                val next = numbers.next(orderRepository.getOrderCount())
+                _uiState.update { it.copy(nextNumber = next) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = e.message) }
+            }
         }
     }
 
     fun onReprintTicket(order: OrderEntity) {
+        if (_uiState.value.reprintingOrderId != null) return
         val activePrinters = printerPreferencesRepository.getPrinters().filter { it.isActive }
         if (activePrinters.isEmpty()) {
             Log.w(TAG, "Reprint requested but no active printers are configured")
@@ -117,8 +130,9 @@ class TicketHistoryViewModel(
             return
         }
 
+        // Marked before anything suspends, so more taps find it.
+        _uiState.update { it.copy(reprintingOrderId = order.id) }
         viewModelScope.launch {
-            _uiState.update { it.copy(reprintingOrderId = order.id) }
             try {
                 activePrinters.forEach { printer ->
                     EscPosPrinterLan.printTicket(

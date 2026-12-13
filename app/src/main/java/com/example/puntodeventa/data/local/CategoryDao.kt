@@ -6,7 +6,8 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface CategoryDao {
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    // Not REPLACE: it deletes the old row first, and the cascade takes everything inside with it.
+    @Upsert
     suspend fun insert(category: CategoryEntity)
 
     @Query("SELECT * FROM categories WHERE associatedMenuId = :menuId")

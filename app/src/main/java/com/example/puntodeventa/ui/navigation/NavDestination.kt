@@ -8,4 +8,9 @@ sealed class NavDestination(val route: String, val label: String) {
     object Tickets    : NavDestination("tickets",    "Tickets")
     object Printer    : NavDestination("printer",    "Impresora")
     object Appearance : NavDestination("appearance", "Apariencia")
+
+    companion object {
+        fun fromRoute(route: String): NavDestination =
+            listOf(Home, Pos, Stats, Settings, Tickets, Printer, Appearance).firstOrNull { it.route == route } ?: Home
+    }
 }
