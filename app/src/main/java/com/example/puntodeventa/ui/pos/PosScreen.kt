@@ -1,5 +1,6 @@
 package com.example.puntodeventa.ui.pos
 
+import com.example.puntodeventa.data.repository.notesFor
 import androidx.compose.ui.platform.LocalContext
 import com.example.puntodeventa.data.repository.QuickNotesRepository
 import androidx.compose.foundation.layout.Box
@@ -61,7 +62,7 @@ fun PosScreen(
     val completedOrder by viewModel.completedOrder.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val quickNotesRepository = remember { QuickNotesRepository(context) }
-    val quickNotes by quickNotesRepository.notes.collectAsStateWithLifecycle(emptyList())
+    val allQuickNotes by quickNotesRepository.notes.collectAsStateWithLifecycle(emptyList())
     val editingProduct = remember(editingCartItem, allProducts) {
         val item = editingCartItem
         if (item != null) {
@@ -188,7 +189,7 @@ fun PosScreen(
     }
     if (selectedProduct != null) {
         ProductModal(
-            quickNotes = quickNotes,
+            quickNotes = notesFor(allQuickNotes, selectedProduct!!.categoryId, selectedProduct!!.id),
             product = selectedProduct!!,
             customizationGroups = customizationGroups,
             customizationOptions = customizationOptions,
@@ -203,7 +204,7 @@ fun PosScreen(
     // ── Product Modal (edit mode) ─────────────────────────────────────────────
     if (editingCartItem != null && editingProduct != null) {
         ProductModal(
-            quickNotes = quickNotes,
+            quickNotes = notesFor(allQuickNotes, editingProduct.categoryId, editingProduct.id),
             product = editingProduct!!,
             customizationGroups = editCustomizationGroups,
             customizationOptions = editCustomizationOptions,

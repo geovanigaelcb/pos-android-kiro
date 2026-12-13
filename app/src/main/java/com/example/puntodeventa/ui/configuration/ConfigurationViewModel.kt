@@ -62,6 +62,9 @@ class ConfigurationViewModel(
     val menuId: String
 ) : ViewModel() {
 
+    /** Products of one section, to write quick notes for a single product. */
+    fun productsOf(categoryId: String) = productRepository.getProductsByCategory(categoryId)
+
     // ── Internal mutable state ────────────────────────────────────────────────
 
     private val _selectedCategory = MutableStateFlow<Category?>(null)

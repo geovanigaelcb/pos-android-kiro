@@ -210,7 +210,12 @@ fun ConfigurationScreen(
     AiAddDialog(viewModel = aiViewModel, menuId = viewModel.menuId)
 
     if (showQuickNotes) {
-        QuickNotesDialog(onDismiss = { showQuickNotes = false })
+        QuickNotesDialog(
+            categories = uiState.categories,
+            initialCategory = uiState.selectedCategory,
+            productsOf = viewModel::productsOf,
+            onDismiss = { showQuickNotes = false }
+        )
     }
 
     if (showModal) {
