@@ -4,45 +4,65 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.puntodeventa.data.model.PrinterConfig
 import com.example.puntodeventa.data.repository.PrinterPreferencesRepository
+import com.example.puntodeventa.ui.common.ConfirmDialog
+import com.example.puntodeventa.ui.common.IconBadge
+import com.example.puntodeventa.ui.pos.CategoryChip
 
 private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PrinterScreen(
     viewModel: PrinterConfigViewModel = run {
@@ -50,10 +70,10 @@ fun PrinterScreen(
         viewModel(factory = PrinterConfigViewModel.Factory(PrinterPreferencesRepository(context)))
     }
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val snackbarHostState = remember { SnackbarHostState() }
-    var showPrinterSheet by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val draft = state.draft
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -72,107 +92,188 @@ fun PrinterScreen(
         }
     }
 
-    LaunchedEffect(uiState.errorMessage) {
-        uiState.errorMessage?.let { snackbarHostState.showSnackbar(it) }
-    }
-    LaunchedEffect(uiState.statusMessage) {
-        uiState.statusMessage?.let { snackbarHostState.showSnackbar(it) }
+    Column(
+        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+            .imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Column {
+            Text(
+                "Impresora",
+                fontSize = 26.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                "Conecta la impresora de tickets por Wi-Fi",
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
+
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(state.printers, key = { it.id }) { printer ->
+                CategoryChip(
+                    label = if (printer.isActive) printer.name else "${printer.name} (apagada)",
+                    selected = printer.id == state.selectedPrinterId,
+                    onClick = { viewModel.selectPrinter(printer.id) }
+                )
+            }
+            item {
+                CategoryChip(label = "+ Agregar otra", selected = state.isAdding, onClick = viewModel::startAdd)
+            }
+        }
+
+        // The result of the last thing done stays visible instead of vanishing with a snackbar.
+        val error = state.errorMessage
+        val status = state.statusMessage
+        if (error != null) {
+            Banner(Icons.Rounded.Error, error, MaterialTheme.colorScheme.error)
+        } else if (status != null) {
+            Banner(
+                if (state.connectionStatus == ConnectionStatus.Connected) Icons.Rounded.CheckCircle else Icons.Rounded.Wifi,
+                status,
+                MaterialTheme.colorScheme.primary
+            )
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Card(Icons.Rounded.Wifi, "Conexión", Modifier.weight(1.3f)) {
+                FilledTonalButton(
+                    onClick = requestDiscovery,
+                    enabled = !state.isDiscovering,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (state.isDiscovering) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        Text("Buscando…", Modifier.padding(start = 8.dp))
+                    } else {
+                        Icon(Icons.Rounded.Search, contentDescription = null)
+                        Text("Buscar impresoras en mi red", Modifier.padding(start = 8.dp))
+                    }
+                }
+                state.discoveredIps.forEach { ip ->
+                    OutlinedButton(
+                        onClick = { viewModel.selectDiscoveredIp(ip) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Usar $ip") }
+                }
+                OutlinedTextField(
+                    value = draft.name,
+                    onValueChange = viewModel::updateName,
+                    label = { Text("Nombre") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(
+                        value = draft.ipAddress,
+                        onValueChange = viewModel::updateIpAddress,
+                        label = { Text("Dirección IP") },
+                        placeholder = { Text("192.168.1.100") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                        singleLine = true,
+                        modifier = Modifier.weight(2f)
+                    )
+                    OutlinedTextField(
+                        value = state.portInput,
+                        onValueChange = viewModel::updatePort,
+                        label = { Text("Puerto") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            Card(Icons.Rounded.Print, "Papel", Modifier.weight(1f)) {
+                Text("Ancho del rollo", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf(58, 80).forEach { size ->
+                        CategoryChip(
+                            label = "$size mm",
+                            selected = draft.paperSize == size,
+                            onClick = { viewModel.updatePaperSize(size) }
+                        )
+                    }
+                }
+                SwitchRow("Cortar el papel solo", draft.autoCut, viewModel::updateAutoCut)
+                SwitchRow("Usar esta impresora", draft.isActive) { active ->
+                    viewModel.updateActive(active)
+                    state.selectedPrinterId?.let { viewModel.togglePrinterActive(it, active) }
+                }
+            }
+        }
+
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            FilledTonalButton(
+                onClick = viewModel::testPrinter,
+                enabled = !state.isLoading,
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(Icons.Rounded.Print, contentDescription = null)
+                Text("Imprimir prueba", Modifier.padding(start = 8.dp))
+            }
+            Button(onClick = viewModel::savePrinter, modifier = Modifier.weight(1f)) {
+                Icon(Icons.Rounded.Save, contentDescription = null)
+                Text("Guardar", Modifier.padding(start = 8.dp))
+            }
+            if (state.selectedPrinterId != null) {
+                FilledTonalButton(onClick = { confirmDelete = true }) {
+                    Icon(Icons.Rounded.Delete, contentDescription = "Eliminar impresora")
+                }
+            }
+        }
     }
 
-    if (showPrinterSheet) {
-        PrinterMenuSheet(
-            printers = uiState.printers,
-            selectedPrinterId = uiState.selectedPrinterId,
-            onSelect = {
-                viewModel.selectPrinter(it)
-                showPrinterSheet = false
+    val selectedId = state.selectedPrinterId
+    if (confirmDelete && selectedId != null) {
+        ConfirmDialog(
+            icon = Icons.Rounded.Delete,
+            title = "¿Eliminar impresora?",
+            message = "Se quitará «${draft.name}» de la lista.",
+            confirmText = "Eliminar",
+            destructive = true,
+            onConfirm = {
+                viewModel.deletePrinter(selectedId)
+                confirmDelete = false
             },
-            onActiveChange = viewModel::togglePrinterActive,
-            onDelete = viewModel::deletePrinter,
-            onAdd = {
-                viewModel.startAdd()
-                showPrinterSheet = false
-            },
-            onDismiss = { showPrinterSheet = false }
+            onDismiss = { confirmDelete = false }
         )
     }
+}
 
-    Scaffold(snackbarHost = { SnackbarHost(snackbarHostState) }) { paddingValues ->
-        Row(Modifier.fillMaxSize().padding(paddingValues)) {
-            ControlPanel(
-                state = uiState,
-                onNameChange = viewModel::updateName,
-                onIpAddressChange = viewModel::updateIpAddress,
-                onPortChange = viewModel::updatePort,
-                onPaperSizeChange = viewModel::updatePaperSize,
-                onAutoCutChange = viewModel::updateAutoCut,
-                onProtocolChange = viewModel::updateProtocol,
-                onDiscoverClick = requestDiscovery,
-                onDiscoveredIpClick = viewModel::selectDiscoveredIp,
-                onTestClick = viewModel::testPrinter,
-                onSaveClick = viewModel::savePrinter,
-                onPrinterMenuClick = { showPrinterSheet = true },
-                modifier = Modifier.weight(1f)
-            )
-            StatusPanel(uiState = uiState, modifier = Modifier.weight(1f))
+@Composable
+private fun Card(
+    icon: ImageVector,
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, modifier = modifier) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(icon)
+                Text(title, Modifier.padding(start = 10.dp), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+            content()
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun PrinterMenuSheet(
-    printers: List<PrinterConfig>,
-    selectedPrinterId: String?,
-    onSelect: (String) -> Unit,
-    onActiveChange: (String, Boolean) -> Unit,
-    onDelete: (String) -> Unit,
-    onAdd: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.75f).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text("Impresoras guardadas", style = androidx.compose.material3.MaterialTheme.typography.titleLarge)
-            LazyColumn(modifier = Modifier.weight(1f)) {
-                items(printers, key = { it.id }) { printer ->
-                    ListItem(
-                        headlineContent = { Text(printer.name) },
-                        supportingContent = { Text("${printer.ipAddress}:${printer.port}") },
-                        trailingContent = {
-                            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                                Switch(
-                                    checked = printer.isActive,
-                                    onCheckedChange = { onActiveChange(printer.id, it) },
-                                    modifier = Modifier.semantics {
-                                        contentDescription = "Activar ${printer.name}"
-                                    }
-                                )
-                                androidx.compose.material3.TextButton(
-                                    onClick = { onDelete(printer.id) },
-                                    modifier = Modifier.semantics {
-                                        contentDescription = "Eliminar ${printer.name}"
-                                    }
-                                ) { Text("Eliminar") }
-                            }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onSelect(printer.id) }
-                            .semantics {
-                                contentDescription = if (printer.id == selectedPrinterId) {
-                                    "${printer.name}, seleccionada, editar"
-                                } else "${printer.name}, editar"
-                            }
-                    )
-                }
-            }
-            Button(
-                onClick = onAdd,
-                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
-            ) { Text("Agregar Nueva Impresora") }
+private fun Banner(icon: ImageVector, text: String, tint: Color) {
+    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, tint = tint)
+            Text(text, Modifier.padding(start = 10.dp), color = tint, fontWeight = FontWeight.SemiBold)
         }
+    }
+}
+
+@Composable
+private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, Modifier.weight(1f))
+        Switch(checked = checked, onCheckedChange = onChange)
     }
 }

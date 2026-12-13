@@ -14,6 +14,7 @@ import com.example.puntodeventa.data.repository.CategoryRepository
 import com.example.puntodeventa.data.repository.OrderRepository
 import com.example.puntodeventa.data.repository.PrinterPreferencesRepository
 import com.example.puntodeventa.data.repository.ProductRepository
+import com.example.puntodeventa.data.repository.TicketNumberRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -70,7 +71,8 @@ class PosViewModel(
     private val productRepository: ProductRepository,
     private val orderRepository: OrderRepository,
     private val menuId: String,
-    private val printerPreferencesRepository: PrinterPreferencesRepository? = null
+    private val printerPreferencesRepository: PrinterPreferencesRepository? = null,
+    private val ticketNumbers: TicketNumberRepository? = null
 ) : ViewModel() {
 
     // ── Internal mutable state ────────────────────────────────────────────────
@@ -607,7 +609,7 @@ class PosViewModel(
 
             // Generate sequential folio for printed tickets
             val orderCount = orderRepository.getOrderCount()
-            val folio = (orderCount + 1).toString().padStart(3, '0')
+            val folio = (ticketNumbers?.next(orderCount) ?: (orderCount + 1)).toString().padStart(3, '0')
 
             val checkoutState = _checkoutState.value
             val cartItems = _cartItems.value
@@ -834,10 +836,11 @@ class PosViewModel(
         private val productRepository: ProductRepository,
         private val orderRepository: OrderRepository,
         private val menuId: String,
-        private val printerPreferencesRepository: PrinterPreferencesRepository? = null
+        private val printerPreferencesRepository: PrinterPreferencesRepository? = null,
+        private val ticketNumbers: TicketNumberRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            PosViewModel(categoryRepository, productRepository, orderRepository, menuId, printerPreferencesRepository) as T
+            PosViewModel(categoryRepository, productRepository, orderRepository, menuId, printerPreferencesRepository, ticketNumbers) as T
     }
 }

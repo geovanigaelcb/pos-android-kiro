@@ -8,6 +8,7 @@ import com.example.puntodeventa.data.local.OrderEntity
 import com.example.puntodeventa.data.printer.EscPosPrinterLan
 import com.example.puntodeventa.data.repository.OrderRepository
 import com.example.puntodeventa.data.repository.PrinterPreferencesRepository
+import com.example.puntodeventa.data.repository.TicketNumberRepository
 import com.example.puntodeventa.ui.stats.StatsViewModel
 import com.example.puntodeventa.ui.stats.TimeFilter
 import kotlinx.coroutines.Job
@@ -23,7 +24,8 @@ import kotlin.coroutines.cancellation.CancellationException
 
 class TicketHistoryViewModel(
     private val orderRepository: OrderRepository,
-    private val printerPreferencesRepository: PrinterPreferencesRepository
+    private val printerPreferencesRepository: PrinterPreferencesRepository,
+    private val ticketNumbers: TicketNumberRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TicketHistoryUiState())
@@ -73,6 +75,35 @@ class TicketHistoryViewModel(
         _uiState.update { it.copy(showDateRangePicker = false) }
     }
 
+    fun refresh() {
+        val state = _uiState.value
+        val start = state.customStartMillis
+        val end = state.customEndMillis
+        if (start != null && end != null) loadOrdersWithRange(start, end) else loadOrders(state.selectedFilter)
+        loadNextNumber()
+    }
+
+    /** The next ticket is 001 again. Past sales are kept. */
+    fun restartNumbers() {
+        val numbers = ticketNumbers ?: return
+        viewModelScope.launch {
+            numbers.restart(orderRepository.getOrderCount())
+            _uiState.update { it.copy(nextNumber = 1, message = "Listo: el siguiente ticket será el 001") }
+        }
+    }
+
+    fun clearMessage() {
+        _uiState.update { it.copy(message = null, errorMessage = null) }
+    }
+
+    private fun loadNextNumber() {
+        val numbers = ticketNumbers ?: return
+        viewModelScope.launch {
+            val next = numbers.next(orderRepository.getOrderCount())
+            _uiState.update { it.copy(nextNumber = next) }
+        }
+    }
+
     fun onReprintTicket(order: OrderEntity) {
         val activePrinters = printerPreferencesRepository.getPrinters().filter { it.isActive }
         if (activePrinters.isEmpty()) {
@@ -98,10 +129,11 @@ class TicketHistoryViewModel(
                         autoCut = printer.autoCut
                     )
                 }
+                _uiState.update { it.copy(message = "Ticket enviado a la impresora") }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _uiState.update { it.copy(errorMessage = e.message) }
+                _uiState.update { it.copy(errorMessage = "No se pudo imprimir: ${e.message}") }
             } finally {
                 _uiState.update { it.copy(reprintingOrderId = null) }
             }
@@ -141,11 +173,12 @@ class TicketHistoryViewModel(
 
     class Factory(
         private val orderRepository: OrderRepository,
-        private val printerPreferencesRepository: PrinterPreferencesRepository
+        private val printerPreferencesRepository: PrinterPreferencesRepository,
+        private val ticketNumbers: TicketNumberRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            TicketHistoryViewModel(orderRepository, printerPreferencesRepository) as T
+            TicketHistoryViewModel(orderRepository, printerPreferencesRepository, ticketNumbers) as T
     }
 
     companion object {

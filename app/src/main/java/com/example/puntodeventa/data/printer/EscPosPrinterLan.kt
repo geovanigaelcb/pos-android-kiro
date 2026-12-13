@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.io.OutputStream
 import java.net.InetSocketAddress
@@ -30,6 +31,12 @@ object EscPosPrinterLan {
     private val ESC_CUT = byteArrayOf(0x1D, 0x56, 0x00)
     private val ESC_DOUBLE_HEIGHT = byteArrayOf(0x1B, 0x21, 0x10)
     private val ESC_NORMAL_SIZE = byteArrayOf(0x1B, 0x21, 0x00)
+    private val ALIGN_LEFT = byteArrayOf(0x1B, 0x61, 0x00)
+    private val ALIGN_CENTER = byteArrayOf(0x1B, 0x61, 0x01)
+    private const val BUSINESS_NAME = "LOS TACOS"
+    private const val MODE_BOLD: Byte = 0x08
+    private const val MODE_TALL_BOLD: Byte = 0x18
+    private const val MODE_BIG: Byte = 0x38
     private val PAPER_FEED = "\n\n\n".toByteArray(CHARSET)
 
     /** Legacy API: prints at port 9100 on 80 mm paper and cuts. */
@@ -203,7 +210,7 @@ object EscPosPrinterLan {
 
     private fun writeNormalTicket(output: OutputStream, text: String, autoCut: Boolean) {
         output.write(ESC_INIT)
-        output.write(text.toByteArray(CHARSET))
+        output.write(styled(text))
         finishTicket(output, autoCut)
     }
 
@@ -215,12 +222,37 @@ object EscPosPrinterLan {
         autoCut: Boolean
     ) {
         output.write(ESC_INIT)
-        output.write(header.toByteArray(CHARSET))
+        output.write(styled(header))
         output.write(ESC_DOUBLE_HEIGHT)
         output.write(items.toByteArray(CHARSET))
         output.write(ESC_NORMAL_SIZE)
-        output.write(footer.toByteArray(CHARSET))
+        output.write(styled(footer))
         finishTicket(output, autoCut)
+    }
+
+    /**
+     * The business name goes big and centered, the ticket number big, and the customer, the total
+     * and an unpaid status stand out. The text itself is not changed.
+     */
+    internal fun styled(text: String): ByteArray {
+        val out = ByteArrayOutputStream()
+        text.split('\n').forEachIndexed { index, line ->
+            if (index > 0) out.write('\n'.code)
+            val title = line.trim() == BUSINESS_NAME
+            val mode = when {
+                title || line.startsWith("Ticket: ") -> MODE_BIG
+                line.startsWith("Nombre: ") -> MODE_TALL_BOLD
+                line.startsWith("Total:") && line.contains('$') -> MODE_TALL_BOLD
+                line == "No pagó" || line == "Paga después" -> MODE_BOLD
+                else -> null
+            }
+            if (title) out.write(ALIGN_CENTER)
+            if (mode != null) out.write(byteArrayOf(0x1B, 0x21, mode))
+            out.write((if (title) line.trim() else line).toByteArray(CHARSET))
+            if (mode != null) out.write(ESC_NORMAL_SIZE)
+            if (title) out.write(ALIGN_LEFT)
+        }
+        return out.toByteArray()
     }
 
     private fun finishTicket(output: OutputStream, autoCut: Boolean) {

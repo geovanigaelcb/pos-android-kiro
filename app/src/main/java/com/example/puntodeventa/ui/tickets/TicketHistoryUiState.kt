@@ -11,5 +11,7 @@ data class TicketHistoryUiState(
     val reprintingOrderId: String? = null,
     val customStartMillis: Long? = null,
     val customEndMillis: Long? = null,
-    val showDateRangePicker: Boolean = false
+    val showDateRangePicker: Boolean = false,
+    val nextNumber: Int? = null,
+    val message: String? = null
 )

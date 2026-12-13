@@ -1,6 +1,7 @@
 package com.example.puntodeventa.ui.theme
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -31,7 +32,7 @@ fun ThemeSelectorScreen(
     // ~2 columns on phones, more on wider POS/tablet screens. The list scrolls
     // vertically so any number of themes fits comfortably.
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(minSize = 160.dp),
+        columns = GridCells.Adaptive(minSize = 280.dp),
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -39,14 +40,18 @@ fun ThemeSelectorScreen(
     ) {
         // Title "Apariencia" spanning full width above the grid items
         item(span = { GridItemSpan(maxLineSpan) }) {
-            Text(
-                text = "Apariencia",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(bottom = 4.dp)
-            )
+            Column(Modifier.padding(bottom = 4.dp)) {
+                Text(
+                    text = "Apariencia",
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+                Text(
+                    text = "Toca un estilo y la app cambia al momento",
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
         }
-
         // One ThemeCard per AppTheme entry
         items(AppTheme.entries.toList()) { theme ->
             ThemeCard(
