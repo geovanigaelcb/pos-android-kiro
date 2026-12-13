@@ -1,5 +1,9 @@
 package com.example.puntodeventa.ui.pos
 
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -83,12 +87,26 @@ fun CheckoutPanel(
             Text("Cobrar pedido", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
         }
         Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            OrderSummary(cartItems, cartTotal, checkoutState.customerName, onCustomerNameChange, Modifier.width(270.dp))
+            OrderSummary(cartItems, cartTotal, Modifier.width(270.dp))
 
             Column(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // At the top so the on-screen keyboard never covers it.
+                OutlinedTextField(
+                    value = checkoutState.customerName,
+                    onValueChange = { onCustomerNameChange(it.take(40)) },
+                    label = { Text("Nombre del cliente (opcional)") },
+                    leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                        imeAction = ImeAction.Done
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PaymentMethod.entries.forEach { method ->
                         MethodButton(method, method == checkoutState.paymentMethod, Modifier.weight(1f)) {
@@ -181,8 +199,6 @@ fun CheckoutPanel(
 private fun OrderSummary(
     cartItems: List<CartItem>,
     cartTotal: Double,
-    customerName: String,
-    onCustomerNameChange: (String) -> Unit,
     modifier: Modifier
 ) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxSize()) {
@@ -201,13 +217,6 @@ private fun OrderSummary(
                     }
                 }
             }
-            OutlinedTextField(
-                value = customerName,
-                onValueChange = { onCustomerNameChange(it.take(40)) },
-                label = { Text("Nombre (opcional)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Total", fontSize = 18.sp, modifier = Modifier.weight(1f))
                 Text(money(cartTotal), fontSize = 38.sp, fontWeight = FontWeight.ExtraBold)
