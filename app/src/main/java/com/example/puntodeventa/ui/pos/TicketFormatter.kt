@@ -148,6 +148,7 @@ object TicketFormatter {
 
         // Footer
         sb.appendLine("Gracias por su compra".centerIn(TICKET_WIDTH))
+        sb.appendLine(FortunePhrases.forTicket(ticketId, dateTime).centerIn(TICKET_WIDTH))
         sb.appendLine("Conserve su ticket".centerIn(TICKET_WIDTH))
 
         return sb.toString().trimEnd('\n')
