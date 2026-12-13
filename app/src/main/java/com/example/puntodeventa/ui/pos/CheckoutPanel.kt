@@ -10,6 +10,19 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Keyboard
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.input.KeyboardType
+import com.example.puntodeventa.ui.common.AppDialog
+import com.example.puntodeventa.ui.common.DialogHeader
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -76,6 +89,7 @@ fun CheckoutPanel(
     onDenominationPressed: (Int) -> Unit,
     onDenominationRemoved: (Int) -> Unit,
     onExactCash: () -> Unit,
+    onAmountTyped: (Double) -> Unit,
     onClearCashReceived: () -> Unit,
     onConfirm: () -> Unit,
     onBack: () -> Unit,
@@ -83,6 +97,17 @@ fun CheckoutPanel(
 ) {
     val isCash = checkoutState.paymentMethod == PaymentMethod.CASH
     val paysNow = checkoutState.paymentStatus == PaymentStatus.PAGADO
+    var typing by remember { mutableStateOf(false) }
+    if (typing) {
+        AmountDialog(
+            total = cartTotal,
+            onAccept = {
+                typing = false
+                onAmountTyped(it)
+            },
+            onDismiss = { typing = false }
+        )
+    }
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) {
@@ -142,6 +167,11 @@ fun CheckoutPanel(
                             Text("Borrar y volver a contar", fontSize = 16.sp)
                         }
                     }
+                    OutlinedButton(onClick = { typing = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                        Icon(Icons.Rounded.Keyboard, contentDescription = null)
+                        Spacer(Modifier.width(10.dp))
+                        Text("Escribir la cantidad que te dio", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    }
                 } else {
                     Text(
                         if (paysNow) "Cobra ${money(cartTotal)} con ${checkoutState.paymentMethod.displayName.lowercase()}"
@@ -200,6 +230,52 @@ fun CheckoutPanel(
                 }
             }
         }
+    }
+}
+
+/** Typing what was handed over, with the change shown while writing. */
+@Composable
+private fun AmountDialog(total: Double, onAccept: (Double) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    val amount = typedAmount(text)
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) { focus.requestFocus() }
+
+    AppDialog(onDismiss = onDismiss, wide = 460) {
+        DialogHeader(
+            icon = Icons.Rounded.Keyboard,
+            title = "¿Cuánto te dio?",
+            subtitle = "Total a cobrar: ${money(total)}",
+            onClose = onDismiss
+        )
+        OutlinedTextField(
+            value = text,
+            onValueChange = { if (it.length <= 9) text = it },
+            prefix = { Text("$ ") },
+            textStyle = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.Bold),
+            singleLine = true,
+            shape = RoundedCornerShape(16.dp),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { amount?.let(onAccept) }),
+            modifier = Modifier.fillMaxWidth().focusRequester(focus)
+        )
+        if (amount != null) {
+            val difference = Math.round((amount - total) * 100) / 100.0
+            Text(
+                when {
+                    difference < 0 -> "Le faltan ${money(-difference)}"
+                    difference > 0 -> "Cambio ${money(difference)}"
+                    else -> "Pago exacto"
+                },
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold
+            )
+        }
+        Button(
+            onClick = { amount?.let(onAccept) },
+            enabled = amount != null,
+            modifier = Modifier.fillMaxWidth().height(56.dp)
+        ) { Text("Usar esta cantidad", fontSize = 17.sp) }
     }
 }
 

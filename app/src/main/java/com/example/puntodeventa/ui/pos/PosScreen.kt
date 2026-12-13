@@ -151,6 +151,10 @@ fun PosScreen(
                         viewModel.clearCashReceived()
                         viewModel.addCustomAmount(uiState.cartTotal.toString())
                     },
+                    onAmountTyped = {
+                        viewModel.clearCashReceived()
+                        viewModel.addCustomAmount(it.toString())
+                    },
                     onClearCashReceived = viewModel::clearCashReceived,
                     onConfirm = viewModel::confirmPayment,
                     onBack = viewModel::hideCheckout

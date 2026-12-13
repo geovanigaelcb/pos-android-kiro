@@ -9,6 +9,11 @@ internal val COINS = listOf(1, 2, 5, 10)
 internal fun receivedPieces(counts: Map<Int, Int>): List<Int> =
     counts.entries.sortedByDescending { it.key }.flatMap { (value, count) -> List(count) { value } }
 
+/** The amount typed by hand, or null while it is not a usable one. A comma works as the decimal point. */
+internal fun typedAmount(text: String): Double? =
+    text.trim().replace(',', '.').takeIf { it.matches(Regex("\\d{1,6}(\\.\\d{0,2})?")) }
+        ?.toDouble()?.takeIf { it > 0 }
+
 /** How to hand back [change] with as few bills and coins as possible; cents are left out. */
 internal fun changePieces(change: Double): List<Pair<Int, Int>> {
     var left = (change * 100).roundToLong() / 100
