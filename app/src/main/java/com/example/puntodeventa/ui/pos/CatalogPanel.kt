@@ -134,7 +134,7 @@ fun CatalogPanel(
 }
 
 @Composable
-private fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
+internal fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
         selected = selected,
         onClick = onClick,
