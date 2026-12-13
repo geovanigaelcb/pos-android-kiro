@@ -215,6 +215,8 @@ private fun NewProductFormContent(
             onValueChange   = { viewModel.updatePriceText(it) },
             label           = { Text("Precio") },
             singleLine      = true,
+            isError         = uiState.priceError != null,
+            supportingText  = uiState.priceError?.let { { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             colors          = modalFieldColors(),
             modifier        = Modifier.fillMaxWidth()

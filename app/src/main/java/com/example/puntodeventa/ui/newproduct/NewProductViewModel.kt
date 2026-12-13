@@ -81,6 +81,7 @@ data class NewProductUiState(
     // ── Validation errors ─────────────────────────────────────────────────────
     val nameError: String? = null,
     val categoryError: String? = null,
+    val priceError: String? = null,
 
     // ── Save lifecycle ────────────────────────────────────────────────────────
     val isSaving: Boolean = false,
@@ -179,7 +180,7 @@ class NewProductViewModel(
      */
     fun updatePriceText(newText: String) {
         val sanitized = sanitizePriceInput(newText)
-        _uiState.update { it.copy(priceText = sanitized) }
+        _uiState.update { it.copy(priceText = sanitized, priceError = null) }
     }
 
     // ── Menu dropdown ─────────────────────────────────────────────────────────
@@ -428,6 +429,14 @@ class NewProductViewModel(
         // Req 3.5: name must be non-blank
         val nameError = if (s.name.isBlank()) "El nombre es obligatorio" else null
 
+        // A blank price would sell the product for free; type 0 when that is really meant.
+        val price = s.priceText.toDoubleOrNull()
+        val priceError = when {
+            price == null -> "Escribe el precio (0 si es gratis)"
+            price > MAX_PRICE -> "El precio es demasiado alto"
+            else -> null
+        }
+
         // Req 5.10: a category must be selected
         val categoryError = if (s.selectedCategory == null) "Selecciona una categoría" else null
 
@@ -443,13 +452,17 @@ class NewProductViewModel(
         val groupsWithOptionErrors = groupsWithErrors.map { g ->
             val updatedOpts = g.options.map { o ->
                 val nameErr  = if (o.optionName.trim().isBlank()) "El nombre de la opción es obligatorio" else null
-                val priceErr = if (o.extraPrice < 0.0) "El precio debe ser ≥ 0" else null
+                val priceErr = when {
+                    o.extraPrice < 0.0 -> "El precio debe ser ≥ 0"
+                    o.extraPrice > MAX_PRICE -> "El precio es demasiado alto"
+                    else -> null
+                }
                 o.copy(optionNameError = nameErr, optionPriceError = priceErr)
             }
             g.copy(options = updatedOpts)
         }
 
-        val hasErrors = nameError != null || categoryError != null ||
+        val hasErrors = nameError != null || categoryError != null || priceError != null ||
             groupErrors.any { it != null } ||
             groupsWithOptionErrors.any { g ->
                 g.options.any { it.optionNameError != null || it.optionPriceError != null }
@@ -460,6 +473,7 @@ class NewProductViewModel(
             _uiState.update { it.copy(
                 nameError     = nameError,
                 categoryError = categoryError,
+                priceError    = priceError,
                 groups        = groupsWithOptionErrors
             ) }
             return
@@ -636,6 +650,10 @@ class NewProductViewModel(
     @androidx.annotation.VisibleForTesting(otherwise = androidx.annotation.VisibleForTesting.PRIVATE)
     fun forceSaveResultForTest(result: SaveResult?) {
         _uiState.update { it.copy(saveResult = result) }
+    }
+
+    private companion object {
+        const val MAX_PRICE = 999_999.99
     }
 
     // ── Factory ───────────────────────────────────────────────────────────────

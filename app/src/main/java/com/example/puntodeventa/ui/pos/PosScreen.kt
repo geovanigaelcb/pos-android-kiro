@@ -66,7 +66,7 @@ fun PosScreen(
     val editingProduct = remember(editingCartItem, allProducts) {
         val item = editingCartItem
         if (item != null) {
-            allProducts.find { it.id == item.productId }
+            allProducts.find { it.id == item.productId } ?: viewModel.knownProduct(item.productId)
         } else null
     }
     var editCustomizationGroups by remember { mutableStateOf<List<CustomizationGroupEntity>>(emptyList()) }

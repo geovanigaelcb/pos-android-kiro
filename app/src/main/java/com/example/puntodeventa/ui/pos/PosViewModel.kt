@@ -22,6 +22,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
@@ -99,8 +100,12 @@ class PosViewModel(
 
     // ── Reactive pipeline ─────────────────────────────────────────────────────
 
-    // Step 1 — Share categories Flow (single DB subscription)
-    private val categoriesFlow = categoryRepository.getCategoriesByMenu(menuId)
+    // Step 1 — Share categories Flow (single DB subscription). It follows the chosen menu, so the
+    // same ViewModel, and therefore the same order, serves every menu.
+    private val categoriesFlow = _selectedMenu
+        .map { it ?: menuId }
+        .distinctUntilChanged()
+        .flatMapLatest { categoryRepository.getCategoriesByMenu(it) }
         .shareIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000),
@@ -165,6 +170,11 @@ class PosViewModel(
         }
     }
 
+    private val knownProducts = mutableMapOf<String, Product>()
+
+    /** A product already shown, even when its menu is no longer the one on screen. */
+    fun knownProduct(id: String): Product? = knownProducts[id]
+
     /** Every active product of the menu, for category counts, best sellers and editing a line. */
     val allProducts: StateFlow<List<Product>> = categoriesFlow
         .flatMapLatest { cats ->
@@ -173,6 +183,7 @@ class PosViewModel(
                 lists.toList().flatten()
             }
         }
+        .onEach { list -> list.forEach { knownProducts[it.id] = it } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     private val _completedOrder = MutableStateFlow<CompletedOrder?>(null)
@@ -195,8 +206,11 @@ class PosViewModel(
         }
     }
 
+    private val isSelling: Boolean get() = _checkoutState.value.isPrinting
+
     /** Changes the quantity of one line and recalculates its total. */
     fun changeQuantity(cartItemId: String, delta: Int) {
+        if (isSelling) return
         _cartItems.value = _cartItems.value.map { item ->
             if (item.id != cartItemId || item.isDivider) return@map item
             val quantity = clampQuantity(item.quantity, delta)
@@ -209,7 +223,7 @@ class PosViewModel(
 
     // Step 3 — Derive cart total from cart items (excluding dividers)
     private val cartTotalFlow = _cartItems.map { items ->
-        items.filter { !it.isDivider }.sumOf { it.totalPrice }
+        calculateCartTotal(items)
     }
 
     // Step 4 — Combine all streams into a single PosUiState.
@@ -353,12 +367,18 @@ class PosViewModel(
 
     /** Adds a cart item to the in-memory cart. Always creates a new line item. */
     fun addToCart(cartItem: CartItem) {
+        if (isSelling) return
         _cartItems.value = _cartItems.value + cartItem
     }
 
     /** Removes a cart item from the in-memory cart by its id. */
     fun removeFromCart(cartItemId: String) {
+        if (isSelling) return
+        // A separator only makes sense after a product and never twice in a row.
         val updated = _cartItems.value.filter { it.id != cartItemId }
+            .fold(emptyList<CartItem>()) { kept, item ->
+                if (item.isDivider && (kept.isEmpty() || kept.last().isDivider)) kept else kept + item
+            }
         _cartItems.value = updated
         // Auto-hide checkout if cart becomes empty
         if (updated.isEmpty() && _isCheckoutVisible.value) {
@@ -394,6 +414,7 @@ class PosViewModel(
      * Cart total is recalculated automatically via cartTotalFlow.
      */
     fun updateCartItem(cartItem: CartItem) {
+        if (isSelling) return
         val currentItems = _cartItems.value
         val index = currentItems.indexOfFirst { it.id == cartItem.id }
         if (index >= 0) {
@@ -409,6 +430,7 @@ class PosViewModel(
      * and is excluded from all total calculations and order persistence.
      */
     fun addDivider() {
+        if (isSelling) return
         val dividerItem = CartItem(
             id = UUID.randomUUID().toString(),
             productId = "",
@@ -432,6 +454,7 @@ class PosViewModel(
      * - Otherwise → append a new divider
      */
     fun toggleDivider() {
+        if (isSelling) return
         val editing = _editingCartItem.value
         if (editing != null && editing.isDivider) {
             _cartItems.value = _cartItems.value.filter { it.id != editing.id }
@@ -460,6 +483,7 @@ class PosViewModel(
 
     /** Shows the checkout panel, only if the cart is non-empty. */
     fun showCheckout() {
+        if (isSelling) return
         if (_cartItems.value.isNotEmpty()) {
             _isCheckoutVisible.value = true
             _checkoutState.value = CheckoutState() // fresh state each time
@@ -469,11 +493,13 @@ class PosViewModel(
 
     /** Hides the checkout panel, returning to catalog. Does NOT modify cart. */
     fun hideCheckout() {
+        if (isSelling) return
         _isCheckoutVisible.value = false
     }
 
     /** Updates the customer name, truncating to 40 chars. Allows internal spaces. */
     fun updateCustomerName(name: String) {
+        if (isSelling) return
         _checkoutState.value = _checkoutState.value.copy(
             customerName = name.take(40)
         )
@@ -481,17 +507,20 @@ class PosViewModel(
 
     /** Selects the payment status. Exactly one is always active. */
     fun selectPaymentStatus(status: PaymentStatus) {
+        if (isSelling) return
         _checkoutState.value = _checkoutState.value.copy(paymentStatus = status)
     }
 
     /** Selects the tender type. Exactly one is always active; defaults to cash. (Req 14.3) */
     fun selectPaymentMethod(method: PaymentMethod) {
+        if (isSelling) return
         _checkoutState.value = _checkoutState.value.copy(paymentMethod = method)
     }
 
     /** Adds a denomination to cash received. Ignores if it would exceed $999,999.99.
      *  Recalculates cashReceived as sum of (denomination × count) + custom amounts. */
     fun addDenomination(value: Int) {
+        if (isSelling) return
         val current = _checkoutState.value
         val newCounts = current.denominationCounts.toMutableMap()
         newCounts[value] = (newCounts[value] ?: 0) + 1
@@ -506,12 +535,13 @@ class PosViewModel(
 
     /** Takes back one bill or coin of [value], for when it was tapped by mistake. */
     fun removeDenomination(value: Int) {
+        if (isSelling) return
         val current = _checkoutState.value
         val count = current.denominationCounts[value] ?: return
         _checkoutState.value = current.copy(
             denominationCounts = if (count > 1) current.denominationCounts + (value to count - 1)
                 else current.denominationCounts - value,
-            cashReceived = (current.cashReceived - value).coerceAtLeast(0.0)
+            cashReceived = toCents(current.cashReceived - value).coerceAtLeast(0.0)
         )
     }
 
@@ -521,10 +551,11 @@ class PosViewModel(
      * Clears the input by design (UI layer should clear the text field on success).
      */
     fun addCustomAmount(amount: String) {
-        val parsed = amount.toDoubleOrNull() ?: return
+        if (isSelling) return
+        val parsed = amount.toDoubleOrNull()?.takeIf { it.isFinite() }?.let(::toCents) ?: return
         if (parsed <= 0.0) return
         val current = _checkoutState.value
-        val newTotal = current.cashReceived + parsed
+        val newTotal = toCents(current.cashReceived + parsed)
         if (newTotal > 999_999.99) return // ignore if would exceed max
         _checkoutState.value = current.copy(
             cashReceived = newTotal,
@@ -532,8 +563,12 @@ class PosViewModel(
         )
     }
 
+    private fun toCents(value: Double): Double =
+        BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP).toDouble()
+
     /** Clears all denomination counts, custom amounts, and resets cash received to zero. */
     fun clearCashReceived() {
+        if (isSelling) return
         _checkoutState.value = _checkoutState.value.copy(
             denominationCounts = emptyMap(),
             customAmounts = emptyList(),
@@ -550,7 +585,7 @@ class PosViewModel(
      */
     fun isCompletarOrdenEnabled(): Boolean {
         val state = _checkoutState.value
-        val cartTotal = _cartItems.value.filter { !it.isDivider }.sumOf { it.totalPrice }
+        val cartTotal = calculateCartTotal(_cartItems.value)
         val requiresCash = state.paymentStatus == PaymentStatus.PAGADO &&
             state.paymentMethod == PaymentMethod.CASH
         if (requiresCash && state.cashReceived < cartTotal) return false
@@ -579,189 +614,199 @@ class PosViewModel(
      * 8. On persistence failure, retains state and shows error
      */
     fun confirmPayment() {
-        // Guard: do not proceed if cart is empty (Req 8.8)
-        if (_cartItems.value.isEmpty()) return
+        // Guard: one sale at a time, with at least one product and enough money (Req 8.8)
+        if (isSelling || _cartItems.value.all { it.isDivider } || !isCompletarOrdenEnabled()) return
+
+        // Step 1: Set printing state before anything can suspend, so a second tap finds it.
+        _checkoutState.value = _checkoutState.value.copy(isPrinting = true)
+        _confirmButtonText.value = "Imprimiendo Ticket"
 
         viewModelScope.launch {
-            // Step 1: Set printing state
-            _checkoutState.value = _checkoutState.value.copy(isPrinting = true)
-            _confirmButtonText.value = "Imprimiendo Ticket"
-
-            // Step 2: Resolve the active printer destinations for this attempt.
-            val activePrinters = printerPreferencesRepository
-                ?.getPrinters()
-                .orEmpty()
-                .filter { it.isActive }
-
-            // Step 3: At least one active printer is required before persisting an order.
-            if (activePrinters.isEmpty()) {
-                _error.value = "No hay impresoras activas configuradas"
+            try {
+                printAndSave()
+            } catch (e: Exception) {
                 _checkoutState.value = _checkoutState.value.copy(isPrinting = false)
                 _confirmButtonText.value = "Confirmar Pago"
-                return@launch
+                _error.value = "No se pudo completar la venta: ${e.message}"
             }
+        }
+    }
 
-            // Step 4: Generate ticket data
-            val orderId = UUID.randomUUID().toString()
-            val timestamp = System.currentTimeMillis()
-            val dateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault())
-            val dateTime = dateFormat.format(Date(timestamp))
+    private suspend fun printAndSave() {
+        // Step 2: Resolve the active printer destinations for this attempt.
+        val activePrinters = printerPreferencesRepository
+            ?.getPrinters()
+            .orEmpty()
+            .filter { it.isActive }
 
-            // Generate sequential folio for printed tickets
-            val orderCount = orderRepository.getOrderCount()
-            val folio = (ticketNumbers?.next(orderCount) ?: (orderCount + 1)).toString().padStart(3, '0')
+        // Step 3: At least one active printer is required before persisting an order.
+        if (activePrinters.isEmpty()) {
+            _error.value = "No hay impresoras activas configuradas"
+            _checkoutState.value = _checkoutState.value.copy(isPrinting = false)
+            _confirmButtonText.value = "Confirmar Pago"
+            return
+        }
 
-            val checkoutState = _checkoutState.value
-            val cartItems = _cartItems.value
-            val totalAmount = cartItems.filter { !it.isDivider }.sumOf { it.totalPrice }
+        // Step 4: Generate ticket data
+        val orderId = UUID.randomUUID().toString()
+        val timestamp = System.currentTimeMillis()
+        val dateFormat = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault())
+        val dateTime = dateFormat.format(Date(timestamp))
 
-            val ticketLineItems = cartItems.map { item ->
-                TicketLineItem(
-                    quantity = item.quantity,
-                    productName = item.productName,
-                    lineTotal = item.totalPrice,
-                    customizations = item.selectedCustomizations.map { it.optionName },
-                    extraNotes = item.extraNotes,
-                    isDivider = item.isDivider
-                )
-            }
+        // Generate sequential folio for printed tickets
+        val orderCount = orderRepository.getOrderCount()
+        val folio = (ticketNumbers?.next(orderCount) ?: (orderCount + 1)).toString().padStart(3, '0')
 
-            // Cash/change only make sense for a cash tender; a card or transfer sale prints neither.
-            val isCashSale = checkoutState.paymentStatus == PaymentStatus.PAGADO &&
-                checkoutState.paymentMethod == PaymentMethod.CASH
+        val checkoutState = _checkoutState.value
+        val cartItems = _cartItems.value
+        val totalAmount = calculateCartTotal(cartItems)
 
-            val change = if (isCashSale && checkoutState.cashReceived > 0) {
-                BigDecimal(checkoutState.cashReceived)
-                    .subtract(BigDecimal(totalAmount))
-                    .setScale(2, RoundingMode.HALF_UP)
-                    .coerceAtLeast(BigDecimal.ZERO)
-                    .toDouble()
-            } else 0.0
-
-            val clientTicketText = TicketFormatter.formatClientTicket(
-                ticketId = folio,
-                dateTime = dateTime,
-                customerName = checkoutState.customerName,
-                paymentStatus = checkoutState.paymentStatus.displayText,
-                items = ticketLineItems,
-                totalAmount = totalAmount,
-                cashReceived = if (isCashSale) checkoutState.cashReceived else 0.0,
-                change = change
+        val ticketLineItems = cartItems.map { item ->
+            TicketLineItem(
+                quantity = item.quantity,
+                productName = item.productName,
+                lineTotal = item.totalPrice,
+                customizations = item.selectedCustomizations.map { it.optionName },
+                extraNotes = item.extraNotes,
+                isDivider = item.isDivider
             )
+        }
 
-            val internalTicketText = TicketFormatter.formatInternalTicket(
-                ticketId = folio,
-                dateTime = dateTime,
-                customerName = checkoutState.customerName,
-                paymentStatus = checkoutState.paymentStatus.displayText,
-                items = ticketLineItems
-            )
+        // Cash/change only make sense for a cash tender; a card or transfer sale prints neither.
+        val isCashSale = checkoutState.paymentStatus == PaymentStatus.PAGADO &&
+            checkoutState.paymentMethod == PaymentMethod.CASH
 
-            // Generate segmented internal ticket for double-height printing
-            val segments = TicketFormatter.formatInternalTicketSegmented(
-                ticketId = folio,
-                dateTime = dateTime,
-                customerName = checkoutState.customerName,
-                paymentStatus = checkoutState.paymentStatus.displayText,
-                items = ticketLineItems
-            )
+        val change = if (isCashSale && checkoutState.cashReceived > 0) {
+            BigDecimal(checkoutState.cashReceived)
+                .subtract(BigDecimal(totalAmount))
+                .setScale(2, RoundingMode.HALF_UP)
+                .coerceAtLeast(BigDecimal.ZERO)
+                .toDouble()
+        } else 0.0
 
-            // Step 5: Send the complete order only to active destinations. A retry skips
-            // printers that already succeeded, avoiding duplicate tickets after partial failure.
-            try {
-                activePrinters
-                    .filterNot { it.id in printedPrinterIds }
-                    .forEach { printer ->
-                        EscPosPrinterLan.printOrder(
-                            printer = printer,
-                            clientTicketText = clientTicketText,
-                            internalHeader = segments.header,
-                            internalItems = segments.items,
-                            internalFooter = segments.footer
-                        )
-                        printedPrinterIds += printer.id
-                    }
-            } catch (e: Exception) {
-                // Print failed
-                val currentState = _checkoutState.value
-                val newAttempts = currentState.printAttempts + 1
-                _checkoutState.value = currentState.copy(
-                    printAttempts = newAttempts,
-                    isPrinting = false
-                )
+        val clientTicketText = TicketFormatter.formatClientTicket(
+            ticketId = folio,
+            dateTime = dateTime,
+            customerName = checkoutState.customerName,
+            paymentStatus = checkoutState.paymentStatus.displayText,
+            items = ticketLineItems,
+            totalAmount = totalAmount,
+            cashReceived = if (isCashSale) checkoutState.cashReceived else 0.0,
+            change = change
+        )
 
-                if (newAttempts >= 3) {
-                    _error.value = "No se pudo imprimir después de 3 intentos"
-                    _confirmButtonText.value = "Confirmar Pago"
-                } else {
-                    val errorMsg = e.message ?: "Error desconocido"
-                    _error.value = "Error de impresión: $errorMsg"
-                    _confirmButtonText.value = "Reintentar"
+        val internalTicketText = TicketFormatter.formatInternalTicket(
+            ticketId = folio,
+            dateTime = dateTime,
+            customerName = checkoutState.customerName,
+            paymentStatus = checkoutState.paymentStatus.displayText,
+            items = ticketLineItems
+        )
+
+        // Generate segmented internal ticket for double-height printing
+        val segments = TicketFormatter.formatInternalTicketSegmented(
+            ticketId = folio,
+            dateTime = dateTime,
+            customerName = checkoutState.customerName,
+            paymentStatus = checkoutState.paymentStatus.displayText,
+            items = ticketLineItems
+        )
+
+        // Step 5: Send the complete order only to active destinations. A retry skips
+        // printers that already succeeded, avoiding duplicate tickets after partial failure.
+        try {
+            activePrinters
+                .filterNot { it.id in printedPrinterIds }
+                .forEach { printer ->
+                    EscPosPrinterLan.printOrder(
+                        printer = printer,
+                        clientTicketText = clientTicketText,
+                        internalHeader = segments.header,
+                        internalItems = segments.items,
+                        internalFooter = segments.footer
+                    )
+                    printedPrinterIds += printer.id
                 }
-                return@launch
+        } catch (e: Exception) {
+            // Print failed
+            val currentState = _checkoutState.value
+            val newAttempts = currentState.printAttempts + 1
+            _checkoutState.value = currentState.copy(
+                printAttempts = newAttempts,
+                isPrinting = false
+            )
+
+            if (newAttempts >= 3) {
+                _error.value = "No se pudo imprimir después de 3 intentos"
+                _confirmButtonText.value = "Confirmar Pago"
+            } else {
+                val errorMsg = e.message ?: "Error desconocido"
+                _error.value = "Error de impresión: $errorMsg"
+                _confirmButtonText.value = "Reintentar"
+            }
+            return
+        }
+
+        // Step 6: Print success — persist order with tickets (Req 12.1-12.4)
+        try {
+            val orderEntity = OrderEntity(
+                id = orderId,
+                timestamp = timestamp,
+                totalAmount = totalAmount,
+                status = checkoutState.paymentStatus.displayText,
+                paymentMethod = checkoutState.paymentMethod.storageValue,  // (Req 14.3)
+                customerName = checkoutState.customerName.ifBlank { null },
+                clientTicketText = clientTicketText,
+                internalTicketText = internalTicketText
+            )
+
+            val orderItems = cartItems.filter { !it.isDivider }.map { cartItem ->
+                OrderItemEntity(
+                    id = UUID.randomUUID().toString(),
+                    orderId = orderId,
+                    productId = cartItem.productId,
+                    productName = cartItem.productName,
+                    quantity = cartItem.quantity,
+                    basePrice = cartItem.basePrice,
+                    totalPrice = cartItem.totalPrice,
+                    extraNotes = cartItem.extraNotes.ifBlank { null }
+                )
             }
 
-            // Step 6: Print success — persist order with tickets (Req 12.1-12.4)
-            try {
-                val orderEntity = OrderEntity(
-                    id = orderId,
-                    timestamp = timestamp,
-                    totalAmount = totalAmount,
-                    status = checkoutState.paymentStatus.displayText,
-                    paymentMethod = checkoutState.paymentMethod.storageValue,  // (Req 14.3)
-                    customerName = checkoutState.customerName.ifBlank { null },
-                    clientTicketText = clientTicketText,
-                    internalTicketText = internalTicketText
-                )
-
-                val orderItems = cartItems.filter { !it.isDivider }.map { cartItem ->
-                    OrderItemEntity(
+            val customizations = cartItems.filter { !it.isDivider }.mapIndexed { index, cartItem ->
+                cartItem.selectedCustomizations.map { customization ->
+                    OrderItemCustomizationEntity(
                         id = UUID.randomUUID().toString(),
-                        orderId = orderId,
-                        productId = cartItem.productId,
-                        productName = cartItem.productName,
-                        quantity = cartItem.quantity,
-                        basePrice = cartItem.basePrice,
-                        totalPrice = cartItem.totalPrice,
-                        extraNotes = cartItem.extraNotes.ifBlank { null }
+                        orderItemId = orderItems[index].id,
+                        optionName = customization.optionName,
+                        extraPrice = customization.extraPrice
                     )
                 }
+            }.flatten()
 
-                val customizations = cartItems.filter { !it.isDivider }.mapIndexed { index, cartItem ->
-                    cartItem.selectedCustomizations.map { customization ->
-                        OrderItemCustomizationEntity(
-                            id = UUID.randomUUID().toString(),
-                            orderItemId = orderItems[index].id,
-                            optionName = customization.optionName,
-                            extraPrice = customization.extraPrice
-                        )
-                    }
-                }.flatten()
+            orderRepository.persistOrder(
+                order = orderEntity,
+                items = orderItems,
+                customizations = customizations,
+                customerName = checkoutState.customerName.ifBlank { null },
+                clientTicketText = clientTicketText,
+                internalTicketText = internalTicketText
+            )
 
-                orderRepository.persistOrder(
-                    order = orderEntity,
-                    items = orderItems,
-                    customizations = customizations,
-                    customerName = checkoutState.customerName.ifBlank { null },
-                    clientTicketText = clientTicketText,
-                    internalTicketText = internalTicketText
-                )
-
-                // Step 7: Persistence success — reset POS state (Req 13.1-13.5)
-                _completedOrder.value = CompletedOrder(
-                    folio = folio,
-                    total = totalAmount,
-                    change = change,
-                    paid = checkoutState.paymentStatus == PaymentStatus.PAGADO,
-                    clientTicketText = clientTicketText
-                )
-                resetPosState()
-            } catch (e: Exception) {
-                // Step 8: Persistence failure — retain state, show error (Req 12.5)
-                _checkoutState.value = _checkoutState.value.copy(isPrinting = false)
-                _confirmButtonText.value = "Confirmar Pago"
-                _error.value = "Error al guardar la orden"
-            }
+            // Step 7: Persistence success — reset POS state (Req 13.1-13.5)
+            _completedOrder.value = CompletedOrder(
+                folio = folio,
+                total = totalAmount,
+                change = change,
+                paid = checkoutState.paymentStatus == PaymentStatus.PAGADO,
+                clientTicketText = clientTicketText
+            )
+            resetPosState()
+        } catch (e: Exception) {
+            // Step 8: Persistence failure — retain state, show error (Req 12.5)
+            _checkoutState.value = _checkoutState.value.copy(isPrinting = false)
+            _confirmButtonText.value = "Confirmar Pago"
+            _error.value = "Error al guardar la orden"
         }
     }
 

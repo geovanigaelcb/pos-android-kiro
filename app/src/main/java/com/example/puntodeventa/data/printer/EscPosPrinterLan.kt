@@ -264,10 +264,45 @@ object EscPosPrinterLan {
         if (paperSize == 80) return text // Preserve the established 48-column output byte-for-byte.
         require(paperSize == 58) { "Tamaño de papel no compatible: $paperSize mm. Use 58 u 80 mm." }
 
-        return text.split('\n').flatMap { rawLine ->
-            val line = rawLine.removeSuffix("\r")
-            if (line.isEmpty()) listOf("") else line.chunked(32)
-        }.joinToString("\n")
+        return text.split('\n').flatMap { narrow(it.removeSuffix("\r")) }.joinToString("\n")
+    }
+
+    private const val NARROW = 32
+    private val AMOUNT_COLUMN = Regex("^(.*?) {2,}(\\$\\S+|IMPORTE)$")
+
+    /** One 80 mm line laid out again for 32 columns. */
+    private fun narrow(line: String): List<String> {
+        if (line.length <= NARROW) return listOf(line)
+        val text = line.trimEnd()
+        if (text.all { it == '-' }) return listOf("-".repeat(NARROW))
+
+        AMOUNT_COLUMN.find(text)?.let { match ->
+            val (label, amount) = match.destructured
+            val rows = wrap(label, NARROW - amount.length - 1)
+            return listOf(rows.first().padEnd(NARROW - amount.length) + amount) + rows.drop(1)
+        }
+
+        val body = text.trimStart()
+        val indent = text.length - body.length
+        val centred = indent > 6 && indent != 13 && !body.startsWith("-") && !body.startsWith("*")
+        if (centred && body.length <= NARROW) return listOf(" ".repeat((NARROW - body.length) / 2) + body)
+
+        val margin = " ".repeat(indent.coerceAtMost(6))
+        return wrap(body, NARROW - margin.length).map { margin + it }
+    }
+
+    /** Breaks between words; only a word longer than the line itself is cut. */
+    private fun wrap(text: String, width: Int): List<String> {
+        val rows = mutableListOf<String>()
+        var left = text.trimEnd()
+        while (left.length > width) {
+            val space = left.lastIndexOf(' ', width)
+            val cut = if (space > left.indexOfFirst { it != ' ' } && space > width / 2) space else width
+            rows += left.take(cut).trimEnd()
+            left = left.drop(cut).trimStart()
+        }
+        rows += left
+        return rows
     }
 
     private fun requireEscPos(printer: PrinterConfig) {

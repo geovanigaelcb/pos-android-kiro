@@ -132,9 +132,9 @@ class MainActivity : ComponentActivity() {
                             viewModel = homeViewModel
                         )
                         NavDestination.Pos -> {
-                            // One ViewModel per menu: it reads its categories from the menu it was built for.
+                            // One ViewModel for every menu, so switching menus keeps the order.
                             val posViewModel: PosViewModel = viewModel(
-                                key = "pos-$activeMenuId",
+                                key = "pos",
                                 factory = PosViewModel.Factory(
                                     categoryRepository          = categoryRepo,
                                     productRepository           = productRepo,

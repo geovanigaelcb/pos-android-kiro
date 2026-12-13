@@ -20,6 +20,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
+
+/** The picker reports a day as midnight UTC: the same calendar day at local midnight. */
+internal fun pickerToLocal(utcMillis: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
+    Instant.ofEpochMilli(utcMillis).atZone(ZoneOffset.UTC).toLocalDate()
+        .atStartOfDay(zone).toInstant().toEpochMilli()
+
+/** The other way round, to show an already chosen range. */
+internal fun localToPicker(millis: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
+    Instant.ofEpochMilli(millis).atZone(zone).toLocalDate()
+        .atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,8 +43,8 @@ fun DateRangePickerDialog(
     initialEndMillis: Long? = null
 ) {
     val state = rememberDateRangePickerState(
-        initialSelectedStartDateMillis = initialStartMillis,
-        initialSelectedEndDateMillis = initialEndMillis,
+        initialSelectedStartDateMillis = initialStartMillis?.let { localToPicker(it) },
+        initialSelectedEndDateMillis = initialEndMillis?.let { localToPicker(it) },
         initialDisplayMode = DisplayMode.Picker
     )
 
@@ -75,13 +88,13 @@ fun DateRangePickerDialog(
                     TextButton(
                         onClick = {
                             val start = state.selectedStartDateMillis
-                            val end = state.selectedEndDateMillis
+                            // One tapped day is a range of that day alone.
+                            val end = state.selectedEndDateMillis ?: start
                             if (start != null && end != null) {
-                                onConfirm(start, end)
+                                onConfirm(pickerToLocal(start), pickerToLocal(end))
                             }
                         },
-                        enabled = state.selectedStartDateMillis != null &&
-                                state.selectedEndDateMillis != null
+                        enabled = state.selectedStartDateMillis != null
                     ) {
                         Text("Confirmar")
                     }
