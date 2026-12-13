@@ -14,16 +14,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Edit
+import com.example.puntodeventa.ui.common.DialogHeader
+import com.example.puntodeventa.ui.common.StepSection
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -40,7 +40,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -120,8 +119,8 @@ fun NewProductModal(
         },
         sheetState = sheetState,
         shape = RoundedCornerShape(
-            topStart    = 16.dp,
-            topEnd      = 16.dp,
+            topStart    = 28.dp,
+            topEnd      = 28.dp,
             bottomStart = 0.dp,
             bottomEnd   = 0.dp
         ),
@@ -163,33 +162,17 @@ private fun NewProductFormContent(
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
 
-        // ── Header row: title + close button ─────────────────────────────
-        Row(
-            modifier              = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment     = Alignment.CenterVertically
-        ) {
-            Text(
-                text       = if (uiState.isEditMode) "Editar Producto" else "Nuevo Producto",
-                fontWeight = FontWeight.Bold,
-                fontSize   = 20.sp,
-                color      = MaterialTheme.colorScheme.onSurface
-            )
-            // "X" button — disabled while saving (Req 1.4)
-            IconButton(
-                onClick  = { if (!uiState.isSaving) onDismiss() },
-                enabled  = !uiState.isSaving
-            ) {
-                Icon(
-                    imageVector        = Icons.Default.Close,
-                    contentDescription = "Cerrar",
-                    tint               = if (uiState.isSaving) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-                )
-            }
-        }
+        DialogHeader(
+            icon         = if (uiState.isEditMode) Icons.Default.Edit else Icons.Default.Add,
+            title        = if (uiState.isEditMode) "Editar Producto" else "Nuevo Producto",
+            subtitle     = "Llena los pasos y toca el botón de abajo",
+            onClose      = { if (!uiState.isSaving) onDismiss() },
+            closeEnabled = !uiState.isSaving
+        )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(16.dp))
 
+        StepSection(number = 1, title = "¿Qué vendes?", hint = "Elige un dibujo y ponle nombre y precio") {
         // ── Emoji picker (Req 2.1) ───────────────────────────────────────
         EmojiPickerButton(
             emoji           = uiState.emoji,
@@ -239,6 +222,12 @@ private fun NewProductFormContent(
 
         Spacer(Modifier.height(12.dp))
 
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        StepSection(number = 2, title = "¿Dónde se muestra?", hint = "La sección es el botón donde lo encontrarás al vender") {
+
         // ── Menu dropdown (Req 4.6, 4.7) ────────────────────────────────
         MenuDropdown(
             menus          = uiState.menus,
@@ -266,15 +255,15 @@ private fun NewProductFormContent(
 
         Spacer(Modifier.height(16.dp))
 
-        // ── "Personalizaciones" section header (Req 6.1) ─────────────────
-        Text(
-            text       = "Personalizaciones",
-            fontWeight = FontWeight.Bold,
-            fontSize   = 16.sp,
-            color      = MaterialTheme.colorScheme.onSurface
-        )
-        Spacer(Modifier.height(8.dp))
+        }
 
+        Spacer(Modifier.height(12.dp))
+
+        StepSection(
+            number = 3,
+            title  = "Extras y opciones",
+            hint   = "Opcional: por ejemplo «Sin cebolla» o «Queso extra +5»"
+        ) {
         // ── Group cards, keyed by stable draftId (Req 10.2) ─────────────
         uiState.groups.forEachIndexed { index, group ->
             androidx.compose.runtime.key(group.draftId) {
@@ -299,7 +288,8 @@ private fun NewProductFormContent(
             border   = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Text("+ Grupo", color = MaterialTheme.colorScheme.primary)
+            Text("+ Agregar grupo de opciones", color = MaterialTheme.colorScheme.primary)
+        }
         }
 
         Spacer(Modifier.height(16.dp))
@@ -323,7 +313,7 @@ private fun NewProductFormContent(
             OutlinedButton(
                 onClick  = { onDismiss() },
                 enabled  = !uiState.isSaving,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).height(56.dp)
             ) {
                 Text("Cancelar")
             }
@@ -332,14 +322,13 @@ private fun NewProductFormContent(
             Button(
                 onClick  = { viewModel.save() },
                 enabled  = !uiState.isSaving,
-                colors   = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(2f).height(56.dp)
             ) {
                 if (uiState.isSaving) {
                     CircularProgressIndicator(
                         modifier    = Modifier.size(18.dp),
                         strokeWidth = 2.dp,
-                        color       = Color.White
+                        color       = MaterialTheme.colorScheme.onPrimary
                     )
                 } else {
                     Text(if (uiState.isEditMode) "Guardar" else "Crear producto")
@@ -520,10 +509,9 @@ private fun CategoryDropdown(
             ) {
                 Button(
                     onClick  = onSaveInlineCategory,
-                    colors   = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Text("Guardar categoría", color = Color.White)
+                    Text("Guardar categoría")
                 }
 
                 TextButton(

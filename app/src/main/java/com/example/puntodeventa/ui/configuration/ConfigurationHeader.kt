@@ -2,7 +2,6 @@ package com.example.puntodeventa.ui.configuration
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -15,14 +14,15 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Restore
+import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +46,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.puntodeventa.data.model.Category
+import com.example.puntodeventa.ui.common.AppDialog
+import com.example.puntodeventa.ui.common.DialogHeader
+import com.example.puntodeventa.ui.common.OptionTile
 import com.example.puntodeventa.ui.pos.CategoryChip
 
 /** The main things to do in Configuración, each with its icon and what it is for. */
@@ -67,37 +70,31 @@ internal fun ActionTiles(
         ActionTile(Icons.Rounded.Add, "Nuevo Producto", "Escríbelo tú", Modifier.weight(1f), true, onClick = onNewProduct)
         ActionTile(Icons.Rounded.AutoAwesome, "Agregar con IA", "Con texto o fotos", Modifier.weight(1f), onClick = onAddWithAi)
         ActionTile(Icons.Rounded.EditNote, "Notas rápidas", "Por sección o producto", Modifier.weight(1f), onClick = onQuickNotes)
-        Box(Modifier.weight(1f)) {
-            ActionTile(
-                Icons.Rounded.Save,
-                "Respaldo",
-                if (busy) "Trabajando…" else "Guardar o recuperar",
-                Modifier.fillMaxWidth()
-            ) { if (!busy) backupOpen = true }
-            DropdownMenu(expanded = backupOpen, onDismissRequest = { backupOpen = false }) {
-                listOf(
-                    Triple("Guardar copia", "Exportar JSON", onExport),
-                    Triple("Recuperar copia", "Importar JSON", onImport),
-                    Triple("Editar a mano", "Modificar JSON", onEditJson)
-                ).forEach { (title, detail, action) ->
-                    DropdownMenuItem(
-                        text = {
-                            Column(Modifier.padding(vertical = 4.dp)) {
-                                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                                Text(detail, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        },
-                        onClick = {
-                            backupOpen = false
-                            action()
-                        }
-                    )
-                }
+        ActionTile(
+            Icons.Rounded.Save,
+            "Respaldo",
+            if (busy) "Trabajando…" else "Guardar o recuperar",
+            Modifier.weight(1f)
+        ) { if (!busy) backupOpen = true }
+    }
+    if (backupOpen) {
+        AppDialog(onDismiss = { backupOpen = false }) {
+            DialogHeader(
+                icon = Icons.Rounded.Save,
+                title = "Respaldo",
+                subtitle = "Guarda una copia de tus productos o recupera una",
+                onClose = { backupOpen = false }
+            )
+            fun pick(action: () -> Unit) {
+                backupOpen = false
+                action()
             }
+            OptionTile(Icons.Rounded.Upload, "Guardar copia", "Crea un archivo con todos tus productos (Exportar JSON)", { pick(onExport) })
+            OptionTile(Icons.Rounded.Restore, "Recuperar copia", "Carga un archivo guardado y reemplaza el catálogo (Importar JSON)", { pick(onImport) })
+            OptionTile(Icons.Rounded.Code, "Editar a mano", "Para usuarios avanzados (Modificar JSON)", { pick(onEditJson) })
         }
     }
 }
-
 @Composable
 private fun ActionTile(
     icon: ImageVector,

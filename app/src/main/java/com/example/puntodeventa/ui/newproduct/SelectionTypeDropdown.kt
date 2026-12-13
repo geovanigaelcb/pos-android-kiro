@@ -18,8 +18,8 @@ import androidx.compose.material3.MaterialTheme
 
 /** Human-readable labels for each [SelectionType] value. */
 private val selectionTypeLabels = mapOf(
-    SelectionType.MULTIPLE_CHECKBOXES to "Casillas (múltiple)",
-    SelectionType.SINGLE_OPTION        to "Opción única"
+    SelectionType.MULTIPLE_CHECKBOXES to "Puede elegir varias",
+    SelectionType.SINGLE_OPTION        to "Elige solo una"
 )
 
 /**
@@ -52,7 +52,7 @@ fun SelectionTypeDropdown(
             value         = selectionTypeLabels[selectedType] ?: "",
             onValueChange = {},
             readOnly      = true,
-            label         = { Text("Comportamiento", color = MaterialTheme.colorScheme.onPrimaryContainer) },
+            label         = { Text("¿Cuántas puede elegir el cliente?") },
             trailingIcon  = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             colors        = groupFieldColors(),
             modifier      = Modifier

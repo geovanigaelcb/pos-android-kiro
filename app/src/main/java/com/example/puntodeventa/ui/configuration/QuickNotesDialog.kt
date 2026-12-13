@@ -1,30 +1,29 @@
 package com.example.puntodeventa.ui.configuration
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,10 +35,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.puntodeventa.ui.common.AppDialog
+import com.example.puntodeventa.ui.common.DialogHeader
+import com.example.puntodeventa.ui.common.StepSection
+import com.example.puntodeventa.ui.pos.CategoryChip
 import com.example.puntodeventa.data.model.Category
 import com.example.puntodeventa.data.model.Product
 import com.example.puntodeventa.data.repository.QuickNotesRepository
@@ -86,31 +88,35 @@ internal fun QuickNotesDialog(
         scope.launch { repository.add(target, note, replacing) }
     }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Notas rápidas") },
-        text = {
-            Column {
-                Row {
-                    Picker(
-                        label = "Sección: ${category?.name ?: "—"}",
-                        options = categories.map { it.name },
-                        modifier = Modifier.weight(1f)
-                    ) { index ->
-                        category = categories[index]
-                        product = null
-                        resetField()
-                    }
-                    Picker(
-                        label = product?.name ?: WHOLE_SECTION,
-                        options = listOf(WHOLE_SECTION) + products.map { it.name },
-                        modifier = Modifier.weight(1f).padding(start = 8.dp)
-                    ) { index ->
-                        product = products.getOrNull(index - 1)
-                        resetField()
-                    }
+    AppDialog(onDismiss = onDismiss, wide = 720) {
+        DialogHeader(
+            icon = Icons.Rounded.EditNote,
+            title = "Notas rápidas",
+            subtitle = "Son los botones que aparecen al tomar un pedido, como «Sin cebolla»",
+            onClose = onDismiss
+        )
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            StepSection(number = 1, title = "¿De qué sección?") {
+                ChoiceRow(categories.map { it.name }, categories.indexOfFirst { it.id == category?.id }) { index ->
+                    category = categories[index]
+                    product = null
+                    resetField()
                 }
-                Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            }
+            StepSection(number = 2, title = "¿Para todos o para un producto?") {
+                ChoiceRow(
+                    listOf(WHOLE_SECTION) + products.map { it.name },
+                    products.indexOfFirst { it.id == product?.id } + 1
+                ) { index ->
+                    product = products.getOrNull(index - 1)
+                    resetField()
+                }
+            }
+            StepSection(number = 3, title = "Escribe la nota") {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     OutlinedTextField(
                         value = text,
                         onValueChange = { if (it.length <= 40) text = it },
@@ -126,9 +132,42 @@ internal fun QuickNotesDialog(
                     Button(
                         onClick = ::save,
                         enabled = text.isNotBlank() && targetId != null,
-                        modifier = Modifier.padding(start = 8.dp)
+                        modifier = Modifier.padding(start = 8.dp).height(56.dp)
                     ) {
                         Text(if (editing == null) "Agregar" else "Guardar")
+                    }
+                }
+                if (notes.isEmpty()) {
+                    Text(
+                        "Todavía no hay notas para ${product?.name ?: "esta sección"}.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                notes.forEach { note ->
+                    Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surface) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 16.dp, end = 4.dp)
+                        ) {
+                            Text(note, fontSize = 17.sp, modifier = Modifier.weight(1f))
+                            IconButton(onClick = {
+                                editing = note
+                                text = note
+                            }) {
+                                Icon(Icons.Rounded.Edit, contentDescription = "Cambiar $note")
+                            }
+                            IconButton(onClick = {
+                                val target = targetId ?: return@IconButton
+                                if (editing == note) resetField()
+                                scope.launch { repository.remove(target, note) }
+                            }) {
+                                Icon(
+                                    Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Borrar $note",
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        }
                     }
                 }
                 val inherited = if (product == null) emptyList()
@@ -137,66 +176,20 @@ internal fun QuickNotesDialog(
                     Text(
                         "También salen las de la sección: ${inherited.joinToString(" · ")}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(top = 8.dp)
+                        fontSize = 13.sp
                     )
-                }
-                if (notes.isEmpty()) {
-                    Text(
-                        "Todavía no hay notas para ${product?.name ?: "esta sección"}.",
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 16.dp)
-                    )
-                } else {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 220.dp).padding(top = 8.dp)) {
-                        items(notes, key = { it }) { note ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(note, fontSize = 17.sp, modifier = Modifier.weight(1f))
-                                IconButton(onClick = {
-                                    editing = note
-                                    text = note
-                                }) {
-                                    Icon(Icons.Rounded.Edit, contentDescription = "Cambiar $note")
-                                }
-                                IconButton(onClick = {
-                                    val target = targetId ?: return@IconButton
-                                    if (editing == note) resetField()
-                                    scope.launch { repository.remove(target, note) }
-                                }) {
-                                    Icon(
-                                        Icons.Rounded.DeleteOutline,
-                                        contentDescription = "Borrar $note",
-                                        tint = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                            }
-                        }
-                    }
                 }
             }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Listo") } }
-    )
+        }
+        Button(onClick = onDismiss, modifier = Modifier.fillMaxWidth().height(56.dp)) { Text("Listo") }
+    }
 }
 
 @Composable
-private fun Picker(label: String, options: List<String>, modifier: Modifier, onSelected: (Int) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box(modifier) {
-        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
-            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            Icon(Icons.Rounded.ArrowDropDown, contentDescription = null)
-        }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEachIndexed { index, option ->
-                DropdownMenuItem(
-                    text = { Text(option) },
-                    onClick = {
-                        open = false
-                        onSelected(index)
-                    }
-                )
-            }
+private fun ChoiceRow(options: List<String>, selected: Int, onSelected: (Int) -> Unit) {
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        itemsIndexed(options) { index, option ->
+            CategoryChip(label = option, selected = index == selected, onClick = { onSelected(index) })
         }
     }
 }

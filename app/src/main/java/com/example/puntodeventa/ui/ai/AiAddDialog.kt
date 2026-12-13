@@ -13,13 +13,25 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.PhotoCamera
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import com.example.puntodeventa.ui.common.ConfirmDialog
+import com.example.puntodeventa.ui.common.DialogHeader
+import com.example.puntodeventa.ui.common.OptionTile
+import com.example.puntodeventa.ui.common.StepSection
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
@@ -89,11 +101,16 @@ fun AiAddDialog(viewModel: AiAddViewModel, menuId: String) {
     ) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().imePadding().padding(16.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Agregar con IA", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-                    if (state.hasKey && !state.editingKey) TextButton(onClick = viewModel::editKey) { Text("Cambiar clave") }
-                    TextButton(onClick = viewModel::close) { Text("Cerrar") }
-                }
+                DialogHeader(
+                    icon = Icons.Rounded.AutoAwesome,
+                    title = "Agregar con IA",
+                    subtitle = if (state.drafts.isNotEmpty()) "Revisa lo que entendió antes de guardar"
+                        else "Cuéntale qué vendes o qué quieres cambiar",
+                    onClose = viewModel::close,
+                    actions = {
+                        if (state.hasKey && !state.editingKey) TextButton(onClick = viewModel::editKey) { Text("Cambiar clave") }
+                    }
+                )
                 state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
 
                 when {
@@ -109,54 +126,67 @@ fun AiAddDialog(viewModel: AiAddViewModel, menuId: String) {
                         onSave = { viewModel.save(menuId) }
                     )
                     else -> Column(
-                        Modifier.verticalScroll(rememberScrollState()),
+                        Modifier.widthIn(max = 760.dp).fillMaxWidth().align(Alignment.CenterHorizontally)
+                            .verticalScroll(rememberScrollState()).padding(top = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        OutlinedTextField(
-                            value = state.text,
-                            onValueChange = viewModel::setText,
-                            label = { Text("Describe productos nuevos o pide cambios (o toma fotos)") },
-                            placeholder = { Text("Ej. A todos los tacos agrega queso por 5 pesos y quita la cebolla") },
-                            minLines = 3,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            OutlinedButton(
-                                enabled = state.photos.size < MAX_PHOTOS && !state.isBusy,
-                                onClick = {
-                                    val folder = File(context.cacheDir, "ai_photos").apply { mkdirs() }
-                                    val file = File(folder, "foto_${System.currentTimeMillis()}.jpg")
-                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-                                    cameraUri = uri.toString()
-                                    runCatching { camera.launch(uri) }.onFailure {
-                                        Toast.makeText(context, "No se encontró una cámara", Toast.LENGTH_LONG).show()
-                                    }
-                                }
-                            ) { Text("Tomar foto") }
-                            OutlinedButton(
-                                enabled = state.photos.size < MAX_PHOTOS && !state.isBusy,
-                                onClick = {
-                                    gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                }
-                            ) { Text("Elegir de galería") }
+                        StepSection(number = 1, title = "Escríbelo como se lo dirías a alguien") {
+                            OutlinedTextField(
+                                value = state.text,
+                                onValueChange = viewModel::setText,
+                                label = { Text("Productos nuevos o cambios") },
+                                placeholder = { Text("Ej. A todos los tacos agrega queso por 5 pesos y quita la cebolla") },
+                                shape = RoundedCornerShape(16.dp),
+                                minLines = 3,
+                                modifier = Modifier.fillMaxWidth()
+                            )
                         }
-                        state.photos.forEachIndexed { index, uri ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text("Foto ${index + 1} lista")
-                                TextButton(onClick = { viewModel.removePhoto(uri) }) { Text("Quitar") }
+                        StepSection(number = 2, title = "Fotos (si quieres)", hint = "De tu menú o de tus productos") {
+                            val canAdd = state.photos.size < MAX_PHOTOS && !state.isBusy
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OptionTile(
+                                    Icons.Rounded.PhotoCamera, "Tomar foto", "Con la cámara",
+                                    modifier = Modifier.weight(1f),
+                                    enabled = canAdd,
+                                    onClick = {
+                                        val folder = File(context.cacheDir, "ai_photos").apply { mkdirs() }
+                                        val file = File(folder, "foto_${System.currentTimeMillis()}.jpg")
+                                        val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+                                        cameraUri = uri.toString()
+                                        runCatching { camera.launch(uri) }.onFailure {
+                                            Toast.makeText(context, "No se encontró una cámara", Toast.LENGTH_LONG).show()
+                                        }
+                                    }
+                                )
+                                OptionTile(
+                                    Icons.Rounded.PhotoLibrary, "Elegir de galería", "Fotos ya tomadas",
+                                    modifier = Modifier.weight(1f),
+                                    enabled = canAdd,
+                                    onClick = {
+                                        gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    }
+                                )
+                            }
+                            state.photos.forEachIndexed { index, uri ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("Foto ${index + 1} lista", Modifier.weight(1f))
+                                    TextButton(onClick = { viewModel.removePhoto(uri) }) { Text("Quitar") }
+                                }
                             }
                         }
                         Text(
                             "El texto y las fotos se envían a Google. En la capa gratuita puede usarlos para " +
                                 "mejorar sus productos: no incluyas datos de clientes.",
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Button(
                             enabled = !state.isBusy && (state.text.isNotBlank() || state.photos.isNotEmpty()),
-                            onClick = { viewModel.generate(context, menuId) }
+                            onClick = { viewModel.generate(context, menuId) },
+                            modifier = Modifier.fillMaxWidth().height(56.dp)
                         ) {
-                            if (state.isBusy) CircularProgressIndicator(Modifier.padding(end = 8.dp).width(20.dp))
-                            Text(if (state.isBusy) "Pensando…" else "Generar")
+                            if (state.isBusy) CircularProgressIndicator(Modifier.padding(end = 8.dp).size(20.dp))
+                            Text(if (state.isBusy) "Pensando…" else "Generar", style = MaterialTheme.typography.titleMedium)
                         }
                     }
                 }
@@ -164,11 +194,10 @@ fun AiAddDialog(viewModel: AiAddViewModel, menuId: String) {
         }
     }
 }
-
 @Composable
 private fun KeyForm(onSave: (String) -> Unit) {
     var key by remember { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    StepSection(number = 1, title = "Conecta la IA", modifier = Modifier.padding(top = 12.dp)) {
         Text("Pega tu clave de Gemini. Se crea gratis en aistudio.google.com/apikey y se guarda solo en esta tablet.")
         OutlinedTextField(
             value = key,
@@ -199,19 +228,17 @@ private fun Review(
     val deletions = selected.filter { it.delete }
     var confirmDelete by remember { mutableStateOf(false) }
 
-    if (confirmDelete) AlertDialog(
-        onDismissRequest = { confirmDelete = false },
-        title = { Text("¿Eliminar?") },
-        text = {
-            val names = deletions.joinToString("\n") {
-                if (it.deletesCategory) "• Categoría ${it.category} y todos sus productos" else "• ${it.name}"
-            }
-            Text("Se eliminará para siempre:\n$names", Modifier.verticalScroll(rememberScrollState()))
+    if (confirmDelete) ConfirmDialog(
+        icon = Icons.Rounded.DeleteOutline,
+        title = "¿Eliminar para siempre?",
+        message = deletions.joinToString("\n") {
+            if (it.deletesCategory) "• Categoría ${it.category} y todos sus productos" else "• ${it.name}"
         },
-        confirmButton = { TextButton(onClick = { confirmDelete = false; onSave() }) { Text("Eliminar y guardar") } },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancelar") } }
+        confirmText = "Eliminar y guardar",
+        onConfirm = { confirmDelete = false; onSave() },
+        onDismiss = { confirmDelete = false },
+        destructive = true
     )
-
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(drafts) { index, draft ->
@@ -229,8 +256,8 @@ private fun Review(
             Text("Faltan precios o datos en $incomplete producto(s)", color = MaterialTheme.colorScheme.error)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onBack, enabled = !busy) { Text("Volver") }
-            Button(onClick = { if (deletions.isEmpty()) onSave() else confirmDelete = true }, enabled = !busy && selected.isNotEmpty() && incomplete == 0) {
+            OutlinedButton(onClick = onBack, enabled = !busy, modifier = Modifier.weight(1f).height(56.dp)) { Text("Volver") }
+            Button(onClick = { if (deletions.isEmpty()) onSave() else confirmDelete = true }, enabled = !busy && selected.isNotEmpty() && incomplete == 0, modifier = Modifier.weight(2f).height(56.dp)) {
                 Text("Guardar ${selected.size} cambio(s)")
             }
         }
@@ -240,7 +267,7 @@ private fun Review(
 @Composable
 private fun ProductReview(draft: DraftProduct, onChange: (DraftProduct) -> Unit) {
     if (draft.delete) {
-        Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = draft.include, onCheckedChange = { onChange(draft.copy(include = it)) })
                 Text(
@@ -253,7 +280,7 @@ private fun ProductReview(draft: DraftProduct, onChange: (DraftProduct) -> Unit)
         }
         return
     }
-    Card(Modifier.fillMaxWidth()) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(

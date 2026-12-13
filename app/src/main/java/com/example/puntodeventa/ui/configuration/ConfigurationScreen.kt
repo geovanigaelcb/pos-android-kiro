@@ -20,7 +20,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Restore
+import com.example.puntodeventa.ui.common.AppDialog
+import com.example.puntodeventa.ui.common.ConfirmDialog
+import com.example.puntodeventa.ui.common.DialogHeader
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -213,6 +219,8 @@ fun ConfigurationScreen(
 
     if (uiState.showDeleteCategoryDialog) {
         DeleteCategoryDialog(
+            name = uiState.selectedCategory?.name ?: "",
+            productCount = uiState.products.size,
             onConfirm = { viewModel.confirmDeleteCategory() },
             onDismiss = { viewModel.dismissDeleteCategoryDialog() }
         )
@@ -245,29 +253,29 @@ fun ConfigurationScreen(
 }
 
 @Composable
-private fun DeleteCategoryDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Eliminar categoría") },
-        text = { Text("¿Estás seguro? Eliminar esta categoría eliminará permanentemente todos los productos dentro de ella.") },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Eliminar") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+private fun DeleteCategoryDialog(name: String, productCount: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    ConfirmDialog(
+        icon = Icons.Default.Delete,
+        title = "¿Borrar la sección $name?",
+        message = "Se borrarán para siempre la sección y sus $productCount producto(s).",
+        confirmText = "Sí, borrar",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        destructive = true
     )
 }
 
 @Composable
 private fun ImportConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Importar Catálogo") },
-        text = {
-            Text(
-                "Esto reemplazará TODO el catálogo actual (categorías, productos y personalizaciones). " +
-                "Las órdenes existentes no se verán afectadas. ¿Continuar?"
-            )
-        },
-        confirmButton = { TextButton(onClick = onConfirm) { Text("Importar") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    ConfirmDialog(
+        icon = Icons.Rounded.Restore,
+        title = "¿Reemplazar todo el catálogo?",
+        message = "Se cambiarán TODAS las secciones, productos y extras por los de la copia. " +
+            "Las ventas ya hechas no se tocan.",
+        confirmText = "Sí, reemplazar",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        destructive = true
     )
 }
 
@@ -280,41 +288,33 @@ private fun JsonEditorDialog(
 ) {
     var editedText by remember(content) { mutableStateOf(content) }
 
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Modificar Catálogo JSON") },
-        text = {
-            Column {
-                Text(
-                    text = "Edita el JSON del catálogo completo. Los cambios reemplazarán todo el catálogo actual.",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-                OutlinedTextField(
-                    value = editedText,
-                    onValueChange = { editedText = it },
-                    textStyle = TextStyle(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState()),
-                    isError = error != null
-                )
-                if (error != null) {
-                    Text(
-                        text = error,
-                        color = MaterialTheme.colorScheme.error,
-                        fontSize = 12.sp,
-                        modifier = Modifier.padding(top = 4.dp)
-                    )
-                }
+    // A stray tap outside must not throw away what was typed.
+    AppDialog(onDismiss = onDismiss, wide = 900, dismissOnOutside = false) {
+        DialogHeader(
+            icon = Icons.Rounded.Code,
+            title = "Editar a mano",
+            subtitle = "Es el catálogo completo en formato JSON. Lo que guardes reemplaza al actual.",
+            onClose = onDismiss
+        )
+        OutlinedTextField(
+            value = editedText,
+            onValueChange = { editedText = it },
+            textStyle = TextStyle(fontFamily = FontFamily.Monospace, fontSize = 12.sp),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            isError = error != null
+        )
+        if (error != null) {
+            Text(text = error, color = MaterialTheme.colorScheme.error)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(56.dp)) { Text("Cancelar") }
+            Button(onClick = { onApply(editedText) }, modifier = Modifier.weight(2f).height(56.dp)) {
+                Text("Aplicar cambios")
             }
-        },
-        confirmButton = { TextButton(onClick = { onApply(editedText) }) { Text("Aplicar") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
-    )
+        }
+    }
 }

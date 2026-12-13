@@ -1,5 +1,7 @@
 package com.example.puntodeventa.ui.newproduct
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,19 +38,19 @@ import androidx.compose.material3.MaterialTheme
  */
 @Composable
 fun groupFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor      = MaterialTheme.colorScheme.onPrimaryContainer,
-    unfocusedBorderColor    = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f),
-    cursorColor             = MaterialTheme.colorScheme.onPrimaryContainer,
-    focusedLabelColor       = MaterialTheme.colorScheme.onPrimaryContainer,
-    unfocusedLabelColor     = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f),
-    focusedTextColor        = MaterialTheme.colorScheme.onPrimaryContainer,
-    unfocusedTextColor      = MaterialTheme.colorScheme.onPrimaryContainer,
-    errorBorderColor        = MaterialTheme.colorScheme.primary,
-    errorLabelColor         = MaterialTheme.colorScheme.primary,
+    focusedBorderColor      = MaterialTheme.colorScheme.primary,
+    unfocusedBorderColor    = MaterialTheme.colorScheme.outline,
+    cursorColor             = MaterialTheme.colorScheme.onSurface,
+    focusedLabelColor       = MaterialTheme.colorScheme.primary,
+    unfocusedLabelColor     = MaterialTheme.colorScheme.onSurfaceVariant,
+    focusedTextColor        = MaterialTheme.colorScheme.onSurface,
+    unfocusedTextColor      = MaterialTheme.colorScheme.onSurface,
+    errorBorderColor        = MaterialTheme.colorScheme.error,
+    errorLabelColor         = MaterialTheme.colorScheme.error,
     errorTextColor          = MaterialTheme.colorScheme.onSurface,
-    focusedContainerColor   = MaterialTheme.colorScheme.primaryContainer,
-    unfocusedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-    errorContainerColor     = MaterialTheme.colorScheme.primaryContainer
+    focusedContainerColor   = MaterialTheme.colorScheme.surface,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+    errorContainerColor     = MaterialTheme.colorScheme.surface
 )
 
 /**
@@ -77,7 +79,9 @@ fun GroupCard(
     modifier: Modifier = Modifier
 ) {
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = RoundedCornerShape(16.dp),
         modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp)
@@ -99,7 +103,7 @@ fun GroupCard(
                     singleLine = true,
                     isError = group.groupNameError != null,
                     supportingText = group.groupNameError?.let { err ->
-                        { Text(text = err, color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                        { Text(text = err, color = MaterialTheme.colorScheme.onSurface) }
                     },
                     colors = groupFieldColors(),
                     modifier = Modifier.weight(1f)
@@ -112,7 +116,7 @@ fun GroupCard(
                     Icon(
                         imageVector = Icons.Default.Delete,
                         contentDescription = "Eliminar grupo",
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        tint = MaterialTheme.colorScheme.onSurface
                     )
                 }
             }
@@ -148,7 +152,7 @@ fun GroupCard(
             ) {
                 Text(
                     text = "+ Agregar opción",
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = MaterialTheme.colorScheme.onSurface
                 )
             }
         }
@@ -185,7 +189,7 @@ private fun OptionRow(
             singleLine = true,
             isError = option.optionNameError != null,
             supportingText = option.optionNameError?.let { err ->
-                { Text(text = err, color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                { Text(text = err, color = MaterialTheme.colorScheme.onSurface) }
             },
             colors = groupFieldColors(),
             modifier = Modifier.weight(1f)
@@ -197,12 +201,12 @@ private fun OptionRow(
         OutlinedTextField(
             value = option.extraPriceText,
             onValueChange = onPriceChange,
-            label = { Text("Precio extra ($)") },
+            label = { Text("Extra $") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             isError = option.optionPriceError != null,
             supportingText = option.optionPriceError?.let { err ->
-                { Text(text = err, color = MaterialTheme.colorScheme.onPrimaryContainer) }
+                { Text(text = err, color = MaterialTheme.colorScheme.onSurface) }
             },
             colors = groupFieldColors(),
             modifier = Modifier.width(120.dp)
@@ -216,7 +220,7 @@ private fun OptionRow(
             Icon(
                 imageVector = Icons.Default.Close,
                 contentDescription = "Eliminar opción",
-                tint = MaterialTheme.colorScheme.onPrimaryContainer
+                tint = MaterialTheme.colorScheme.onSurface
             )
         }
     }
