@@ -71,6 +71,7 @@ fun ConfigurationScreen(
     val context = LocalContext.current
 
     var showModal by remember { mutableStateOf(false) }
+    var showQuickNotes by remember { mutableStateOf(false) }
 
     val aiViewModel: AiAddViewModel = viewModel(factory = AiAddViewModel.Factory(context.applicationContext))
 
@@ -140,6 +141,7 @@ fun ConfigurationScreen(
                 showModal = true
             },
             onAgregarConIaClick = aiViewModel::open,
+            onNotasRapidasClick = { showQuickNotes = true },
             onModificarJsonClick = { viewModel.openJsonEditor() },
             onImportarJsonClick = {
                 importLauncher.launch(arrayOf("application/json", "*/*"))
@@ -206,6 +208,10 @@ fun ConfigurationScreen(
     }
 
     AiAddDialog(viewModel = aiViewModel, menuId = viewModel.menuId)
+
+    if (showQuickNotes) {
+        QuickNotesDialog(onDismiss = { showQuickNotes = false })
+    }
 
     if (showModal) {
         NewProductModal(
@@ -339,6 +345,7 @@ private fun ActionBarRow(
     onImportarJsonClick: () -> Unit,
     onExportarJsonClick: () -> Unit,
     onAgregarConIaClick: () -> Unit,
+    onNotasRapidasClick: () -> Unit,
     isExporting: Boolean = false,
     isImporting: Boolean = false,
     modifier: Modifier = Modifier
@@ -419,6 +426,14 @@ private fun ActionBarRow(
             modifier = Modifier.padding(start = 8.dp)
         ) {
             Text(text = "Agregar con IA", color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 12.sp)
+        }
+
+        OutlinedButton(
+            onClick = onNotasRapidasClick,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.onPrimaryContainer),
+            modifier = Modifier.padding(start = 8.dp)
+        ) {
+            Text(text = "Notas rápidas", color = MaterialTheme.colorScheme.onPrimaryContainer, fontSize = 12.sp)
         }
 
         // Filled button: Nuevo Producto

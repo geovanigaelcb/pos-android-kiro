@@ -1,5 +1,7 @@
 package com.example.puntodeventa.ui.pos
 
+import androidx.compose.ui.platform.LocalContext
+import com.example.puntodeventa.data.repository.QuickNotesRepository
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -57,6 +59,9 @@ fun PosScreen(
     // ── Edit mode: resolve the product for the editing cart item ──────────────
     val allProducts by viewModel.allProducts.collectAsStateWithLifecycle()
     val completedOrder by viewModel.completedOrder.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val quickNotesRepository = remember { QuickNotesRepository(context) }
+    val quickNotes by quickNotesRepository.notes.collectAsStateWithLifecycle(emptyList())
     val editingProduct = remember(editingCartItem, allProducts) {
         val item = editingCartItem
         if (item != null) {
@@ -183,6 +188,7 @@ fun PosScreen(
     }
     if (selectedProduct != null) {
         ProductModal(
+            quickNotes = quickNotes,
             product = selectedProduct!!,
             customizationGroups = customizationGroups,
             customizationOptions = customizationOptions,
@@ -197,6 +203,7 @@ fun PosScreen(
     // ── Product Modal (edit mode) ─────────────────────────────────────────────
     if (editingCartItem != null && editingProduct != null) {
         ProductModal(
+            quickNotes = quickNotes,
             product = editingProduct!!,
             customizationGroups = editCustomizationGroups,
             customizationOptions = editCustomizationOptions,

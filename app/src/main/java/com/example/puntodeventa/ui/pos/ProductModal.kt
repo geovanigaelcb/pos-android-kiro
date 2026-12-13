@@ -71,7 +71,8 @@ fun ProductModal(
     customizationOptions: Map<String, List<CustomizationOptionEntity>>,
     onAddToCart: (CartItem) -> Unit,
     onDismiss: () -> Unit,
-    editingCartItem: CartItem? = null
+    editingCartItem: CartItem? = null,
+    quickNotes: List<String> = emptyList()
 ) {
     val isEditMode = editingCartItem != null
 
@@ -173,8 +174,8 @@ fun ProductModal(
                             }
                         }
                     }
-                    SectionTitle("Notas rápidas")
-                    QUICK_NOTES.chunked(2).forEach { row ->
+                    if (quickNotes.isNotEmpty()) SectionTitle("Notas rápidas")
+                    quickNotes.chunked(2).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             row.forEach { note ->
                                 val active = note in noteParts(extraNotes)
@@ -184,6 +185,7 @@ fun ProductModal(
                                         .joinToString(", ").take(200)
                                 }
                             }
+                            if (row.size == 1) Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                     OutlinedTextField(
@@ -268,8 +270,6 @@ fun ProductModal(
         }
     }
 }
-
-private val QUICK_NOTES = listOf("Bien dorado", "Poca grasa", "Para llevar", "Para aquí")
 
 private fun noteParts(notes: String): List<String> = notes.split(", ").filter { it.isNotBlank() }
 
