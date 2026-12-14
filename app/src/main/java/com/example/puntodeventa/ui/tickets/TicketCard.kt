@@ -35,7 +35,7 @@ import com.example.puntodeventa.data.local.OrderEntity
 import com.example.puntodeventa.data.model.STATUS_NOT_PAID
 import com.example.puntodeventa.data.model.STATUS_PAID
 import com.example.puntodeventa.data.model.STATUS_PAY_LATER
-import com.example.puntodeventa.data.model.TicketSize
+import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.printer.EscPosPrinterLan
 import com.example.puntodeventa.ui.common.AppDialog
 import com.example.puntodeventa.ui.common.DialogHeader
@@ -124,7 +124,7 @@ fun TicketCard(
 @Composable
 fun TicketPaperDialog(
     order: OrderEntity,
-    size: TicketSize,
+    design: TicketDesign,
     paperSize: Int,
     onReprint: () -> Unit,
     onDismiss: () -> Unit
@@ -144,8 +144,8 @@ fun TicketPaperDialog(
             if (text.isNullOrBlank()) {
                 Text("Sin texto de ticket disponible")
             } else {
-                val rows = remember(text, size, paperSize) {
-                    paperRows(EscPosPrinterLan.clientTicket(text, paperSize, size))
+                val rows = remember(text, design, paperSize) {
+                    paperRows(EscPosPrinterLan.clientTicket(text, paperSize, design))
                 }
                 TicketPaper(rows, paperSize, Modifier.padding(4.dp).fillMaxWidth())
             }

@@ -1,5 +1,6 @@
 package com.example.puntodeventa.ui.pos
 
+import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.model.TicketStyle
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -110,12 +111,12 @@ object TicketFormatter {
         totalAmount: Double,
         cashReceived: Double = 0.0,
         change: Double = 0.0,
-        style: TicketStyle = TicketStyle()
+        design: TicketDesign = TicketStyle().client
     ): String {
         val sb = StringBuilder()
 
         // Header
-        sb.appendLine(printable(style.businessName).trim().centerIn(TICKET_WIDTH))
+        sb.appendCentered(design.businessName.printed)
         sb.appendLine("Ticket: $ticketId")
         sb.appendLine(dateTime)
         sb.appendLine("Nombre: ${printable(customerName)}")
@@ -149,9 +150,7 @@ object TicketFormatter {
         sb.appendLine(SEPARATOR)
 
         // Footer
-        sb.appendClosing(style.thanks)
-        if (style.showPhrase) sb.appendLine(FortunePhrases.forTicket(ticketId, dateTime).centerIn(TICKET_WIDTH))
-        sb.appendClosing(style.closing)
+        sb.appendEnd(design, ticketId, dateTime)
 
         return sb.toString().trimEnd('\n')
     }
@@ -167,12 +166,12 @@ object TicketFormatter {
         customerName: String,
         paymentStatus: String,
         items: List<TicketLineItem>,
-        style: TicketStyle = TicketStyle()
+        design: TicketDesign = TicketStyle().kitchen
     ): String {
         val sb = StringBuilder()
 
         // Header
-        sb.appendLine(printable(style.businessName).trim().centerIn(TICKET_WIDTH))
+        sb.appendCentered(design.businessName.printed)
         sb.appendLine("Ticket: $ticketId")
         sb.appendLine(dateTime)
         sb.appendLine("Nombre: ${printable(customerName)}")
@@ -207,8 +206,7 @@ object TicketFormatter {
         sb.appendLine("Total: $totalCount Artículos")
 
         // Footer
-        sb.appendClosing(style.thanks)
-        sb.appendClosing(style.closing)
+        sb.appendEnd(design, ticketId, dateTime)
 
         return sb.toString().trimEnd('\n')
     }
@@ -225,12 +223,12 @@ object TicketFormatter {
         customerName: String,
         paymentStatus: String,
         items: List<TicketLineItem>,
-        style: TicketStyle = TicketStyle()
+        design: TicketDesign = TicketStyle().kitchen
     ): InternalTicketSegments {
         val headerSb = StringBuilder()
 
         // Header: title through column header + separator
-        headerSb.appendLine(printable(style.businessName).trim().centerIn(TICKET_WIDTH))
+        headerSb.appendCentered(design.businessName.printed)
         headerSb.appendLine("Ticket: $ticketId")
         headerSb.appendLine(dateTime)
         headerSb.appendLine("Nombre: ${printable(customerName)}")
@@ -256,8 +254,7 @@ object TicketFormatter {
         // Footer: article count (excludes dividers) + footer lines
         val totalCount = items.filter { !it.isDivider }.sumOf { it.quantity }
         footerSb.appendLine("Total: $totalCount Artículos")
-        footerSb.appendClosing(style.thanks)
-        footerSb.appendClosing(style.closing)
+        footerSb.appendEnd(design, ticketId, dateTime)
 
         return InternalTicketSegments(
             header = headerSb.toString().trimEnd('\n'),
@@ -348,8 +345,15 @@ object TicketFormatter {
         return sb.toString()
     }
 
-    /** A closing line left empty is not printed at all. */
-    private fun StringBuilder.appendClosing(text: String) {
+    /** Thanks, phrase and last line, each one only if this ticket has it. */
+    private fun StringBuilder.appendEnd(design: TicketDesign, ticketId: String, dateTime: String) {
+        appendCentered(design.thanks.printed)
+        if (design.showPhrase) appendCentered(FortunePhrases.forTicket(ticketId, dateTime))
+        appendCentered(design.closing.printed)
+    }
+
+    /** A text left empty or taken out is not printed at all. */
+    private fun StringBuilder.appendCentered(text: String) {
         val line = printable(text).trim()
         if (line.isNotEmpty()) appendLine(line.centerIn(TICKET_WIDTH))
     }

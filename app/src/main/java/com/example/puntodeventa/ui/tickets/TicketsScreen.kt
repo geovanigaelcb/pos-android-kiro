@@ -116,7 +116,7 @@ fun TicketHistoryScreen(
     viewing?.let { order ->
         TicketPaperDialog(
             order = order,
-            size = uiState.ticketStyle.clientSize,
+            design = uiState.ticketStyle.client,
             paperSize = uiState.paperSize,
             onReprint = {
                 onReprintTicket(order)

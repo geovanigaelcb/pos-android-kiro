@@ -1,6 +1,7 @@
 package com.example.puntodeventa.data.printer
 
 import com.example.puntodeventa.data.model.PrinterConfig
+import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.model.TicketSize
 import com.example.puntodeventa.data.model.TicketStyle
 import kotlinx.coroutines.Dispatchers
@@ -36,11 +37,11 @@ object EscPosPrinterLan {
     private val ESC_NORMAL_SIZE = byteArrayOf(0x1B, 0x21, 0x00)
     private val ALIGN_LEFT = byteArrayOf(0x1B, 0x61, 0x00)
     private val ALIGN_CENTER = byteArrayOf(0x1B, 0x61, 0x01)
-    private const val MAX_BIG_NAME = 16
     private const val MODE_BOLD: Byte = 0x08
     private const val MODE_TALL_BOLD: Byte = 0x18
     private const val MODE_BIG: Byte = 0x38
     // The blade sits above the print head: with less paper than this it cuts through the last line.
+    private const val NEW_LINE: Byte = 0x0A
     private val PAPER_FEED = "\n".repeat(6).toByteArray(CHARSET)
 
     /** Legacy API: prints at port 9100 on 80 mm paper and cuts. */
@@ -54,9 +55,9 @@ object EscPosPrinterLan {
         port: Int,
         paperSize: Int,
         autoCut: Boolean,
-        size: TicketSize = TicketSize.BIG
+        design: TicketDesign = TicketStyle().client
     ) = withPrinter(ipAddress, port) { output ->
-        writeClientTicket(output, ticketText, paperSize, autoCut, size)
+        writeClientTicket(output, ticketText, paperSize, autoCut, design)
     }
 
     /** Legacy API: prints both tickets through one connection using historical defaults. */
@@ -79,7 +80,7 @@ object EscPosPrinterLan {
         paperSize: Int,
         autoCut: Boolean
     ) = withPrinter(ipAddress, port) { output ->
-        writeClientTicket(output, clientTicketText, paperSize, autoCut, TicketSize.BIG)
+        writeClientTicket(output, clientTicketText, paperSize, autoCut, TicketStyle().client)
         writeNormalTicket(output, fitToPaper(internalTicketText, paperSize), autoCut)
     }
 
@@ -106,14 +107,14 @@ object EscPosPrinterLan {
     ) = withPrinter(ipAddress, port) { output ->
         writeInternalTicket(
             output,
-            kitchenTicket(headerText, itemsText, footerText, paperSize, TicketSize.BIG),
+            kitchenTicket(headerText, itemsText, footerText, paperSize, TicketStyle().kitchen),
             autoCut
         )
     }
 
     /**
      * Prints the client and internal tickets through exactly one connection to [printer].
-     * [style] says how big each one is.
+     * [style] says how each one looks.
      */
     suspend fun printOrder(
         printer: PrinterConfig,
@@ -125,10 +126,10 @@ object EscPosPrinterLan {
     ) {
         requireEscPos(printer)
         withPrinter(printer.ipAddress, printer.port) { output ->
-            writeClientTicket(output, clientTicketText, printer.paperSize, printer.autoCut, style.clientSize)
+            writeClientTicket(output, clientTicketText, printer.paperSize, printer.autoCut, style.client)
             writeInternalTicket(
                 output,
-                kitchenTicket(internalHeader, internalItems, internalFooter, printer.paperSize, style.kitchenSize),
+                kitchenTicket(internalHeader, internalItems, internalFooter, printer.paperSize, style.kitchen),
                 printer.autoCut
             )
         }
@@ -230,10 +231,10 @@ object EscPosPrinterLan {
         text: String,
         paperSize: Int,
         autoCut: Boolean,
-        size: TicketSize
+        design: TicketDesign
     ) {
         output.write(ESC_INIT)
-        output.write(clientTicket(text, paperSize, size))
+        output.write(clientTicket(text, paperSize, design))
         finishTicket(output, autoCut)
     }
 
@@ -249,9 +250,20 @@ object EscPosPrinterLan {
         items: String,
         footer: String,
         paperSize: Int,
-        size: TicketSize
-    ): ByteArray = styled(fitToPaper(header, paperSize)) + '\n'.code.toByte() +
-        kitchenItems(items, paperSize, size) + styled(fitToPaper(footer, paperSize))
+        design: TicketDesign
+    ): ByteArray = styled(fitToPaper(header, paperSize), design.nameSize, columnsOf(paperSize)) + NEW_LINE +
+        kitchenItems(items, paperSize, design.bodySize) +
+        styled(fitToPaper(footer.substringBefore('\n'), paperSize)) + NEW_LINE +
+        ending(footer.substringAfter('\n', ""), paperSize, design.endSize)
+
+    /** Thanks, phrase and last line, centered in the chosen size. */
+    private fun ending(text: String, paperSize: Int, size: TicketSize): ByteArray {
+        if (text.isBlank()) return byteArrayOf()
+        if (size == TicketSize.NORMAL) return styled(fitToPaper(text, paperSize)) + NEW_LINE
+        val width = columnsOf(paperSize) / size.widthFactor
+        val rows = text.split('\n').filter { it.isNotBlank() }.flatMap { wrap(it.trim(), width) }
+        return sized(rows.map { " ".repeat((width - it.length) / 2) + it }, size)
+    }
 
     internal fun columnsOf(paperSize: Int): Int = if (paperSize == 58) NARROW else WIDE
 
@@ -314,21 +326,34 @@ object EscPosPrinterLan {
     }
 
     /**
-     * The client ticket with its dishes, total, payment and change in the chosen [size]. It starts from
-     * the stored 48-column text, so old orders can be reprinted in any size too. The small size, and
-     * any text that is not a sale, is printed as it is.
+     * The client ticket with each part in the size chosen in [design]. It starts from the stored
+     * 48-column text, so old orders can be reprinted in any size too. A text that is not a sale is
+     * printed as it is.
      */
-    internal fun clientTicket(text: String, paperSize: Int, size: TicketSize = TicketSize.BIG): ByteArray {
+    internal fun clientTicket(
+        text: String,
+        paperSize: Int,
+        design: TicketDesign = TicketStyle().client
+    ): ByteArray {
+        val size = design.bodySize
         val lines = text.split('\n').map { it.removeSuffix("\r") }
         val titles = lines.indexOfFirst { it.startsWith("CANT ") && it.endsWith("IMPORTE") }
         val end = lines.indexOfFirst { it.startsWith("Subtotal") } - 1
-        if (size == TicketSize.NORMAL || titles < 0 || end <= titles) return styled(fitToPaper(text, paperSize))
+        if (titles < 0 || end <= titles) return styled(fitToPaper(text, paperSize))
 
-        val width = columnsOf(paperSize) / size.widthFactor
+        val columns = columnsOf(paperSize)
+        val width = columns / size.widthFactor
+        // The closing texts come after the last separator.
+        val bottom = lines.indexOfLast { line -> line.isNotEmpty() && line.all { it == '-' } } + 1
+        val ending = ending(lines.drop(bottom).joinToString("\n"), paperSize, design.endSize)
         val out = ByteArrayOutputStream()
         fun normal(line: String) {
-            out.write(styled(fitToPaper(line, paperSize)))
+            out.write(styled(fitToPaper(line, paperSize), design.nameSize, columns))
             out.write('\n'.code)
+        }
+        if (size == TicketSize.NORMAL) {
+            normal(lines.take(bottom).joinToString("\n"))
+            return out.toByteArray() + ending
         }
         normal(lines.take(titles).joinToString("\n"))
 
@@ -360,7 +385,7 @@ object EscPosPrinterLan {
             }
         }
 
-        for (line in lines.drop(end)) {
+        for (line in lines.subList(end, bottom)) {
             val money = BIG_AMOUNT.find(line)
             if (money == null) {
                 normal(line)
@@ -369,14 +394,14 @@ object EscPosPrinterLan {
                 out.write(sized(withAmount(wrap(label, width), amount, width), size))
             }
         }
-        return out.toByteArray()
+        return out.toByteArray() + ending
     }
 
     /**
-     * The business name goes big and centered, the ticket number big, and the customer, the total
+     * The business name goes centered in [nameSize], the ticket number big, and the customer, the total
      * and an unpaid status stand out. The text itself is not changed.
      */
-    internal fun styled(text: String): ByteArray {
+    internal fun styled(text: String, nameSize: TicketSize = TicketSize.BIG, columns: Int = NARROW): ByteArray {
         val out = ByteArrayOutputStream()
         val lines = text.split('\n')
         val hasTitle = lines.getOrNull(1)?.startsWith("Ticket: ") == true
@@ -384,9 +409,10 @@ object EscPosPrinterLan {
             if (index > 0) out.write('\n'.code)
             val title = hasTitle && index == 0
             val mode = when {
-                // A long name at double width would not fit on 58 mm.
-                title && line.trim().length > MAX_BIG_NAME -> MODE_TALL_BOLD
-                title || line.startsWith("Ticket: ") -> MODE_BIG
+                // A long name at double width would not fit in one line.
+                title && nameSize == TicketSize.BIG && line.trim().length > columns / 2 -> MODE_TALL_BOLD
+                title -> modeOf(nameSize)
+                line.startsWith("Ticket: ") -> MODE_BIG
                 line.startsWith("Nombre: ") -> MODE_TALL_BOLD
                 line.startsWith("Total:") && line.contains('$') -> MODE_TALL_BOLD
                 line == "No pagó" || line == "Paga después" -> MODE_BOLD

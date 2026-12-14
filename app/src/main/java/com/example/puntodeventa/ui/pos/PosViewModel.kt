@@ -221,7 +221,7 @@ class PosViewModel(
         viewModelScope.launch {
             try {
                 printerPreferencesRepository?.getPrinters().orEmpty().filter { it.isActive }.forEach {
-                    EscPosPrinterLan.printTicket(it.ipAddress, order.clientTicketText, it.port, it.paperSize, it.autoCut, ticketStyle().clientSize)
+                    EscPosPrinterLan.printTicket(it.ipAddress, order.clientTicketText, it.port, it.paperSize, it.autoCut, ticketStyle().client)
                 }
             } catch (e: Exception) {
                 _error.value = "Error de impresión: ${e.message}"
@@ -730,7 +730,7 @@ class PosViewModel(
             totalAmount = totalAmount,
             cashReceived = if (isCashSale) checkoutState.cashReceived else 0.0,
             change = change,
-            style = style
+            design = style.client
         )
 
         val internalTicketText = TicketFormatter.formatInternalTicket(
@@ -739,7 +739,7 @@ class PosViewModel(
             customerName = checkoutState.customerName,
             paymentStatus = checkoutState.paymentStatus.displayText,
             items = ticketLineItems,
-            style = style
+            design = style.kitchen
         )
 
         // Generate segmented internal ticket for double-height printing
@@ -749,7 +749,7 @@ class PosViewModel(
             customerName = checkoutState.customerName,
             paymentStatus = checkoutState.paymentStatus.displayText,
             items = ticketLineItems,
-            style = style
+            design = style.kitchen
         )
 
         // Step 5: Send the complete order only to active destinations. A retry skips

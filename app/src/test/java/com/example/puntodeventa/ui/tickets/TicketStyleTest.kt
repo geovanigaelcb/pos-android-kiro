@@ -1,8 +1,10 @@
 package com.example.puntodeventa.ui.tickets
 
 import android.content.SharedPreferences
+import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.model.TicketSize
 import com.example.puntodeventa.data.model.TicketStyle
+import com.example.puntodeventa.data.model.TicketText
 import com.example.puntodeventa.data.printer.EscPosPrinterLan
 import com.example.puntodeventa.data.repository.TicketStyleRepository
 import io.kotest.assertions.withClue
@@ -28,51 +30,85 @@ class TicketStyleTest : StringSpec({
     }
 
     fun client(style: TicketStyle, paper: Int) =
-        paperRows(EscPosPrinterLan.clientTicket(SampleOrder(style).client, paper, style.clientSize))
+        paperRows(EscPosPrinterLan.clientTicket(SampleOrder(style).client, paper, style.client))
 
     fun kitchen(style: TicketStyle, paper: Int) = SampleOrder(style).kitchen.let {
-        paperRows(EscPosPrinterLan.kitchenTicket(it.header, it.items, it.footer, paper, style.kitchenSize))
+        paperRows(EscPosPrinterLan.kitchenTicket(it.header, it.items, it.footer, paper, style.kitchen))
     }
 
-    "the style is remembered, and bad or missing values give the usual ticket" {
+    fun List<PaperRow>.all() = joinToString("\n") { it.text }
+
+    "each ticket is remembered on its own, and bad values give the usual ticket" {
         val values = mutableMapOf<String, Any?>()
         val repository = TicketStyleRepository(prefs(values))
         repository.load() shouldBe TicketStyle()
 
-        val style = TicketStyle(TicketSize.TALL, TicketSize.NORMAL, "Cafetería Luna", "", "Vuelva pronto", false)
+        val style = TicketStyle(
+            client = TicketDesign(TicketText("Cafetería Luna"), closing = TicketText("Vuelva pronto", false), endSize = TicketSize.BIG),
+            kitchen = TicketDesign(TicketText("Cocina", false), showPhrase = true, bodySize = TicketSize.TALL)
+        )
         repository.save(style)
         TicketStyleRepository(prefs(values)).load() shouldBe style
 
         values["client_size"] = "GIGANTE"
-        values["business_name"] = "  "
-        repository.load().clientSize shouldBe TicketSize.BIG
-        repository.load().businessName shouldBe "LOS TACOS"
+        repository.load().client.bodySize shouldBe TicketSize.BIG
     }
 
-    "each ticket has its own size, and no size is wider than the paper" {
-        for (paper in listOf(80, 58)) for (clientSize in TicketSize.entries) for (kitchenSize in TicketSize.entries) {
-            val style = TicketStyle(clientSize, kitchenSize, businessName = "N".repeat(TicketStyle.MAX_TEXT))
-            withClue("$paper $clientSize $kitchenSize") {
-                for ((rows, size) in listOf(client(style, paper) to clientSize, kitchen(style, paper) to kitchenSize)) {
+    "the texts chosen when they were shared are kept in both tickets" {
+        val values = mutableMapOf<String, Any?>(
+            "client_size" to "TALL", "kitchen_size" to "NORMAL", "business_name" to "Cafetería Luna",
+            "thanks" to "", "closing" to "Vuelva pronto", "show_phrase" to false
+        )
+        val style = TicketStyleRepository(prefs(values)).load()
+        style.client.bodySize shouldBe TicketSize.TALL
+        style.kitchen.bodySize shouldBe TicketSize.NORMAL
+        for (design in listOf(style.client, style.kitchen)) {
+            design.businessName shouldBe TicketText("Cafetería Luna")
+            design.thanks.text shouldBe ""
+            design.closing.text shouldBe "Vuelva pronto"
+            design.showPhrase shouldBe false
+        }
+    }
+
+    "each part has its own size, and no combination is wider than the paper" {
+        for (paper in listOf(80, 58)) for (name in TicketSize.entries) for (body in TicketSize.entries) for (end in TicketSize.entries) {
+            val design = TicketDesign(
+                TicketText("N".repeat(12)), TicketText("G".repeat(TicketStyle.MAX_TEXT)), nameSize = name, bodySize = body, endSize = end
+            )
+            withClue("$paper $name $body $end") {
+                for (rows in listOf(client(TicketStyle(client = design), paper), kitchen(TicketStyle(kitchen = design), paper))) {
                     rows.filter { it.text.length * (if (it.wide) 2 else 1) > EscPosPrinterLan.columnsOf(paper) }.shouldBeEmpty()
-                    val dish = rows.first { "Producto" in it.text }
-                    dish.wide shouldBe (size == TicketSize.BIG)
-                    dish.tall shouldBe (size != TicketSize.NORMAL)
+                    for ((text, size) in listOf("NNN" to name, "Producto" to body, "GGG" to end, "Conserve" to end)) {
+                        val row = rows.first { text in it.text }
+                        row.wide shouldBe (size == TicketSize.BIG)
+                        row.tall shouldBe (size != TicketSize.NORMAL)
+                    }
                 }
             }
         }
     }
 
-    "the texts are changed in both tickets and empty ones leave no gap" {
-        val style = TicketStyle(businessName = "Cafetería ☕", thanks = "¡Vuelva pronto!", closing = " ", showPhrase = false)
-        for (rows in listOf(client(style, 80), kitchen(style, 80))) {
-            rows.first().text.trim() shouldBe "Cafetería"
-            rows.first().centered shouldBe true
-            rows.first().wide shouldBe true
-            rows.last { it.text.isNotBlank() }.text.trim() shouldBe "¡Vuelva pronto!"
-            rows.joinToString("\n") { it.text } shouldNotContain "LOS TACOS"
+    "a text taken out of one ticket stays in the other" {
+        val bare = TicketDesign(
+            TicketText("LOS TACOS", false), TicketText("Gracias por su compra", false),
+            TicketText("Conserve su ticket", false), showPhrase = false
+        )
+        val texts = listOf("LOS TACOS", "Gracias por su compra", "Conserve su ticket")
+        for (size in TicketSize.entries) {
+            val quiet = bare.copy(bodySize = size)
+            val onlyKitchen = TicketStyle(kitchen = quiet)
+            val onlyClient = TicketStyle(client = quiet)
+            for (text in texts) {
+                kitchen(onlyKitchen, 80).all() shouldNotContain text
+                client(onlyKitchen, 80).all() shouldContain text
+                client(onlyClient, 80).all() shouldNotContain text
+                kitchen(onlyClient, 80).all() shouldContain text
+            }
+            for (rows in listOf(kitchen(onlyKitchen, 80), client(onlyClient, 80))) {
+                rows.first().text shouldBe "Ticket: 001"
+                rows.all() shouldContain "Refresco"
+                rows.all() shouldContain "Total:"
+            }
         }
-        client(TicketStyle(), 80).joinToString("\n") { it.text } shouldContain "LOS TACOS"
-        client(style, 80).size shouldBe client(TicketStyle(), 80).size - 2
     }
 })

@@ -97,7 +97,7 @@ class TicketHistoryViewModel(
         }
     }
 
-    /** Used from the next ticket on; the size also applies when an old one is printed again. */
+    /** Used from the next ticket on; the sizes also apply when an old one is printed again. */
     fun saveStyle(style: TicketStyle) {
         ticketStyles?.save(style)
         loadStyle()
@@ -153,7 +153,7 @@ class TicketHistoryViewModel(
             Log.w(TAG, "Reprint requested but clientTicketText is null/blank for order ${order.id}")
             return
         }
-        val size = _uiState.value.ticketStyle.clientSize
+        val design = _uiState.value.ticketStyle.client
         print(order.id) { printer ->
             EscPosPrinterLan.printTicket(
                 ipAddress = printer.ipAddress,
@@ -161,7 +161,7 @@ class TicketHistoryViewModel(
                 port = printer.port,
                 paperSize = printer.paperSize,
                 autoCut = printer.autoCut,
-                size = size
+                design = design
             )
         }
     }

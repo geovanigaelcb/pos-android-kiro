@@ -16,22 +16,29 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.model.TicketSize
 import com.example.puntodeventa.data.model.TicketStyle
+import com.example.puntodeventa.data.model.TicketText
 import com.example.puntodeventa.data.printer.EscPosPrinterLan
 import com.example.puntodeventa.ui.common.AppDialog
 import com.example.puntodeventa.ui.common.DialogHeader
+import com.example.puntodeventa.ui.pos.CategoryChip
 
-/** Changes the letter size and the texts of both tickets, with the result drawn beside them. */
+/** Changes each ticket on its own, client or kitchen, with the result drawn beside it. */
 @Composable
 internal fun TicketStyleDialog(
     current: TicketStyle,
@@ -42,71 +49,54 @@ internal fun TicketStyleDialog(
     onDismiss: () -> Unit
 ) {
     var style by remember { mutableStateOf(current) }
-    var showKitchen by remember { mutableStateOf(false) }
-    val hasName = style.businessName.isNotBlank()
+    var kitchen by remember { mutableStateOf(false) }
+    val design = if (kitchen) style.kitchen else style.client
 
     AppDialog(onDismiss = onDismiss, wide = 1040, dismissOnOutside = false) {
         DialogHeader(
             icon = Icons.Rounded.Edit,
             title = "Modificar tickets",
-            subtitle = "A la derecha ves cómo van a salir",
+            subtitle = "Elige cuál quieres cambiar; el otro se queda igual",
             onClose = onDismiss,
             actions = {
-                OutlinedButton(onClick = { onPrintSample(style) }, enabled = hasName && !isPrinting) {
-                    Text("Imprimir prueba")
-                }
-                Button(onClick = { onSave(style) }, enabled = hasName) { Text("Guardar") }
+                OutlinedButton(onClick = { onPrintSample(style) }, enabled = !isPrinting) { Text("Imprimir prueba") }
+                Button(onClick = { onSave(style) }) { Text("Guardar") }
             }
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CategoryChip("Ticket del cliente", !kitchen) { kitchen = false }
+            CategoryChip("Comanda (cocina)", kitchen) { kitchen = true }
+        }
         // Always the full height, so the buttons stay in place when the ticket gets longer or shorter.
         Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-            Column(
-                Modifier.weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                SizeChooser("Letra del ticket del cliente", style.clientSize) {
-                    style = style.copy(clientSize = it)
-                    showKitchen = false
+            // Each ticket starts at the top of its own list.
+            key(kitchen) {
+                Column(
+                    Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    DesignForm(design, kitchen) {
+                        style = if (kitchen) style.copy(kitchen = it) else style.copy(client = it)
+                    }
+                    TextButton(onClick = {
+                        style = if (kitchen) style.copy(client = design) else style.copy(kitchen = design)
+                    }) {
+                        Text(if (kitchen) "Poner lo mismo en el del cliente" else "Poner lo mismo en la comanda")
+                    }
                 }
-                SizeChooser("Letra de la comanda (cocina)", style.kitchenSize) {
-                    style = style.copy(kitchenSize = it)
-                    showKitchen = true
-                }
-                TicketTextField("Nombre del negocio", style.businessName, isError = !hasName) {
-                    style = style.copy(businessName = it)
-                }
-                TicketTextField("Agradecimiento", style.thanks) { style = style.copy(thanks = it) }
-                TicketTextField("Última línea", style.closing) { style = style.copy(closing = it) }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Frase de la suerte en el ticket del cliente", Modifier.weight(1f))
-                    Switch(
-                        checked = style.showPhrase,
-                        onCheckedChange = {
-                            style = style.copy(showPhrase = it)
-                            showKitchen = false
-                        }
-                    )
-                }
-            }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(!showKitchen, { showKitchen = false }, { Text("Cliente") })
-                    FilterChip(showKitchen, { showKitchen = true }, { Text("Comanda") })
-                }
-                val rows = remember(style, showKitchen, paperSize) {
+                val rows = remember(design, kitchen, paperSize) {
                     val sample = SampleOrder(style)
                     paperRows(
-                        if (showKitchen) {
+                        if (kitchen) {
                             EscPosPrinterLan.kitchenTicket(
-                                sample.kitchen.header, sample.kitchen.items, sample.kitchen.footer,
-                                paperSize, style.kitchenSize
+                                sample.kitchen.header, sample.kitchen.items, sample.kitchen.footer, paperSize, design
                             )
                         } else {
-                            EscPosPrinterLan.clientTicket(sample.client, paperSize, style.clientSize)
+                            EscPosPrinterLan.clientTicket(sample.client, paperSize, design)
                         }
                     )
                 }
-                Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(4.dp)) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(4.dp)) {
                     TicketPaper(rows, paperSize, Modifier.fillMaxWidth())
                 }
             }
@@ -115,26 +105,60 @@ internal fun TicketStyleDialog(
 }
 
 @Composable
-private fun SizeChooser(title: String, selected: TicketSize, onSelected: (TicketSize) -> Unit) {
-    Column {
-        Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TicketSize.entries.forEach { size ->
-                FilterChip(size == selected, { onSelected(size) }, { Text(size.label) })
-            }
-        }
+private fun DesignForm(design: TicketDesign, kitchen: Boolean, onChange: (TicketDesign) -> Unit) {
+    SectionTitle("Arriba")
+    TicketLine("Nombre del negocio", design.businessName) { onChange(design.copy(businessName = it)) }
+    if (design.businessName.show) {
+        SizeChooser(design.nameSize) { onChange(design.copy(nameSize = it)) }
+    }
+
+    SectionTitle(if (kitchen) "Productos" else "Productos y total")
+    SizeChooser(design.bodySize) { onChange(design.copy(bodySize = it)) }
+
+    SectionTitle("Abajo")
+    TicketLine("Agradecimiento", design.thanks) { onChange(design.copy(thanks = it)) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ShowSwitch("Frase de la suerte", design.showPhrase) { onChange(design.copy(showPhrase = it)) }
+        Text("Frase de la suerte")
+    }
+    TicketLine("Última línea", design.closing) { onChange(design.copy(closing = it)) }
+    if (design.thanks.show || design.showPhrase || design.closing.show) {
+        SizeChooser(design.endSize) { onChange(design.copy(endSize = it)) }
     }
 }
 
 @Composable
-private fun TicketTextField(label: String, value: String, isError: Boolean = false, onChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = value,
-        onValueChange = { onChange(it.take(TicketStyle.MAX_TEXT)) },
-        label = { Text(label) },
-        singleLine = true,
-        isError = isError,
-        supportingText = if (isError) ({ Text("Escribe un nombre") }) else null,
-        modifier = Modifier.fillMaxWidth()
-    )
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+}
+
+@Composable
+private fun SizeChooser(selected: TicketSize, onSelected: (TicketSize) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Letra")
+        TicketSize.entries.forEach { size ->
+            FilterChip(size == selected, { onSelected(size) }, { Text(size.label) })
+        }
+    }
+}
+
+/** The switch takes the line out of the ticket; what it says is kept for when it comes back. */
+@Composable
+private fun TicketLine(label: String, line: TicketText, onChange: (TicketText) -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        ShowSwitch(label, line.show) { onChange(line.copy(show = it)) }
+        OutlinedTextField(
+            value = line.text,
+            onValueChange = { onChange(line.copy(text = it.take(TicketStyle.MAX_TEXT))) },
+            label = { Text(if (line.show) label else "$label (no sale)") },
+            enabled = line.show,
+            singleLine = true,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun ShowSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
+    Switch(checked, onChange, Modifier.semantics { contentDescription = "Mostrar $label" })
 }

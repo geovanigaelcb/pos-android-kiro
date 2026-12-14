@@ -71,9 +71,9 @@ internal class SampleOrder(style: TicketStyle) {
     private val dateTime = "01/01/2026 12:00"
 
     val client = TicketFormatter.formatClientTicket(
-        "001", dateTime, "Cliente", "Pagado", items, 189.0, 200.0, 11.0, style
+        "001", dateTime, "Cliente", "Pagado", items, 189.0, 200.0, 11.0, style.client
     )
-    val kitchen = TicketFormatter.formatInternalTicketSegmented("001", dateTime, "Cliente", "Pagado", items, style)
+    val kitchen = TicketFormatter.formatInternalTicketSegmented("001", dateTime, "Cliente", "Pagado", items, style.kitchen)
 }
 
 /** White paper with the rows drawn at the width of the roll. */
