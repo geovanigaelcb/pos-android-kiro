@@ -45,6 +45,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Print
@@ -98,6 +99,9 @@ fun CheckoutPanel(
     onClearCashReceived: () -> Unit,
     onConfirm: () -> Unit,
     onBack: () -> Unit,
+    onRemoveItem: (String) -> Unit,
+    onEditItem: (CartItem) -> Unit,
+    onChangeQuantity: (String, Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val isCash = checkoutState.paymentMethod == PaymentMethod.CASH
@@ -122,7 +126,16 @@ fun CheckoutPanel(
                 Text("Cobrar pedido", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
             }
             Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                OrderSummary(cartItems, cartTotal, Modifier.width(270.dp))
+                OrderSummary(
+                    cartItems = cartItems,
+                    cartTotal = cartTotal,
+                    enabled = !checkoutState.isPrinting,
+                    onRemoveItem = onRemoveItem,
+                    onEditItem = onEditItem,
+                    onChangeQuantity = onChangeQuantity,
+                    onAddMore = onBack,
+                    modifier = Modifier.width(300.dp)
+                )
 
                 Column(
                     Modifier.weight(1f).verticalScroll(rememberScrollState()),
@@ -241,7 +254,7 @@ fun CheckoutPanel(
 }
 
 /** Narrower than this, the amounts on the bills no longer fit in one line. */
-private val MIN_CHECKOUT_WIDTH = 1080.dp
+private val MIN_CHECKOUT_WIDTH = 1110.dp
 
 /** Draws [content] smaller when the app is so big that the payment screen would not fit. */
 @Composable
@@ -299,27 +312,41 @@ private fun AmountDialog(total: Double, onAccept: (Double) -> Unit, onDismiss: (
     }
 }
 
+/** What is being charged, still editable: the customer often changes something at the last moment. */
 @Composable
 private fun OrderSummary(
     cartItems: List<CartItem>,
     cartTotal: Double,
+    enabled: Boolean,
+    onRemoveItem: (String) -> Unit,
+    onEditItem: (CartItem) -> Unit,
+    onChangeQuantity: (String, Int) -> Unit,
+    onAddMore: () -> Unit,
     modifier: Modifier
 ) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxSize()) {
         Column(Modifier.padding(14.dp)) {
             LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 items(cartItems.filterNot { it.isDivider }, key = { it.id }) { item ->
-                    Column {
-                        Row {
-                            Text("${item.quantity}× ${item.productName}", modifier = Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-                            Text(money(item.totalPrice), color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
-                        }
-                        val details = itemDetails(item)
-                        if (details.isNotEmpty()) {
-                            Text(details, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
+                    CartLine(
+                        item = item,
+                        onRemove = { onRemoveItem(item.id) },
+                        onEdit = { onEditItem(item) },
+                        onChangeQuantity = { onChangeQuantity(item.id, it) },
+                        compact = true,
+                        enabled = enabled
+                    )
                 }
+            }
+            OutlinedButton(
+                onClick = onAddMore,
+                enabled = enabled,
+                contentPadding = PaddingValues(horizontal = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            ) {
+                Icon(Icons.Rounded.Add, contentDescription = null)
+                Spacer(Modifier.width(6.dp))
+                Text("Agregar otro producto", maxLines = 1)
             }
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Total", fontSize = 18.sp, modifier = Modifier.weight(1f))

@@ -1,6 +1,7 @@
 package com.example.puntodeventa.ui.stats
 
 import com.example.puntodeventa.data.local.OrderEntity
+import com.example.puntodeventa.data.model.PaymentMethod
 import com.example.puntodeventa.data.model.ProductSaleSummary
 
 /**
@@ -56,6 +57,10 @@ data class StatsUiState(
     val customEndMillis: Long? = null,
     val showDateRangePicker: Boolean = false
 ) {
+    /** Money received with [method] in the period; zero when nobody paid that way. */
+    fun paidWith(method: PaymentMethod): PaymentSlice =
+        paymentBreakdown.firstOrNull { it.method == method } ?: PaymentSlice(method, 0.0, 0, 0.0)
+
     val revenueDelta: MetricDelta
         get() = MetricDelta.of(totalRevenue, previousRevenue, hasComparison)
 

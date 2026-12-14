@@ -23,6 +23,9 @@ class OrderRepository(
     fun getRecentOrdersFlow(start: Long, end: Long): Flow<List<OrderEntity>> =
         orderDao.getRecentOrdersFlow(start, end)
 
+    fun getAllOrdersFlow(start: Long, end: Long): Flow<List<OrderEntity>> =
+        orderDao.getAllOrdersFlow(start, end)
+
     fun getTotalRevenueFlow(start: Long, end: Long): Flow<Double> =
         orderDao.getTotalRevenueFlow(start, end)
 

@@ -128,7 +128,7 @@ class CheckoutTransitionCrashTest : FunSpec({
         }
     }
 
-    test("showCheckout resets checkoutState to fresh instance") {
+    test("going back for another product keeps the name and money, emptying the order clears them") {
         runTest(testDispatcher) {
             val viewModel = createViewModel()
             backgroundScope.launch { viewModel.uiState.collect {} }
@@ -149,15 +149,36 @@ class CheckoutTransitionCrashTest : FunSpec({
             viewModel.addToCart(cartItem)
             advanceUntilIdle()
 
-            // Modify checkout state before showing checkout again
             viewModel.showCheckout()
             advanceUntilIdle()
             viewModel.updateCustomerName("Juan")
             viewModel.addDenomination(100)
             advanceUntilIdle()
 
-            // Hide and re-show checkout — state should be fresh
             viewModel.hideCheckout()
+            viewModel.addToCart(cartItem.copy(id = "item-2"))
+            viewModel.showCheckout()
+            advanceUntilIdle()
+            viewModel.uiState.value.cartTotal shouldBe 90.0
+            viewModel.uiState.value.checkoutState.customerName shouldBe "Juan"
+            viewModel.uiState.value.checkoutState.cashReceived shouldBe 100.0
+
+            // One more while charging: the total follows and the money no longer covers it
+            viewModel.changeQuantity("item-1", 1)
+            advanceUntilIdle()
+            viewModel.uiState.value.isCheckoutVisible shouldBe true
+            viewModel.uiState.value.cartTotal shouldBe 135.0
+            viewModel.isCompletarOrdenEnabled() shouldBe false
+
+            viewModel.removeFromCart("item-1")
+            advanceUntilIdle()
+            viewModel.uiState.value.isCheckoutVisible shouldBe true
+            viewModel.isCompletarOrdenEnabled() shouldBe true
+            viewModel.removeFromCart("item-2")
+            advanceUntilIdle()
+            viewModel.uiState.value.isCheckoutVisible shouldBe false
+
+            viewModel.addToCart(cartItem)
             viewModel.showCheckout()
             advanceUntilIdle()
 

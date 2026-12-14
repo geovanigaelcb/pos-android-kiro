@@ -40,7 +40,8 @@ object EscPosPrinterLan {
     private const val MODE_BOLD: Byte = 0x08
     private const val MODE_TALL_BOLD: Byte = 0x18
     private const val MODE_BIG: Byte = 0x38
-    private val PAPER_FEED = "\n\n\n".toByteArray(CHARSET)
+    // The blade sits above the print head: with less paper than this it cuts through the last line.
+    private val PAPER_FEED = "\n".repeat(6).toByteArray(CHARSET)
 
     /** Legacy API: prints at port 9100 on 80 mm paper and cuts. */
     suspend fun printTicket(ipAddress: String, ticketText: String) =

@@ -59,10 +59,9 @@ class StatsViewModel(
     ) { filter, customRange, showPicker, chartMode, transient ->
         Selection(filter, customRange, showPicker, chartMode, transient)
     }.flatMapLatest { selection ->
-        val (start, end) = resolveRange(selection)
+        val (start, end) = resolveRange(selection.filter, selection.customRange)
         val previousRange = computePreviousRange(selection.filter, start, end)
-        // "Hoy", "Este mes" and "Todo" are still open: a sale made after this moment belongs too.
-        val queryEnd = if (selection.filter in OPEN_FILTERS) endOfDay(end) else end
+        val queryEnd = queryEnd(selection.filter, end)
 
         val currentPeriod = combine(
             orderRepository.getPeriodSummaryFlow(start, queryEnd),
@@ -97,6 +96,17 @@ class StatsViewModel(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = StatsUiState()
     )
+
+    /** Every order of the period, newest first; null while loading. Read only while its window is open. */
+    val allOrders: StateFlow<List<OrderEntity>?> = combine(_selectedFilter, _customRange, ::Pair)
+        .flatMapLatest { (filter, customRange) ->
+            val (start, end) = resolveRange(filter, customRange)
+            orderRepository.getAllOrdersFlow(start, queryEnd(filter, end))
+        }
+        .catch { throwable ->
+            _transient.value = _transient.value.copy(userMessage = "No se pudieron leer los pedidos: ${throwable.message}")
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(0, 0), null)
 
     // ── Events ────────────────────────────────────────────────────────────────
 
@@ -190,12 +200,12 @@ class StatsViewModel(
 
     // ── State assembly ────────────────────────────────────────────────────────
 
-    private fun resolveRange(selection: Selection): Pair<Long, Long> =
-        if (selection.filter == TimeFilter.CUSTOM && selection.customRange != null) {
-            selection.customRange
-        } else {
-            computeRange(selection.filter)
-        }
+    private fun resolveRange(filter: TimeFilter, customRange: Pair<Long, Long>?): Pair<Long, Long> =
+        if (filter == TimeFilter.CUSTOM && customRange != null) customRange else computeRange(filter)
+
+    /** "Hoy", "Este mes" and "Todo" are still open: a sale made after this moment belongs too. */
+    private fun queryEnd(filter: TimeFilter, end: Long): Long =
+        if (filter in OPEN_FILTERS) endOfDay(end) else end
 
     private fun buildState(
         selection: Selection,

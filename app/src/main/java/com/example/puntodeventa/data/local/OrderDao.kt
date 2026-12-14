@@ -31,6 +31,10 @@ interface OrderDao {
     @Query("SELECT * FROM orders WHERE timestamp >= :start AND timestamp <= :end ORDER BY timestamp DESC LIMIT 20")
     fun getRecentOrdersFlow(start: Long, end: Long): kotlinx.coroutines.flow.Flow<List<OrderEntity>>
 
+    /** Every order of the window, newest first; only for the full list, the dashboard uses the short one. */
+    @Query("SELECT * FROM orders WHERE timestamp >= :start AND timestamp <= :end ORDER BY timestamp DESC")
+    fun getAllOrdersFlow(start: Long, end: Long): kotlinx.coroutines.flow.Flow<List<OrderEntity>>
+
     @Query("SELECT COALESCE(SUM(totalAmount), 0.0) FROM orders WHERE timestamp >= :start AND timestamp <= :end")
     fun getTotalRevenueFlow(start: Long, end: Long): kotlinx.coroutines.flow.Flow<Double>
 

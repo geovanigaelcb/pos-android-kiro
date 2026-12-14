@@ -128,8 +128,21 @@ fun CartPanel(
     }
 }
 
+/** One product of the order with its buttons; [compact] fits them in the narrow column of the payment screen. */
 @Composable
-private fun CartLine(item: CartItem, onRemove: () -> Unit, onEdit: () -> Unit, onChangeQuantity: (Int) -> Unit) {
+internal fun CartLine(
+    item: CartItem,
+    onRemove: () -> Unit,
+    onEdit: () -> Unit,
+    onChangeQuantity: (Int) -> Unit,
+    compact: Boolean = false,
+    enabled: Boolean = true
+) {
+    val editButton = @Composable {
+        IconButton(onClick = onEdit, enabled = enabled) {
+            Icon(Icons.Rounded.Edit, contentDescription = "Editar ${item.productName}", tint = MaterialTheme.colorScheme.primary)
+        }
+    }
     Card(
         shape = RoundedCornerShape(16.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
@@ -144,29 +157,38 @@ private fun CartLine(item: CartItem, onRemove: () -> Unit, onEdit: () -> Unit, o
                     modifier = Modifier.weight(1f)
                 )
                 Text(money(item.totalPrice), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                IconButton(onClick = onEdit) {
-                    Icon(Icons.Rounded.Edit, contentDescription = "Editar ${item.productName}", tint = MaterialTheme.colorScheme.primary)
-                }
+                if (!compact) editButton()
             }
             val details = itemDetails(item)
             if (details.isNotEmpty()) {
                 Text(details, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f))
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                FilledTonalIconButton(onClick = { onChangeQuantity(-1) }, enabled = item.quantity > 1) {
+                FilledTonalIconButton(onClick = { onChangeQuantity(-1) }, enabled = enabled && item.quantity > 1) {
                     Icon(Icons.Rounded.Remove, contentDescription = "Quitar uno")
                 }
-                Box(Modifier.width(52.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(if (compact) 36.dp else 52.dp), contentAlignment = Alignment.Center) {
                     Text("${item.quantity}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                FilledTonalIconButton(onClick = { onChangeQuantity(1) }, enabled = item.quantity < 99) {
+                FilledTonalIconButton(onClick = { onChangeQuantity(1) }, enabled = enabled && item.quantity < 99) {
                     Icon(Icons.Rounded.Add, contentDescription = "Agregar uno")
                 }
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = onRemove, contentPadding = PaddingValues(horizontal = 8.dp)) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                    Spacer(Modifier.width(4.dp))
-                    Text("Borrar", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+                if (compact) {
+                    editButton()
+                    IconButton(onClick = onRemove, enabled = enabled) {
+                        Icon(
+                            Icons.Rounded.DeleteOutline,
+                            contentDescription = "Borrar ${item.productName}",
+                            tint = MaterialTheme.colorScheme.error
+                        )
+                    }
+                } else {
+                    TextButton(onClick = onRemove, enabled = enabled, contentPadding = PaddingValues(horizontal = 8.dp)) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Borrar", color = MaterialTheme.colorScheme.error, maxLines = 1, softWrap = false)
+                    }
                 }
             }
         }

@@ -405,9 +405,10 @@ class PosViewModel(
                 if (item.isDivider && (kept.isEmpty() || kept.last().isDivider)) kept else kept + item
             }
         _cartItems.value = updated
-        // Auto-hide checkout if cart becomes empty
-        if (updated.isEmpty() && _isCheckoutVisible.value) {
+        // Nothing left to charge: the name and the money belonged to that order.
+        if (updated.isEmpty()) {
             _isCheckoutVisible.value = false
+            _checkoutState.value = CheckoutState()
         }
     }
 
@@ -512,12 +513,11 @@ class PosViewModel(
         )
     }
 
-    /** Shows the checkout panel, only if the cart is non-empty. */
+    /** Shows the checkout panel, only if the cart is non-empty. Keeps the name and money of an order already started. */
     fun showCheckout() {
         if (isSelling) return
         if (_cartItems.value.isNotEmpty()) {
             _isCheckoutVisible.value = true
-            _checkoutState.value = CheckoutState() // fresh state each time
         }
     }
 

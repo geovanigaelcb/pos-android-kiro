@@ -135,7 +135,6 @@ class PosFaultTest : StringSpec({
         broken = false
         vm.hideCheckout()
         vm.showCheckout()
-        vm.addCustomAmount("1000")
         vm.confirmPayment()
         settle()
 

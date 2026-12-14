@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -44,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.puntodeventa.data.local.OrderEntity
 import com.example.puntodeventa.data.model.PaymentMethod
 import com.example.puntodeventa.data.model.ProductSaleSummary
@@ -66,12 +69,14 @@ import com.example.puntodeventa.ui.common.DialogHeader
 import com.example.puntodeventa.ui.common.IconBadge
 import com.example.puntodeventa.ui.common.OptionTile
 import com.example.puntodeventa.ui.pos.CategoryChip
+import kotlinx.coroutines.flow.StateFlow
 
 private val PENDING_COLOR = Color(0xFFE08A3C)
 
 @Composable
 fun StatsScreen(
     uiState: StatsUiState,
+    allOrders: StateFlow<List<OrderEntity>?>,
     onFilterChange: (TimeFilter) -> Unit,
     onDateRangeSelected: (Long, Long) -> Unit,
     onDateRangePickerDismissed: () -> Unit,
@@ -83,6 +88,7 @@ fun StatsScreen(
 ) {
     val context = LocalContext.current
     var charging by remember { mutableStateOf<OrderEntity?>(null) }
+    var showingAll by remember { mutableStateOf(false) }
 
     // SAF destination picker for the CSV report. A cancelled picker returns a null Uri.
     val exportLauncher = rememberLauncherForActivityResult(
@@ -117,6 +123,11 @@ fun StatsScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
             }
+            // Also up here: a long list of unpaid orders pushes the recent ones far down.
+            FilledTonalButton(onClick = { showingAll = true }, modifier = Modifier.padding(end = 10.dp)) {
+                Icon(Icons.Rounded.Receipt, contentDescription = null)
+                Text("Ver pedidos", Modifier.padding(start = 8.dp))
+            }
             FilledTonalButton(
                 onClick = { exportLauncher.launch(StatsViewModel.exportFileName()) },
                 enabled = !uiState.isExporting
@@ -146,6 +157,7 @@ fun StatsScreen(
                 Text("No se pudieron leer las ventas: $it", color = MaterialTheme.colorScheme.error)
             }
             Metrics(uiState)
+            PaymentTotals(uiState)
             if (uiState.pendingOrders.isNotEmpty()) {
                 PendingSection(uiState.pendingOrders) { charging = it }
             }
@@ -172,7 +184,12 @@ fun StatsScreen(
                     TopProducts(uiState.topProducts)
                 }
                 StatsCard(Modifier.weight(1f)) {
-                    CardTitle("Últimos pedidos")
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CardTitle("Últimos pedidos", Modifier.weight(1f))
+                        if (uiState.recentOrders.isNotEmpty()) {
+                            FilledTonalButton(onClick = { showingAll = true }) { Text("Ver más") }
+                        }
+                    }
                     val oneDay = uiState.selectedFilter == TimeFilter.TODAY ||
                         uiState.selectedFilter == TimeFilter.YESTERDAY
                     RecentOrders(uiState.recentOrders, showDate = !oneDay)
@@ -180,6 +197,18 @@ fun StatsScreen(
             }
             Box(Modifier.height(4.dp))
         }
+    }
+
+    if (showingAll) {
+        AllOrdersDialog(
+            orders = allOrders,
+            period = if (uiState.selectedFilter == TimeFilter.CUSTOM) {
+                StatsFormatters.formatRangeLabel(uiState.rangeStartMillis, uiState.rangeEndMillis)
+            } else {
+                uiState.selectedFilter.label
+            },
+            onDismiss = { showingAll = false }
+        )
     }
 
     charging?.let { order ->
@@ -192,12 +221,7 @@ fun StatsScreen(
                 onClose = { charging = null }
             )
             PaymentMethod.entries.forEach { method ->
-                val icon = when (method) {
-                    PaymentMethod.CASH -> Icons.Rounded.Payments
-                    PaymentMethod.CARD -> Icons.Rounded.CreditCard
-                    PaymentMethod.TRANSFER -> Icons.Rounded.AccountBalance
-                }
-                OptionTile(icon, method.displayName, "Marcar como pagado", {
+                OptionTile(method.icon, method.displayName, "Marcar como pagado", {
                     onMarkPaid(order.id, method)
                     charging = null
                 })
@@ -250,6 +274,50 @@ private fun Metrics(state: StatsUiState) {
             note = "${state.pendingOrders.size} pedido(s), de cualquier fecha",
             tint = PENDING_COLOR
         )
+    }
+}
+
+private val PaymentMethod.icon: ImageVector
+    get() = when (this) {
+        PaymentMethod.CASH -> Icons.Rounded.Payments
+        PaymentMethod.CARD -> Icons.Rounded.CreditCard
+        PaymentMethod.TRANSFER -> Icons.Rounded.AccountBalance
+    }
+
+/** Cash, card and transfer side by side, always the three of them, and what they add up to. */
+@Composable
+private fun PaymentTotals(state: StatsUiState) {
+    StatsCard(Modifier.fillMaxWidth()) {
+        CardTitle("Dinero cobrado")
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PaymentMethod.entries.forEach { method ->
+                val paid = state.paidWith(method)
+                PaymentTotal(method.icon, method.displayName, paid.revenue, paid.orderCount, Modifier.weight(1f))
+            }
+            PaymentTotal(
+                Icons.Rounded.Receipt, "Total", state.totalRevenue, state.orderCount,
+                Modifier.weight(1f), MaterialTheme.colorScheme.tertiary
+            )
+        }
+    }
+}
+
+@Composable
+private fun PaymentTotal(
+    icon: ImageVector,
+    label: String,
+    amount: Double,
+    orders: Int,
+    modifier: Modifier,
+    tint: Color = MaterialTheme.colorScheme.primary
+) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        IconBadge(icon, tint)
+        Column(Modifier.padding(start = 10.dp)) {
+            Text(label, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(StatsFormatters.formatCurrency(amount), fontSize = 22.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Text("$orders pedido(s)", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -373,28 +441,68 @@ private fun TopProducts(products: List<ProductSaleSummary>) {
 @Composable
 private fun RecentOrders(orders: List<OrderEntity>, showDate: Boolean) {
     if (orders.isEmpty()) return EmptyNote("Sin órdenes para este periodo")
-    orders.take(10).forEach { order ->
-        val owed = order.status == STATUS_NOT_PAID || order.status == STATUS_PAY_LATER
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    orders.take(10).forEach { OrderRow(it, showDate) }
+}
+
+@Composable
+private fun OrderRow(order: OrderEntity, showDate: Boolean, showMethod: Boolean = false) {
+    val owed = order.status == STATUS_NOT_PAID || order.status == STATUS_PAY_LATER
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            if (showDate) {
+                StatsFormatters.formatDateTime(order.timestamp)
+            } else {
+                StatsFormatters.formatOrderTime(order.timestamp)
+            },
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            StatsFormatters.displayCustomerName(order.customerName),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
+        )
+        if (owed || showMethod) {
             Text(
-                if (showDate) {
-                    StatsFormatters.formatDateTime(order.timestamp)
-                } else {
-                    StatsFormatters.formatOrderTime(order.timestamp)
-                },
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                if (owed) order.status else PaymentMethod.fromStorage(order.paymentMethod).displayName,
+                fontSize = 12.sp,
+                color = if (owed) PENDING_COLOR else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(end = 10.dp)
             )
-            Text(
-                StatsFormatters.displayCustomerName(order.customerName),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(horizontal = 10.dp)
-            )
-            if (owed) {
-                Text(order.status, fontSize = 12.sp, color = PENDING_COLOR, modifier = Modifier.padding(end = 10.dp))
+        }
+        Text(StatsFormatters.formatCurrency(order.totalAmount), fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Every order of the period, from newest to oldest or the other way round. */
+@Composable
+private fun AllOrdersDialog(orders: StateFlow<List<OrderEntity>?>, period: String, onDismiss: () -> Unit) {
+    val newestFirst by orders.collectAsStateWithLifecycle()
+    var oldestFirst by remember { mutableStateOf(false) }
+    val list = newestFirst
+    AppDialog(onDismiss = onDismiss, wide = 760) {
+        DialogHeader(
+            icon = Icons.Rounded.Receipt,
+            title = "Todos los pedidos",
+            subtitle = if (list == null) period else "$period · ${list.size} pedido(s)",
+            onClose = onDismiss
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            CategoryChip("↓ Más nuevos primero", !oldestFirst) { oldestFirst = false }
+            CategoryChip("↑ Más viejos primero", oldestFirst) { oldestFirst = true }
+        }
+        when {
+            list == null -> EmptyNote("Cargando pedidos…")
+            list.isEmpty() -> EmptyNote("Sin órdenes para este periodo")
+            // A list of its own for each order, so changing it always starts from the top.
+            else -> key(oldestFirst) {
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(if (oldestFirst) list.asReversed() else list, key = { it.id }) {
+                        OrderRow(it, showDate = true, showMethod = true)
+                    }
+                }
             }
-            Text(StatsFormatters.formatCurrency(order.totalAmount), fontWeight = FontWeight.Bold)
         }
     }
 }

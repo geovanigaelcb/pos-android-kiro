@@ -166,7 +166,10 @@ fun PosScreen(
                     },
                     onClearCashReceived = viewModel::clearCashReceived,
                     onConfirm = viewModel::confirmPayment,
-                    onBack = viewModel::hideCheckout
+                    onBack = viewModel::hideCheckout,
+                    onRemoveItem = viewModel::removeFromCart,
+                    onEditItem = viewModel::editLine,
+                    onChangeQuantity = viewModel::changeQuantity
                 )
                 else -> Row(Modifier.fillMaxSize()) {
                     CatalogPanel(

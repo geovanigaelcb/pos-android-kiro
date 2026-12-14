@@ -1,6 +1,8 @@
 package com.example.puntodeventa.ui.stats
 
+import com.example.puntodeventa.data.local.OrderEntity
 import com.example.puntodeventa.data.model.PaymentMethod
+import com.example.puntodeventa.data.model.PaymentMethodRevenue
 import com.example.puntodeventa.data.model.PeriodSummary
 import com.example.puntodeventa.data.repository.OrderRepository
 import io.kotest.core.spec.style.StringSpec
@@ -51,6 +53,37 @@ class StatsViewModelQueryTest : StringSpec({
         queried.toLocalDate() shouldBe Instant.now().atZone(zone).toLocalDate()
         queried.hour shouldBe 23
         queried.minute shouldBe 59
+        collector.cancel()
+    }
+
+    "cash, card and transfer always have a total, and they add up to the money received" {
+        val repo = repository()
+        every { repo.getPeriodSummaryFlow(any(), any()) } returns flowOf(PeriodSummary(250.0, 3, 1))
+        every { repo.getPaymentMethodBreakdownFlow(any(), any()) } returns flowOf(
+            listOf(PaymentMethodRevenue("EFECTIVO", 150.0, 2), PaymentMethodRevenue("TARJETA", 100.0, 1))
+        )
+        val viewModel = StatsViewModel(repo)
+        val collector = CoroutineScope(dispatcher).launch { viewModel.uiState.collect {} }
+
+        val state = viewModel.uiState.value
+        state.paidWith(PaymentMethod.CASH).revenue shouldBe 150.0
+        state.paidWith(PaymentMethod.CARD).orderCount shouldBe 1
+        state.paidWith(PaymentMethod.TRANSFER).revenue shouldBe 0.0
+        PaymentMethod.entries.sumOf { state.paidWith(it).revenue } shouldBe state.totalRevenue
+        collector.cancel()
+    }
+
+    "the full list brings every order of the chosen period" {
+        val repo = repository()
+        val month = List(45) { OrderEntity(id = "$it", timestamp = 100L - it, totalAmount = 1.0, status = "Pagado") }
+        val start = slot<Long>()
+        every { repo.getAllOrdersFlow(capture(start), any()) } returns flowOf(month)
+        val viewModel = StatsViewModel(repo)
+        viewModel.onFilterChange(TimeFilter.THIS_MONTH)
+        val collector = CoroutineScope(dispatcher).launch { viewModel.allOrders.collect {} }
+
+        viewModel.allOrders.value shouldBe month
+        Instant.ofEpochMilli(start.captured).atZone(ZoneId.systemDefault()).dayOfMonth shouldBe 1
         collector.cancel()
     }
 

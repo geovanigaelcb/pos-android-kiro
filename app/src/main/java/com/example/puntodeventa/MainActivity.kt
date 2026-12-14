@@ -225,6 +225,7 @@ class MainActivity : ComponentActivity() {
                             val statsUiState by statsViewModel.uiState.collectAsStateWithLifecycle()
                             StatsScreen(
                                 uiState = statsUiState,
+                                allOrders = statsViewModel.allOrders,
                                 onFilterChange = statsViewModel::onFilterChange,
                                 onDateRangeSelected = statsViewModel::onDateRangeSelected,
                                 onDateRangePickerDismissed = statsViewModel::onDateRangePickerDismissed,
