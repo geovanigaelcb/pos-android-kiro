@@ -32,6 +32,7 @@ import com.example.puntodeventa.data.repository.OrderRepository
 import com.example.puntodeventa.data.repository.PrinterPreferencesRepository
 import com.example.puntodeventa.data.repository.ProductRepository
 import com.example.puntodeventa.data.repository.TicketNumberRepository
+import com.example.puntodeventa.data.repository.TicketStyleRepository
 import com.example.puntodeventa.data.repository.UiScaleRepository
 import com.example.puntodeventa.ui.configuration.ConfigurationScreen
 import com.example.puntodeventa.ui.configuration.ConfigurationViewModel
@@ -91,6 +92,7 @@ class MainActivity : ComponentActivity() {
         val printerPrefsRepo = PrinterPreferencesRepository(this)
         val orderRepo = OrderRepository(db.orderDao(), db)
         val ticketNumbers = TicketNumberRepository(getSharedPreferences("ticket_numbers", MODE_PRIVATE))
+        val ticketStyles = TicketStyleRepository(getSharedPreferences("ticket_style", MODE_PRIVATE))
         val cartDraft = CartDraftRepository(getSharedPreferences("cart_draft", MODE_PRIVATE))
         val uiScale = uiScaleOf(this)
         val themePrefsRepo = ThemePreferencesRepository(themeDataStore)
@@ -174,7 +176,8 @@ class MainActivity : ComponentActivity() {
                                     menuId                      = activeMenuId,
                                     printerPreferencesRepository = printerPrefsRepo,
                                     ticketNumbers = ticketNumbers,
-                                    cartDraft = cartDraft
+                                    cartDraft = cartDraft,
+                                    ticketStyles = ticketStyles
                                 )
                             )
 
@@ -233,7 +236,7 @@ class MainActivity : ComponentActivity() {
                         }
                         NavDestination.Tickets  -> {
                             val ticketHistoryViewModel: TicketHistoryViewModel = viewModel(
-                                factory = TicketHistoryViewModel.Factory(orderRepo, printerPrefsRepo, ticketNumbers)
+                                factory = TicketHistoryViewModel.Factory(orderRepo, printerPrefsRepo, ticketNumbers, ticketStyles)
                             )
                             val ticketHistoryUiState by ticketHistoryViewModel.uiState.collectAsStateWithLifecycle()
                             // New sales happen elsewhere, so read the list again on every visit.
@@ -242,6 +245,8 @@ class MainActivity : ComponentActivity() {
                                 uiState = ticketHistoryUiState,
                                 onRestartNumbers = ticketHistoryViewModel::restartNumbers,
                                 onMessageShown = ticketHistoryViewModel::clearMessage,
+                                onSaveStyle = ticketHistoryViewModel::saveStyle,
+                                onPrintSample = ticketHistoryViewModel::printSample,
                                 onFilterChange = ticketHistoryViewModel::onFilterChange,
                                 onReprintTicket = ticketHistoryViewModel::onReprintTicket,
                                 onDateRangeSelected = ticketHistoryViewModel::onDateRangeSelected,

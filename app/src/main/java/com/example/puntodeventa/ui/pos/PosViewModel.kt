@@ -10,12 +10,14 @@ import com.example.puntodeventa.data.model.Category
 import com.example.puntodeventa.data.model.PaymentMethod
 import com.example.puntodeventa.data.model.Product
 import com.example.puntodeventa.data.printer.EscPosPrinterLan
+import com.example.puntodeventa.data.model.TicketStyle
 import com.example.puntodeventa.data.repository.CartDraftRepository
 import com.example.puntodeventa.data.repository.CategoryRepository
 import com.example.puntodeventa.data.repository.OrderRepository
 import com.example.puntodeventa.data.repository.PrinterPreferencesRepository
 import com.example.puntodeventa.data.repository.ProductRepository
 import com.example.puntodeventa.data.repository.TicketNumberRepository
+import com.example.puntodeventa.data.repository.TicketStyleRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.NonCancellable
@@ -78,7 +80,8 @@ class PosViewModel(
     private val menuId: String,
     private val printerPreferencesRepository: PrinterPreferencesRepository? = null,
     private val ticketNumbers: TicketNumberRepository? = null,
-    private val cartDraft: CartDraftRepository? = null
+    private val cartDraft: CartDraftRepository? = null,
+    private val ticketStyles: TicketStyleRepository? = null
 ) : ViewModel() {
 
     // ── Internal mutable state ────────────────────────────────────────────────
@@ -207,6 +210,8 @@ class PosViewModel(
         _completedOrder.value = null
     }
 
+    private fun ticketStyle() = ticketStyles?.load() ?: TicketStyle()
+
     private var isReprinting = false
 
     fun reprintCompletedOrder() {
@@ -216,7 +221,7 @@ class PosViewModel(
         viewModelScope.launch {
             try {
                 printerPreferencesRepository?.getPrinters().orEmpty().filter { it.isActive }.forEach {
-                    EscPosPrinterLan.printTicket(it.ipAddress, order.clientTicketText, it.port, it.paperSize, it.autoCut)
+                    EscPosPrinterLan.printTicket(it.ipAddress, order.clientTicketText, it.port, it.paperSize, it.autoCut, ticketStyle().clientSize)
                 }
             } catch (e: Exception) {
                 _error.value = "Error de impresión: ${e.message}"
@@ -715,6 +720,7 @@ class PosViewModel(
                 .toDouble()
         } else 0.0
 
+        val style = ticketStyle()
         val clientTicketText = TicketFormatter.formatClientTicket(
             ticketId = folio,
             dateTime = dateTime,
@@ -723,7 +729,8 @@ class PosViewModel(
             items = ticketLineItems,
             totalAmount = totalAmount,
             cashReceived = if (isCashSale) checkoutState.cashReceived else 0.0,
-            change = change
+            change = change,
+            style = style
         )
 
         val internalTicketText = TicketFormatter.formatInternalTicket(
@@ -731,7 +738,8 @@ class PosViewModel(
             dateTime = dateTime,
             customerName = checkoutState.customerName,
             paymentStatus = checkoutState.paymentStatus.displayText,
-            items = ticketLineItems
+            items = ticketLineItems,
+            style = style
         )
 
         // Generate segmented internal ticket for double-height printing
@@ -740,7 +748,8 @@ class PosViewModel(
             dateTime = dateTime,
             customerName = checkoutState.customerName,
             paymentStatus = checkoutState.paymentStatus.displayText,
-            items = ticketLineItems
+            items = ticketLineItems,
+            style = style
         )
 
         // Step 5: Send the complete order only to active destinations. A retry skips
@@ -754,7 +763,8 @@ class PosViewModel(
                         clientTicketText = clientTicketText,
                         internalHeader = segments.header,
                         internalItems = segments.items,
-                        internalFooter = segments.footer
+                        internalFooter = segments.footer,
+                        style = style
                     )
                     printedPrinterIds += printer.id
                 }
@@ -916,10 +926,14 @@ class PosViewModel(
         private val menuId: String,
         private val printerPreferencesRepository: PrinterPreferencesRepository? = null,
         private val ticketNumbers: TicketNumberRepository? = null,
-        private val cartDraft: CartDraftRepository? = null
+        private val cartDraft: CartDraftRepository? = null,
+        private val ticketStyles: TicketStyleRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            PosViewModel(categoryRepository, productRepository, orderRepository, menuId, printerPreferencesRepository, ticketNumbers, cartDraft) as T
+            PosViewModel(
+                categoryRepository, productRepository, orderRepository, menuId,
+                printerPreferencesRepository, ticketNumbers, cartDraft, ticketStyles
+            ) as T
     }
 }

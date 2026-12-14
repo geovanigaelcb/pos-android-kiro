@@ -1,5 +1,6 @@
 package com.example.puntodeventa.ui.pos
 
+import com.example.puntodeventa.data.model.TicketStyle
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.nio.charset.Charset
@@ -108,12 +109,13 @@ object TicketFormatter {
         items: List<TicketLineItem>,
         totalAmount: Double,
         cashReceived: Double = 0.0,
-        change: Double = 0.0
+        change: Double = 0.0,
+        style: TicketStyle = TicketStyle()
     ): String {
         val sb = StringBuilder()
 
         // Header
-        sb.appendLine("LOS TACOS".centerIn(TICKET_WIDTH))
+        sb.appendLine(printable(style.businessName).trim().centerIn(TICKET_WIDTH))
         sb.appendLine("Ticket: $ticketId")
         sb.appendLine(dateTime)
         sb.appendLine("Nombre: ${printable(customerName)}")
@@ -147,9 +149,9 @@ object TicketFormatter {
         sb.appendLine(SEPARATOR)
 
         // Footer
-        sb.appendLine("Gracias por su compra".centerIn(TICKET_WIDTH))
-        sb.appendLine(FortunePhrases.forTicket(ticketId, dateTime).centerIn(TICKET_WIDTH))
-        sb.appendLine("Conserve su ticket".centerIn(TICKET_WIDTH))
+        sb.appendClosing(style.thanks)
+        if (style.showPhrase) sb.appendLine(FortunePhrases.forTicket(ticketId, dateTime).centerIn(TICKET_WIDTH))
+        sb.appendClosing(style.closing)
 
         return sb.toString().trimEnd('\n')
     }
@@ -164,12 +166,13 @@ object TicketFormatter {
         dateTime: String,
         customerName: String,
         paymentStatus: String,
-        items: List<TicketLineItem>
+        items: List<TicketLineItem>,
+        style: TicketStyle = TicketStyle()
     ): String {
         val sb = StringBuilder()
 
         // Header
-        sb.appendLine("LOS TACOS".centerIn(TICKET_WIDTH))
+        sb.appendLine(printable(style.businessName).trim().centerIn(TICKET_WIDTH))
         sb.appendLine("Ticket: $ticketId")
         sb.appendLine(dateTime)
         sb.appendLine("Nombre: ${printable(customerName)}")
@@ -204,8 +207,8 @@ object TicketFormatter {
         sb.appendLine("Total: $totalCount Artículos")
 
         // Footer
-        sb.appendLine("Gracias por su compra".centerIn(TICKET_WIDTH))
-        sb.appendLine("Conserve su ticket".centerIn(TICKET_WIDTH))
+        sb.appendClosing(style.thanks)
+        sb.appendClosing(style.closing)
 
         return sb.toString().trimEnd('\n')
     }
@@ -221,12 +224,13 @@ object TicketFormatter {
         dateTime: String,
         customerName: String,
         paymentStatus: String,
-        items: List<TicketLineItem>
+        items: List<TicketLineItem>,
+        style: TicketStyle = TicketStyle()
     ): InternalTicketSegments {
         val headerSb = StringBuilder()
 
         // Header: title through column header + separator
-        headerSb.appendLine("LOS TACOS".centerIn(TICKET_WIDTH))
+        headerSb.appendLine(printable(style.businessName).trim().centerIn(TICKET_WIDTH))
         headerSb.appendLine("Ticket: $ticketId")
         headerSb.appendLine(dateTime)
         headerSb.appendLine("Nombre: ${printable(customerName)}")
@@ -252,8 +256,8 @@ object TicketFormatter {
         // Footer: article count (excludes dividers) + footer lines
         val totalCount = items.filter { !it.isDivider }.sumOf { it.quantity }
         footerSb.appendLine("Total: $totalCount Artículos")
-        footerSb.appendLine("Gracias por su compra".centerIn(TICKET_WIDTH))
-        footerSb.appendLine("Conserve su ticket".centerIn(TICKET_WIDTH))
+        footerSb.appendClosing(style.thanks)
+        footerSb.appendClosing(style.closing)
 
         return InternalTicketSegments(
             header = headerSb.toString().trimEnd('\n'),
@@ -342,6 +346,12 @@ object TicketFormatter {
         }
 
         return sb.toString()
+    }
+
+    /** A closing line left empty is not printed at all. */
+    private fun StringBuilder.appendClosing(text: String) {
+        val line = printable(text).trim()
+        if (line.isNotEmpty()) appendLine(line.centerIn(TICKET_WIDTH))
     }
 
     /**

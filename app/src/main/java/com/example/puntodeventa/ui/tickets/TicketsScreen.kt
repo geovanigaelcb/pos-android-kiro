@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
@@ -31,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.example.puntodeventa.data.local.OrderEntity
+import com.example.puntodeventa.data.model.TicketStyle
 import com.example.puntodeventa.ui.common.ConfirmDialog
 import com.example.puntodeventa.ui.stats.DateRangePickerDialog
 import com.example.puntodeventa.ui.stats.TimeFilter
@@ -44,10 +46,13 @@ fun TicketHistoryScreen(
     onDateRangePickerDismissed: () -> Unit,
     onRestartNumbers: () -> Unit,
     onMessageShown: () -> Unit,
+    onSaveStyle: (TicketStyle) -> Unit,
+    onPrintSample: (TicketStyle) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var viewing by remember { mutableStateOf<OrderEntity?>(null) }
+    var editingStyle by remember { mutableStateOf(false) }
     var confirmRestart by remember { mutableStateOf(false) }
 
     LaunchedEffect(uiState.message, uiState.errorMessage) {
@@ -66,6 +71,10 @@ fun TicketHistoryScreen(
                 nextNumber = uiState.nextNumber,
                 modifier = Modifier.weight(1f)
             )
+            FilledTonalButton(onClick = { editingStyle = true }, modifier = Modifier.padding(end = 10.dp)) {
+                Icon(Icons.Rounded.Edit, contentDescription = null)
+                Text("Modificar tickets", Modifier.padding(start = 8.dp))
+            }
             FilledTonalButton(onClick = { confirmRestart = true }) {
                 Icon(Icons.Rounded.RestartAlt, contentDescription = null)
                 Text("Empezar desde 001", Modifier.padding(start = 8.dp))
@@ -107,11 +116,27 @@ fun TicketHistoryScreen(
     viewing?.let { order ->
         TicketPaperDialog(
             order = order,
+            size = uiState.ticketStyle.clientSize,
+            paperSize = uiState.paperSize,
             onReprint = {
                 onReprintTicket(order)
                 viewing = null
             },
             onDismiss = { viewing = null }
+        )
+    }
+
+    if (editingStyle) {
+        TicketStyleDialog(
+            current = uiState.ticketStyle,
+            paperSize = uiState.paperSize,
+            isPrinting = uiState.reprintingOrderId != null,
+            onPrintSample = onPrintSample,
+            onSave = {
+                onSaveStyle(it)
+                editingStyle = false
+            },
+            onDismiss = { editingStyle = false }
         )
     }
 

@@ -1,6 +1,8 @@
 package com.example.puntodeventa.data.printer
 
 import com.example.puntodeventa.data.model.PrinterConfig
+import com.example.puntodeventa.data.model.TicketSize
+import com.example.puntodeventa.data.model.TicketStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -34,7 +36,7 @@ object EscPosPrinterLan {
     private val ESC_NORMAL_SIZE = byteArrayOf(0x1B, 0x21, 0x00)
     private val ALIGN_LEFT = byteArrayOf(0x1B, 0x61, 0x00)
     private val ALIGN_CENTER = byteArrayOf(0x1B, 0x61, 0x01)
-    private const val BUSINESS_NAME = "LOS TACOS"
+    private const val MAX_BIG_NAME = 16
     private const val MODE_BOLD: Byte = 0x08
     private const val MODE_TALL_BOLD: Byte = 0x18
     private const val MODE_BIG: Byte = 0x38
@@ -50,9 +52,10 @@ object EscPosPrinterLan {
         ticketText: String,
         port: Int,
         paperSize: Int,
-        autoCut: Boolean
+        autoCut: Boolean,
+        size: TicketSize = TicketSize.BIG
     ) = withPrinter(ipAddress, port) { output ->
-        writeNormalTicket(output, fitToPaper(ticketText, paperSize), autoCut)
+        writeClientTicket(output, ticketText, paperSize, autoCut, size)
     }
 
     /** Legacy API: prints both tickets through one connection using historical defaults. */
@@ -75,7 +78,7 @@ object EscPosPrinterLan {
         paperSize: Int,
         autoCut: Boolean
     ) = withPrinter(ipAddress, port) { output ->
-        writeNormalTicket(output, fitToPaper(clientTicketText, paperSize), autoCut)
+        writeClientTicket(output, clientTicketText, paperSize, autoCut, TicketSize.BIG)
         writeNormalTicket(output, fitToPaper(internalTicketText, paperSize), autoCut)
     }
 
@@ -102,38 +105,29 @@ object EscPosPrinterLan {
     ) = withPrinter(ipAddress, port) { output ->
         writeInternalTicket(
             output,
-            fitToPaper(headerText, paperSize),
-            itemsText,
-            fitToPaper(footerText, paperSize),
-            paperSize,
+            kitchenTicket(headerText, itemsText, footerText, paperSize, TicketSize.BIG),
             autoCut
         )
     }
 
     /**
      * Prints the client and internal tickets through exactly one connection to [printer].
-     * The internal item section uses double-height text.
+     * [style] says how big each one is.
      */
     suspend fun printOrder(
         printer: PrinterConfig,
         clientTicketText: String,
         internalHeader: String,
         internalItems: String,
-        internalFooter: String
+        internalFooter: String,
+        style: TicketStyle = TicketStyle()
     ) {
         requireEscPos(printer)
         withPrinter(printer.ipAddress, printer.port) { output ->
-            writeNormalTicket(
-                output,
-                fitToPaper(clientTicketText, printer.paperSize),
-                printer.autoCut
-            )
+            writeClientTicket(output, clientTicketText, printer.paperSize, printer.autoCut, style.clientSize)
             writeInternalTicket(
                 output,
-                fitToPaper(internalHeader, printer.paperSize),
-                internalItems,
-                fitToPaper(internalFooter, printer.paperSize),
-                printer.paperSize,
+                kitchenTicket(internalHeader, internalItems, internalFooter, printer.paperSize, style.kitchenSize),
                 printer.autoCut
             )
         }
@@ -230,28 +224,48 @@ object EscPosPrinterLan {
         finishTicket(output, autoCut)
     }
 
-    private fun writeInternalTicket(
+    private fun writeClientTicket(
         output: OutputStream,
+        text: String,
+        paperSize: Int,
+        autoCut: Boolean,
+        size: TicketSize
+    ) {
+        output.write(ESC_INIT)
+        output.write(clientTicket(text, paperSize, size))
+        finishTicket(output, autoCut)
+    }
+
+    private fun writeInternalTicket(output: OutputStream, ticket: ByteArray, autoCut: Boolean) {
+        output.write(ESC_INIT)
+        output.write(ticket)
+        finishTicket(output, autoCut)
+    }
+
+    /** The whole kitchen ticket, without the paper feed and the cut. */
+    internal fun kitchenTicket(
         header: String,
         items: String,
         footer: String,
         paperSize: Int,
-        autoCut: Boolean
-    ) {
-        output.write(ESC_INIT)
-        output.write(styled(header))
-        output.write('\n'.code)
-        output.write(kitchenItems(items, paperSize))
-        output.write(styled(footer))
-        finishTicket(output, autoCut)
+        size: TicketSize
+    ): ByteArray = styled(fitToPaper(header, paperSize)) + '\n'.code.toByte() +
+        kitchenItems(items, paperSize, size) + styled(fitToPaper(footer, paperSize))
+
+    internal fun columnsOf(paperSize: Int): Int = if (paperSize == 58) NARROW else WIDE
+
+    private fun modeOf(size: TicketSize): Byte = when (size) {
+        TicketSize.NORMAL -> 0
+        TicketSize.TALL -> MODE_TALL_BOLD
+        TicketSize.BIG -> MODE_BIG
     }
 
     /**
-     * What the cook reads: quantity, dish, options and notes at double width and height. That halves
-     * the columns (24 on 80 mm, 16 on 58 mm), so lines are wrapped between words, indented.
+     * What the cook reads: quantity, dish, options and notes. Big letters halve the columns (24 on
+     * 80 mm, 16 on 58 mm), so lines are wrapped between words, indented.
      */
-    internal fun kitchenItems(items: String, paperSize: Int): ByteArray {
-        val columns = if (paperSize == 58) NARROW else WIDE
+    internal fun kitchenItems(items: String, paperSize: Int, size: TicketSize = TicketSize.BIG): ByteArray {
+        val columns = columnsOf(paperSize)
         val out = ByteArrayOutputStream()
         var first = true
         for (line in items.split('\n').filter { it.isNotBlank() }) {
@@ -265,17 +279,94 @@ object EscPosPrinterLan {
             if (isDish && !first) out.write('\n'.code)
             first = false
 
-            val width = columns / 2
-            val margin = if (isDish) "" else "  "
-            val head = wrap(line, width - margin.length).first()
-            val rest = line.drop(head.length).trim()
-            val rows = listOf(margin + head) +
-                if (rest.isEmpty()) emptyList() else wrap(rest, width - 2).map { "  $it" }
-            for (row in rows) {
-                out.write(byteArrayOf(0x1B, 0x21, MODE_BIG))
-                out.write("$row\n".toByteArray(CHARSET))
+            out.write(sized(itemRows(line, columns / size.widthFactor), size))
+        }
+        return out.toByteArray()
+    }
+
+    /** A dish, or one of its options or notes, wrapped between words and indented. */
+    private fun itemRows(line: String, width: Int): List<String> {
+        val margin = if (line.first().isDigit()) "" else "  "
+        val head = wrap(line, width - margin.length).first()
+        val rest = line.drop(head.length).trim()
+        return listOf(margin + head) + if (rest.isEmpty()) emptyList() else wrap(rest, width - 2).map { "  $it" }
+    }
+
+    private fun sized(rows: List<String>, size: TicketSize): ByteArray {
+        val out = ByteArrayOutputStream()
+        for (row in rows) {
+            out.write(byteArrayOf(0x1B, 0x21, modeOf(size)))
+            out.write("$row\n".toByteArray(CHARSET))
+        }
+        out.write(ESC_NORMAL_SIZE)
+        return out.toByteArray()
+    }
+
+    /** Puts [amount] at the right end of the last row, or on a row of its own when it does not fit. */
+    private fun withAmount(rows: List<String>, amount: String, width: Int): List<String> {
+        val last = rows.last()
+        return if (last.length + 1 + amount.length <= width) {
+            rows.dropLast(1) + (last.padEnd(width - amount.length) + amount)
+        } else {
+            rows + amount.padStart(width)
+        }
+    }
+
+    /**
+     * The client ticket with its dishes, total, payment and change in the chosen [size]. It starts from
+     * the stored 48-column text, so old orders can be reprinted in any size too. The small size, and
+     * any text that is not a sale, is printed as it is.
+     */
+    internal fun clientTicket(text: String, paperSize: Int, size: TicketSize = TicketSize.BIG): ByteArray {
+        val lines = text.split('\n').map { it.removeSuffix("\r") }
+        val titles = lines.indexOfFirst { it.startsWith("CANT ") && it.endsWith("IMPORTE") }
+        val end = lines.indexOfFirst { it.startsWith("Subtotal") } - 1
+        if (size == TicketSize.NORMAL || titles < 0 || end <= titles) return styled(fitToPaper(text, paperSize))
+
+        val width = columnsOf(paperSize) / size.widthFactor
+        val out = ByteArrayOutputStream()
+        fun normal(line: String) {
+            out.write(styled(fitToPaper(line, paperSize)))
+            out.write('\n'.code)
+        }
+        normal(lines.take(titles).joinToString("\n"))
+
+        var first = true
+        var index = titles + 1
+        while (index < end) {
+            val line = lines[index++]
+            val dish = DISH_LINE.find(line)
+            when {
+                dish != null -> {
+                    if (!first) out.write('\n'.code)
+                    first = false
+                    val (quantity, name, amount) = dish.destructured
+                    out.write(sized(withAmount(itemRows("$quantity x $name", width), amount, width), size))
+                }
+                line.startsWith(NOTE_PREFIX) -> {
+                    // The stored note is cut every 35 characters, even inside a word: join it again.
+                    var note = line.removePrefix(NOTE_PREFIX)
+                    while (index < end && lines[index].startsWith(NOTE_MARGIN)) {
+                        note += lines[index++].removePrefix(NOTE_MARGIN)
+                    }
+                    out.write(sized(itemRows("* ${note.trim()}", width), size))
+                }
+                line.trimStart().startsWith("- ") -> out.write(sized(itemRows(line.trim(), width), size))
+                else -> {
+                    normal(line)
+                    first = true
+                }
             }
-            out.write(ESC_NORMAL_SIZE)
+        }
+
+        for (line in lines.drop(end)) {
+            val money = BIG_AMOUNT.find(line)
+            if (money == null) {
+                normal(line)
+            } else {
+                val (label, amount) = money.destructured
+                out.write(sized(withAmount(wrap(label, width), amount, width), size))
+            }
         }
         return out.toByteArray()
     }
@@ -286,10 +377,14 @@ object EscPosPrinterLan {
      */
     internal fun styled(text: String): ByteArray {
         val out = ByteArrayOutputStream()
-        text.split('\n').forEachIndexed { index, line ->
+        val lines = text.split('\n')
+        val hasTitle = lines.getOrNull(1)?.startsWith("Ticket: ") == true
+        lines.forEachIndexed { index, line ->
             if (index > 0) out.write('\n'.code)
-            val title = line.trim() == BUSINESS_NAME
+            val title = hasTitle && index == 0
             val mode = when {
+                // A long name at double width would not fit on 58 mm.
+                title && line.trim().length > MAX_BIG_NAME -> MODE_TALL_BOLD
                 title || line.startsWith("Ticket: ") -> MODE_BIG
                 line.startsWith("Nombre: ") -> MODE_TALL_BOLD
                 line.startsWith("Total:") && line.contains('$') -> MODE_TALL_BOLD
@@ -317,6 +412,10 @@ object EscPosPrinterLan {
         return text.split('\n').flatMap { narrow(it.removeSuffix("\r")) }.joinToString("\n")
     }
 
+    private const val NOTE_PREFIX = "      * Nota: "
+    private val NOTE_MARGIN = " ".repeat(13)
+    private val DISH_LINE = Regex("^(\\d+) +(\\S.*?) +(\\$\\S+)$")
+    private val BIG_AMOUNT = Regex("^(Total:|Pago .*:|Cambio:) +(\\$\\S+)$")
     private const val NARROW = 32
     private const val WIDE = 48
     private val AMOUNT_COLUMN = Regex("^(.*?) {2,}(\\$\\S+|IMPORTE)$")

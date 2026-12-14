@@ -5,10 +5,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.puntodeventa.data.local.OrderEntity
+import com.example.puntodeventa.data.model.PrinterConfig
+import com.example.puntodeventa.data.model.TicketStyle
 import com.example.puntodeventa.data.printer.EscPosPrinterLan
 import com.example.puntodeventa.data.repository.OrderRepository
 import com.example.puntodeventa.data.repository.PrinterPreferencesRepository
 import com.example.puntodeventa.data.repository.TicketNumberRepository
+import com.example.puntodeventa.data.repository.TicketStyleRepository
 import com.example.puntodeventa.ui.stats.StatsViewModel
 import com.example.puntodeventa.ui.stats.TimeFilter
 import kotlinx.coroutines.Job
@@ -25,7 +28,8 @@ import kotlin.coroutines.cancellation.CancellationException
 class TicketHistoryViewModel(
     private val orderRepository: OrderRepository,
     private val printerPreferencesRepository: PrinterPreferencesRepository,
-    private val ticketNumbers: TicketNumberRepository? = null
+    private val ticketNumbers: TicketNumberRepository? = null,
+    private val ticketStyles: TicketStyleRepository? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TicketHistoryUiState())
@@ -35,6 +39,7 @@ class TicketHistoryViewModel(
 
     init {
         loadOrders(TimeFilter.TODAY)
+        loadStyle()
     }
 
     fun onFilterChange(filter: TimeFilter) {
@@ -81,6 +86,32 @@ class TicketHistoryViewModel(
         val end = state.customEndMillis
         if (start != null && end != null) loadOrdersWithRange(start, end) else loadOrders(state.selectedFilter)
         loadNextNumber()
+        loadStyle()
+    }
+
+    /** The preview uses the paper of the printer in use. */
+    private fun loadStyle() {
+        val printer = runCatching { printerPreferencesRepository.getPrinters().firstOrNull { it.isActive } }.getOrNull()
+        _uiState.update {
+            it.copy(ticketStyle = ticketStyles?.load() ?: TicketStyle(), paperSize = printer?.paperSize ?: it.paperSize)
+        }
+    }
+
+    /** Used from the next ticket on; the size also applies when an old one is printed again. */
+    fun saveStyle(style: TicketStyle) {
+        ticketStyles?.save(style)
+        loadStyle()
+        _uiState.update { it.copy(message = "Listo: así saldrán los tickets") }
+    }
+
+    /** Prints both tickets of a made-up order. Nothing is sold or saved. */
+    fun printSample(style: TicketStyle) {
+        val sample = SampleOrder(style)
+        print(SAMPLE_ID) { printer ->
+            EscPosPrinterLan.printOrder(
+                printer, sample.client, sample.kitchen.header, sample.kitchen.items, sample.kitchen.footer, style
+            )
+        }
     }
 
     /** The next ticket is 001 again. Past sales are kept. */
@@ -117,32 +148,39 @@ class TicketHistoryViewModel(
     }
 
     fun onReprintTicket(order: OrderEntity) {
-        if (_uiState.value.reprintingOrderId != null) return
-        val activePrinters = printerPreferencesRepository.getPrinters().filter { it.isActive }
-        if (activePrinters.isEmpty()) {
-            Log.w(TAG, "Reprint requested but no active printers are configured")
-            _uiState.update { it.copy(errorMessage = "No hay impresoras activas configuradas") }
-            return
-        }
         val ticketText = order.clientTicketText
         if (ticketText.isNullOrBlank()) {
             Log.w(TAG, "Reprint requested but clientTicketText is null/blank for order ${order.id}")
             return
         }
+        val size = _uiState.value.ticketStyle.clientSize
+        print(order.id) { printer ->
+            EscPosPrinterLan.printTicket(
+                ipAddress = printer.ipAddress,
+                ticketText = ticketText,
+                port = printer.port,
+                paperSize = printer.paperSize,
+                autoCut = printer.autoCut,
+                size = size
+            )
+        }
+    }
+
+    /** Sends one job to every active printer, one job at a time. */
+    private fun print(jobId: String, send: suspend (PrinterConfig) -> Unit) {
+        if (_uiState.value.reprintingOrderId != null) return
+        val activePrinters = printerPreferencesRepository.getPrinters().filter { it.isActive }
+        if (activePrinters.isEmpty()) {
+            Log.w(TAG, "Print requested but no active printers are configured")
+            _uiState.update { it.copy(errorMessage = "No hay impresoras activas configuradas") }
+            return
+        }
 
         // Marked before anything suspends, so more taps find it.
-        _uiState.update { it.copy(reprintingOrderId = order.id) }
+        _uiState.update { it.copy(reprintingOrderId = jobId) }
         viewModelScope.launch {
             try {
-                activePrinters.forEach { printer ->
-                    EscPosPrinterLan.printTicket(
-                        ipAddress = printer.ipAddress,
-                        ticketText = ticketText,
-                        port = printer.port,
-                        paperSize = printer.paperSize,
-                        autoCut = printer.autoCut
-                    )
-                }
+                activePrinters.forEach { send(it) }
                 _uiState.update { it.copy(message = "Ticket enviado a la impresora") }
             } catch (e: CancellationException) {
                 throw e
@@ -188,14 +226,16 @@ class TicketHistoryViewModel(
     class Factory(
         private val orderRepository: OrderRepository,
         private val printerPreferencesRepository: PrinterPreferencesRepository,
-        private val ticketNumbers: TicketNumberRepository? = null
+        private val ticketNumbers: TicketNumberRepository? = null,
+        private val ticketStyles: TicketStyleRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            TicketHistoryViewModel(orderRepository, printerPreferencesRepository, ticketNumbers) as T
+            TicketHistoryViewModel(orderRepository, printerPreferencesRepository, ticketNumbers, ticketStyles) as T
     }
 
     companion object {
         private const val TAG = "TicketHistoryVM"
+        private const val SAMPLE_ID = "sample"
     }
 }

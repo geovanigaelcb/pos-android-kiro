@@ -1,6 +1,7 @@
 package com.example.puntodeventa.ui.tickets
 
 import com.example.puntodeventa.data.local.OrderEntity
+import com.example.puntodeventa.data.model.TicketStyle
 import com.example.puntodeventa.ui.stats.TimeFilter
 
 data class TicketHistoryUiState(
@@ -13,5 +14,7 @@ data class TicketHistoryUiState(
     val customEndMillis: Long? = null,
     val showDateRangePicker: Boolean = false,
     val nextNumber: Int? = null,
-    val message: String? = null
+    val message: String? = null,
+    val ticketStyle: TicketStyle = TicketStyle(),
+    val paperSize: Int = 80
 )

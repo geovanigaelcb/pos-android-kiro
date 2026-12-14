@@ -23,10 +23,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -35,6 +35,8 @@ import com.example.puntodeventa.data.local.OrderEntity
 import com.example.puntodeventa.data.model.STATUS_NOT_PAID
 import com.example.puntodeventa.data.model.STATUS_PAID
 import com.example.puntodeventa.data.model.STATUS_PAY_LATER
+import com.example.puntodeventa.data.model.TicketSize
+import com.example.puntodeventa.data.printer.EscPosPrinterLan
 import com.example.puntodeventa.ui.common.AppDialog
 import com.example.puntodeventa.ui.common.DialogHeader
 import com.example.puntodeventa.ui.stats.StatsFormatters
@@ -118,9 +120,15 @@ fun TicketCard(
     }
 }
 
-/** The ticket as it comes out of the printer: white paper, fixed-width letters, big title. */
+/** The ticket as it comes out of the printer. */
 @Composable
-fun TicketPaperDialog(order: OrderEntity, onReprint: () -> Unit, onDismiss: () -> Unit) {
+fun TicketPaperDialog(
+    order: OrderEntity,
+    size: TicketSize,
+    paperSize: Int,
+    onReprint: () -> Unit,
+    onDismiss: () -> Unit
+) {
     AppDialog(onDismiss = onDismiss, wide = 520) {
         DialogHeader(
             icon = Icons.Rounded.Receipt,
@@ -132,15 +140,14 @@ fun TicketPaperDialog(order: OrderEntity, onReprint: () -> Unit, onDismiss: () -
             Modifier.fillMaxWidth().heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
             contentAlignment = Alignment.TopCenter
         ) {
-            Surface(shape = RoundedCornerShape(4.dp), color = Color.White, shadowElevation = 4.dp) {
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 20.dp)) {
-                    val text = order.clientTicketText
-                    if (text.isNullOrBlank()) {
-                        Text("Sin texto de ticket disponible", color = Color.Gray)
-                    } else {
-                        text.lines().forEach { line -> PaperLine(line) }
-                    }
+            val text = order.clientTicketText
+            if (text.isNullOrBlank()) {
+                Text("Sin texto de ticket disponible")
+            } else {
+                val rows = remember(text, size, paperSize) {
+                    paperRows(EscPosPrinterLan.clientTicket(text, paperSize, size))
                 }
+                TicketPaper(rows, paperSize, Modifier.padding(4.dp).fillMaxWidth())
             }
         }
         Button(
@@ -152,19 +159,4 @@ fun TicketPaperDialog(order: OrderEntity, onReprint: () -> Unit, onDismiss: () -
             Text("Imprimir otra vez", Modifier.padding(start = 8.dp))
         }
     }
-}
-
-@Composable
-private fun PaperLine(line: String) {
-    val title = line.trim() == "LOS TACOS"
-    val strong = line.startsWith("Ticket: ") || line.startsWith("Nombre: ") || line.startsWith("Total:")
-    Text(
-        text = if (title) line.trim() else line,
-        fontFamily = FontFamily.Monospace,
-        fontSize = if (title) 24.sp else 12.sp,
-        fontWeight = if (title || strong) FontWeight.Bold else FontWeight.Normal,
-        color = Color.Black,
-        softWrap = false,
-        modifier = if (title) Modifier.padding(bottom = 8.dp) else Modifier
-    )
 }
