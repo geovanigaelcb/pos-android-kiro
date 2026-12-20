@@ -7,10 +7,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -89,6 +91,7 @@ fun StatsScreen(
     val context = LocalContext.current
     var charging by remember { mutableStateOf<OrderEntity?>(null) }
     var showingAll by remember { mutableStateOf(false) }
+    var showingAllProducts by remember { mutableStateOf(false) }
 
     // SAF destination picker for the CSV report. A cancelled picker returns a null Uri.
     val exportLauncher = rememberLauncherForActivityResult(
@@ -180,8 +183,13 @@ fun StatsScreen(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatsCard(Modifier.weight(1f)) {
-                    CardTitle("Lo más vendido")
-                    TopProducts(uiState.topProducts)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CardTitle("Lo más vendido", Modifier.weight(1f))
+                        if (uiState.topProducts.size > TOP_SHOWN) {
+                            FilledTonalButton(onClick = { showingAllProducts = true }) { Text("Ver más") }
+                        }
+                    }
+                    TopProducts(uiState.topProducts.take(TOP_SHOWN), best = uiState.topProducts.firstBest())
                 }
                 StatsCard(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -195,8 +203,21 @@ fun StatsScreen(
                     RecentOrders(uiState.recentOrders, showDate = !oneDay)
                 }
             }
-            Box(Modifier.height(4.dp))
+            // The tablet's own buttons sit over the bottom of the screen: the last cards go above them.
+            Spacer(Modifier.navigationBarsPadding().height(24.dp))
         }
+    }
+
+    if (showingAllProducts) {
+        AllProductsDialog(
+            products = uiState.topProducts,
+            period = if (uiState.selectedFilter == TimeFilter.CUSTOM) {
+                StatsFormatters.formatRangeLabel(uiState.rangeStartMillis, uiState.rangeEndMillis)
+            } else {
+                uiState.selectedFilter.label
+            },
+            onDismiss = { showingAllProducts = false }
+        )
     }
 
     if (showingAll) {
@@ -405,36 +426,62 @@ private fun EmptyNote(text: String) {
     Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(vertical = 20.dp))
 }
 
+/** How many best sellers the card shows; the rest are behind "Ver más". */
+private const val TOP_SHOWN = 10
+
+private fun List<ProductSaleSummary>.firstBest() = maxOfOrNull { it.totalQuantity }?.coerceAtLeast(1) ?: 1
+
 /** Ranked by pieces sold, with a bar comparing each one with the best seller. */
 @Composable
-private fun TopProducts(products: List<ProductSaleSummary>) {
+private fun TopProducts(products: List<ProductSaleSummary>, best: Int) {
     if (products.isEmpty()) return EmptyNote("Sin datos para este periodo")
-    val best = products.maxOf { it.totalQuantity }.coerceAtLeast(1)
-    products.take(10).forEachIndexed { index, product ->
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    "${index + 1}. ${product.productName}",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    StatsFormatters.formatQuantitySold(product.totalQuantity),
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    StatsFormatters.formatCurrency(product.totalRevenue),
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(start = 10.dp)
-                )
+    products.forEachIndexed { index, product -> ProductRow(index + 1, product, best) }
+}
+
+/** Every product sold in the period, best seller first, in a list that scrolls. */
+@Composable
+private fun AllProductsDialog(products: List<ProductSaleSummary>, period: String, onDismiss: () -> Unit) {
+    val best = products.firstBest()
+    AppDialog(onDismiss = onDismiss, wide = 760) {
+        DialogHeader(
+            icon = Icons.Rounded.ShowChart,
+            title = "Lo más vendido",
+            subtitle = "$period · ${products.size} producto(s)",
+            onClose = onDismiss
+        )
+        LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            itemsIndexed(products, key = { _, it -> it.productName }) { index, product ->
+                ProductRow(index + 1, product, best)
             }
-            LinearProgressIndicator(
-                progress = { product.totalQuantity.toFloat() / best.toFloat() },
-                modifier = Modifier.fillMaxWidth().height(6.dp)
+        }
+    }
+}
+
+@Composable
+private fun ProductRow(rank: Int, product: ProductSaleSummary, best: Int) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "$rank. ${product.productName}",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                StatsFormatters.formatQuantitySold(product.totalQuantity),
+                fontSize = 12.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                StatsFormatters.formatCurrency(product.totalRevenue),
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = 10.dp)
             )
         }
+        LinearProgressIndicator(
+            progress = { product.totalQuantity.toFloat() / best.toFloat() },
+            modifier = Modifier.fillMaxWidth().height(6.dp)
+        )
     }
 }
 

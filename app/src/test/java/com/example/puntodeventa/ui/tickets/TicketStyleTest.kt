@@ -10,6 +10,7 @@ import com.example.puntodeventa.data.repository.TicketStyleRepository
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -110,5 +111,34 @@ class TicketStyleTest : StringSpec({
                 rows.all() shouldContain "Total:"
             }
         }
+    }
+
+    "the kitchen ticket can leave a line before the total and use its own signs" {
+        fun rowsOf(design: TicketDesign) = kitchen(TicketStyle(kitchen = design), 80).map { it.text.trim() }
+
+        val usual = rowsOf(TicketStyle().kitchen)
+        usual shouldContain "2 x Producto de ejemplo"
+        usual shouldContain "- Sin cebolla"
+        usual shouldContain "* con salsa aparte"
+        val total = usual.indexOfFirst { it.startsWith("Total:") }
+        usual[total - 1] shouldBe ""
+        usual[total - 2] shouldBe "3 x Refresco"
+
+        val together = rowsOf(TicketStyle().kitchen.copy(spaceBeforeTotal = false))
+        together[together.indexOfFirst { it.startsWith("Total:") } - 1] shouldBe "3 x Refresco"
+
+        val signs = rowsOf(TicketStyle().kitchen.copy(quantitySymbol = "", optionSymbol = ">", noteSymbol = "/"))
+        signs shouldContain "3 Refresco"
+        signs shouldContain "> Sin cebolla"
+        signs shouldContain "/ con salsa aparte"
+
+        // A sign left empty for an option or note still shows one, so it is not taken for a dish.
+        rowsOf(TicketStyle().kitchen.copy(optionSymbol = " ")) shouldContain "- Sin cebolla"
+        TicketStyle.symbol(" 1x2* ") shouldBe "x*"
+
+        val values = mutableMapOf<String, Any?>()
+        val style = TicketStyle(kitchen = TicketStyle().kitchen.copy(spaceBeforeTotal = false, quantitySymbol = "X", noteSymbol = "!!"))
+        TicketStyleRepository(prefs(values)).save(style)
+        TicketStyleRepository(prefs(values)).load() shouldBe style
     }
 })

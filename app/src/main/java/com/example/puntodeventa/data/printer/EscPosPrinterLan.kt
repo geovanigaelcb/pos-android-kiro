@@ -253,6 +253,7 @@ object EscPosPrinterLan {
         design: TicketDesign
     ): ByteArray = styled(fitToPaper(header, paperSize), design.nameSize, columnsOf(paperSize)) + NEW_LINE +
         kitchenItems(items, paperSize, design.bodySize) +
+        (if (design.spaceBeforeTotal) byteArrayOf(NEW_LINE) else byteArrayOf()) +
         styled(fitToPaper(footer.substringBefore('\n'), paperSize)) + NEW_LINE +
         ending(footer.substringAfter('\n', ""), paperSize, design.endSize)
 

@@ -23,16 +23,29 @@ data class TicketDesign(
     /** Dishes, and the amounts of the client ticket. */
     val bodySize: TicketSize = TicketSize.BIG,
     /** Thanks, phrase and last line. */
-    val endSize: TicketSize = TicketSize.NORMAL
+    val endSize: TicketSize = TicketSize.NORMAL,
+    /** Kitchen only: an empty line between the last dish and the total. */
+    val spaceBeforeTotal: Boolean = false,
+    /** Kitchen only: what goes between the quantity and the dish ("2 x Taco"). */
+    val quantitySymbol: String = "x",
+    /** Kitchen only: what goes before each option of a dish. */
+    val optionSymbol: String = "-",
+    /** Kitchen only: what goes before the notes of a dish. */
+    val noteSymbol: String = "*"
 )
 
 /** The client ticket and the kitchen one are set up separately. */
 data class TicketStyle(
     val client: TicketDesign = TicketDesign(),
-    val kitchen: TicketDesign = TicketDesign(showPhrase = false)
+    val kitchen: TicketDesign = TicketDesign(showPhrase = false, spaceBeforeTotal = true)
 ) {
     companion object {
         /** The narrowest paper has 32 columns. */
         const val MAX_TEXT = 32
+
+        /** A symbol is short, and never a digit, which is how a dish line is told apart. */
+        const val MAX_SYMBOL = 3
+
+        fun symbol(text: String): String = text.filterNot(Char::isDigit).trim().take(MAX_SYMBOL)
     }
 }

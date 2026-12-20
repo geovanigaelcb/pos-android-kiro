@@ -24,6 +24,10 @@ class TicketStyleRepository(private val prefs: SharedPreferences) {
                 .putString("${ticket}_name_size", design.nameSize.name)
                 .putString("${ticket}_end_size", design.endSize.name)
                 .putBoolean("${ticket}_phrase", design.showPhrase)
+                .putBoolean("${ticket}_space_total", design.spaceBeforeTotal)
+                .putString("${ticket}_quantity_symbol", design.quantitySymbol)
+                .putString("${ticket}_option_symbol", design.optionSymbol)
+                .putString("${ticket}_note_symbol", design.noteSymbol)
             for ((key, line) in listOf(NAME to design.businessName, THANKS to design.thanks, CLOSING to design.closing)) {
                 editor.putString("${ticket}_$key", line.text.trim()).putBoolean("${ticket}_${key}_show", line.show)
             }
@@ -44,7 +48,11 @@ class TicketStyleRepository(private val prefs: SharedPreferences) {
             showPhrase = flag("${ticket}_phrase", phrase),
             nameSize = size("${ticket}_name_size", usual.nameSize),
             bodySize = size("${ticket}_size", usual.bodySize),
-            endSize = size("${ticket}_end_size", usual.endSize)
+            endSize = size("${ticket}_end_size", usual.endSize),
+            spaceBeforeTotal = flag("${ticket}_space_total", usual.spaceBeforeTotal),
+            quantitySymbol = symbol("${ticket}_quantity_symbol", usual.quantitySymbol),
+            optionSymbol = symbol("${ticket}_option_symbol", usual.optionSymbol),
+            noteSymbol = symbol("${ticket}_note_symbol", usual.noteSymbol)
         )
     }
 
@@ -53,6 +61,9 @@ class TicketStyleRepository(private val prefs: SharedPreferences) {
 
     private fun flag(key: String, default: Boolean): Boolean =
         runCatching { prefs.getBoolean(key, default) }.getOrDefault(default)
+
+    private fun symbol(key: String, default: String): String =
+        text(key)?.let(TicketStyle::symbol) ?: default
 
     private fun size(key: String, default: TicketSize): TicketSize =
         TicketSize.entries.firstOrNull { it.name == text(key) } ?: default

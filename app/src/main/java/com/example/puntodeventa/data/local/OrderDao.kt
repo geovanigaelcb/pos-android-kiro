@@ -53,7 +53,6 @@ interface OrderDao {
         WHERE o.timestamp >= :start AND o.timestamp <= :end
         GROUP BY oi.productName
         ORDER BY totalQuantity DESC
-        LIMIT 50
     """)
     fun getTopProductsFlow(start: Long, end: Long): kotlinx.coroutines.flow.Flow<List<ProductSaleSummary>>
 

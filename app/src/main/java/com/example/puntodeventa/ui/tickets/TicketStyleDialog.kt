@@ -114,6 +114,26 @@ private fun DesignForm(design: TicketDesign, kitchen: Boolean, onChange: (Ticket
 
     SectionTitle(if (kitchen) "Productos" else "Productos y total")
     SizeChooser(design.bodySize) { onChange(design.copy(bodySize = it)) }
+    if (kitchen) {
+        Text("Símbolos (hasta 3, sin números). Ej: x  *  -  /  >  #")
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SymbolField("Cantidad", design.quantitySymbol, Modifier.weight(1f)) {
+                onChange(design.copy(quantitySymbol = it))
+            }
+            SymbolField("Opciones", design.optionSymbol, Modifier.weight(1f)) {
+                onChange(design.copy(optionSymbol = it))
+            }
+            SymbolField("Notas", design.noteSymbol, Modifier.weight(1f)) {
+                onChange(design.copy(noteSymbol = it))
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            ShowSwitch("Espacio antes del total", design.spaceBeforeTotal) {
+                onChange(design.copy(spaceBeforeTotal = it))
+            }
+            Text("Espacio antes del total")
+        }
+    }
 
     SectionTitle("Abajo")
     TicketLine("Agradecimiento", design.thanks) { onChange(design.copy(thanks = it)) }
@@ -156,6 +176,18 @@ private fun TicketLine(label: String, line: TicketText, onChange: (TicketText) -
             modifier = Modifier.weight(1f)
         )
     }
+}
+
+/** A short sign, like x, *, - or /. Up to three, and no numbers. */
+@Composable
+private fun SymbolField(label: String, value: String, modifier: Modifier, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onChange(it.filterNot(Char::isDigit).take(TicketStyle.MAX_SYMBOL)) },
+        label = { Text(label) },
+        singleLine = true,
+        modifier = modifier
+    )
 }
 
 @Composable

@@ -236,6 +236,10 @@ object TicketFormatter {
         headerSb.appendLine(SEPARATOR)
 
         val itemsSb = StringBuilder()
+        val quantitySymbol = symbolOf(design.quantitySymbol)
+        // Options and notes always start with a sign, so they are never read as a dish.
+        val optionSymbol = symbolOf(design.optionSymbol).ifEmpty { "-" }
+        val noteSymbol = symbolOf(design.noteSymbol).ifEmpty { "*" }
 
         // One entry per line, whole and unpadded: the printer wraps them for its paper width.
         for (item in items.map { it.printable() }) {
@@ -243,10 +247,10 @@ object TicketFormatter {
                 itemsSb.appendLine(SEPARATOR)
                 continue
             }
-            itemsSb.appendLine("${item.quantity} x ${item.productName}")
-            item.customizations.forEach { itemsSb.appendLine("- $it") }
+            itemsSb.appendLine(listOf(item.quantity.toString(), quantitySymbol, item.productName).joinWords())
+            item.customizations.forEach { itemsSb.appendLine("$optionSymbol $it") }
             val notes = item.extraNotes.trim()
-            if (notes.isNotEmpty()) itemsSb.appendLine("* $notes")
+            if (notes.isNotEmpty()) itemsSb.appendLine("$noteSymbol $notes")
         }
 
         val footerSb = StringBuilder()
@@ -344,6 +348,10 @@ object TicketFormatter {
 
         return sb.toString()
     }
+
+    private fun symbolOf(text: String) = TicketStyle.symbol(printable(text))
+
+    private fun List<String>.joinWords() = filter { it.isNotBlank() }.joinToString(" ")
 
     /** Thanks, phrase and last line, each one only if this ticket has it. */
     private fun StringBuilder.appendEnd(design: TicketDesign, ticketId: String, dateTime: String) {
