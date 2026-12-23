@@ -25,6 +25,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
@@ -208,6 +209,30 @@ fun ProductModal(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
+                // First of all, because the buttons are only shortcuts. (spec 30, Req 1.2)
+                if (product.sellsParts) {
+                    OutlinedTextField(
+                        value = typedQuantity,
+                        onValueChange = { text ->
+                            typedQuantity = text.take(9)
+                            parseParts(typedQuantity)?.let { quantity = it }
+                        },
+                        label = { Text("Escribe tú cuánto le das") },
+                        placeholder = { Text("0.10, 1/8, 2.5…") },
+                        // Not an error while it is half written, like "0." or "1/".
+                        supportingText = {
+                            Text(
+                                if (quantityFits) "${quantityLabel(quantity)} × ${money(totalPrice / quantity)} = ${money(totalPrice)}"
+                                else "Con punto o con fracción: 0.10 o 1/8",
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        },
+                        textStyle = LocalTextStyle.current.copy(fontSize = 24.sp, fontWeight = FontWeight.Bold),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.Center,
@@ -239,20 +264,6 @@ fun ProductModal(
                             Text(quantityLabel(number), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
                     }
-                }
-                if (product.sellsParts) {
-                    OutlinedTextField(
-                        value = typedQuantity,
-                        onValueChange = { text ->
-                            typedQuantity = text.take(9)
-                            parseParts(text)?.let { quantity = it }
-                        },
-                        label = { Text("Otra cantidad (ej. 0.5, 1/2 o 1 1/2)") },
-                        isError = !quantityFits,
-                        supportingText = if (quantityFits) null else ({ Text("Escríbela así: 0.5 o 1/2") }),
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp),

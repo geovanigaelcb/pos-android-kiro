@@ -5,6 +5,7 @@ Contexto: el usuario ahora también vende material. Un viaje de cemento cuesta $
 ## Req 1 — Vender por partes
 - **1.1** Cada producto tiene un interruptor "Se puede vender por partes". Viene apagado.
 - **1.2** Encendido, al vender se elige 1/4, 1/3, 1/2, 3/4, o se escribe la cantidad: `0.5`, `1/2`, `1 1/2`, `2.75`.
+  Escribir la cantidad es lo primero que se ve y acepta cualquiera (`0.10`, `1/8`); los botones son atajos.
 - **1.3** El precio se calcula solo: medio viaje de $3000 son $1500. Los extras y promociones también van en proporción.
 - **1.4** El inventario, la ganancia y Estadísticas cuentan la parte vendida, no uno completo.
 - **1.5** La cantidad se lee igual en pantalla, ticket y comanda: `1/2`, `1 1/2`, `2.75`.

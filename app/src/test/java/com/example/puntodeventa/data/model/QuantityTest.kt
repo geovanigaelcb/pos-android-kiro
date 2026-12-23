@@ -29,6 +29,16 @@ class QuantityTest : StringSpec({
         calculateItemTotal(3000.0, listOf(200.0), parseParts("1 1/2")!!) shouldBe 4800.0
     }
 
+    "any amount can be written, not only the buttons" {
+        calculateItemTotal(3000.0, emptyList(), parseParts("0.10")!!) shouldBe 300.0
+        calculateItemTotal(3000.0, emptyList(), parseParts("1/10")!!) shouldBe 300.0
+        calculateItemTotal(3000.0, emptyList(), parseParts("1/8")!!) shouldBe 375.0
+        calculateItemTotal(3000.0, emptyList(), parseParts("0.05")!!) shouldBe 150.0
+        quantityLabel(parseParts("0.10")!!) shouldBe "0.1"
+        quantityLabel(parseParts("1/8")!!) shouldBe "1/8"
+        quantityLabel(parseParts("2 5/8")!!) shouldBe "2 5/8"
+    }
+
     "a quantity is read however it is written" {
         parseParts(" 0,25 ") shouldBe 0.25
         parseParts("2.75") shouldBe 2.75

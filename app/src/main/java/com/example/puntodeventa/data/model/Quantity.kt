@@ -10,7 +10,7 @@ const val MAX_QUANTITY_SOLD = 999.0
 private const val SAME = 1e-6
 
 /** The parts people name; any other is written with decimals. */
-private val PARTS = listOf(1 to 4, 1 to 3, 1 to 2, 2 to 3, 3 to 4)
+private val PARTS = listOf(1 to 8, 1 to 4, 1 to 3, 3 to 8, 1 to 2, 5 to 8, 2 to 3, 3 to 4, 7 to 8)
 
 /** How much was sold, the way people say it: 2, "1/2", "1 1/2", 2.75 as "2 3/4", 0.35. (spec 30, Req 1.5) */
 fun quantityLabel(quantity: Double): String {
