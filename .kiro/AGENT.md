@@ -265,7 +265,7 @@ renumerar, mover ni borrar specs.**
 | 26 | `26_promotions_and_service` | **4/4 ✅** | Promociones automáticas, descuento manual y comer aquí / llevar / domicilio opcional. |
 | 27 | `27_low_stock_extras_profit` | **4/4 ✅** | Aviso "casi se acaba", extras que gastan inventario, costos y ganancia real. |
 | 28 | `28_print_options` | **4/4 ✅** | Con o sin ticket, qué tickets salen y qué hacer si la impresora no responde (`SaleOptionsRepository.printing`). |
-| 29 | `29_more_units` | **3/3 ✅** | Metro cúbico, docena, galón, onza líquida y metro vienen de fábrica (`StockUnit.entries`). |
+| 29 | `29_more_units` | **3/3 ✅** | Metro cúbico, docena, galón, onza líquida, metro y tonelada vienen de fábrica (`StockUnit.entries`). |
 | 30 | `30_fractions_and_line_payments` | **7/7 ✅** | Vender por partes (`products.sellsParts`, cantidades `Double`, `data/model/Quantity.kt`), liquidar un producto (`order_items.paid`, `payments.concept`), agregar a un pedido con la pantalla de Vender e icono de Productos (`ProductsIcon`). |
 
 ### Trabajo sin spec (después de la 19)

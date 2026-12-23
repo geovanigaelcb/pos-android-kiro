@@ -137,6 +137,11 @@ class InventoryTest : StringSpec({
 
     "the new units convert into the ones people already use" {
         StockUnit.CUBIC_METER.convert(2.0, StockUnit.LITER) shouldBe 2000.0
+        StockUnit.TON.convert(1.5, StockUnit.KILO) shouldBe 1500.0
+        StockUnit.KILO.convert(50.0, StockUnit.TON) shouldBe 0.05
+        StockUnit.parse("Tonelada") shouldBe StockUnit.TON
+        StockUnit.TON.small shouldBe StockUnit.KILO
+        StockUnit.TON.bought shouldBe StockUnit.TON
         StockUnit.DOZEN.convert(3.0, StockUnit.PIECE) shouldBe 36.0
         StockUnit.GALLON.convert(1.0, StockUnit.LITER)!! shouldBe (3.785 plusOrMinus 0.001)
         StockUnit.FLUID_OUNCE.convert(8.0, StockUnit.MILLILITER)!! shouldBe (236.588 plusOrMinus 0.001)

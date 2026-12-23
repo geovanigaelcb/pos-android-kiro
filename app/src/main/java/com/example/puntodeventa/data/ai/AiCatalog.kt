@@ -94,7 +94,7 @@ object AiCatalogProtocol {
           {"mode":"product","unit":"pieza","stock":24,"perSale":1} cuando se cuenta el producto tal cual (refrescos);
           {"mode":"recipe","supplies":[{"name":"Carne","unit":"g","amount":100}]} cuando cada venta gasta ingredientes;
           {"mode":"none"} para dejar de llevarlo. En una receta devuelve siempre todos sus ingredientes.
-          Unidades: pieza, kg, g, L, ml, oz (onza líquida), gal, m³, m (metro), docena, paquete, caja, bolsa. También sirven las "Medidas propias".
+          Unidades: pieza, kg, g, ton (tonelada), L, ml, oz (onza líquida), gal, m³, m (metro), docena, paquete, caja, bolsa. También sirven las "Medidas propias".
           Usa el nombre exacto de los "Ingredientes existentes"
           cuando sea el mismo. No inventes existencias ni cantidades: si no se dicen, usa null.
     """.trimIndent()

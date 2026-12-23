@@ -25,12 +25,13 @@ data class StockUnit(
     /** What a single serving is usually measured in: grams for kilos, pieces for a dozen. */
     val small: StockUnit
         get() = if (id == CUBIC_METER.id) LITER
+        else if (id == TON.id) KILO
         else entries.filter { it.measure == measure }.minByOrNull { it.size } ?: this
 
     /** What a new supply is counted in when a recipe spends it in this unit: grams are bought by the kilo. */
     val bought: StockUnit
         get() = when {
-            isCustom || id == CUBIC_METER.id -> this
+            isCustom || id == CUBIC_METER.id || id == TON.id -> this
             measure == KILO.measure -> KILO
             measure == LITER.measure -> LITER
             measure == PIECE.measure -> PIECE
@@ -40,6 +41,7 @@ data class StockUnit(
     companion object {
         val PIECE = StockUnit("PIECE", "Piezas", "pza", "piece", 1.0)
         val KILO = StockUnit("KILO", "Kilos", "kg", "weight", 1000.0)
+        val TON = StockUnit("TON", "Toneladas", "ton", "weight", 1_000_000.0, "1000 kg")
         val GRAM = StockUnit("GRAM", "Gramos", "g", "weight", 1.0)
         val LITER = StockUnit("LITER", "Litros", "L", "volume", 1000.0)
         val MILLILITER = StockUnit("MILLILITER", "Mililitros", "ml", "volume", 1.0)
@@ -56,7 +58,7 @@ data class StockUnit(
 
         /** The ones that come with the app. */
         val entries = listOf(
-            PIECE, DOZEN, KILO, GRAM, LITER, MILLILITER, FLUID_OUNCE, GALLON, CUBIC_METER, METER, PACK, BOX, BAG
+            PIECE, DOZEN, KILO, GRAM, TON, LITER, MILLILITER, FLUID_OUNCE, GALLON, CUBIC_METER, METER, PACK, BOX, BAG
         )
 
         /** Those of the app and the user's [own], which win when both have the same name. (spec 29, Req 1.3) */
@@ -92,6 +94,7 @@ data class StockUnit(
             "PIECE" to setOf("pz", "pzas", "pzs", "unidad", "unidades"),
             "KILO" to setOf("kgs", "kilogramo", "kilogramos"),
             "GRAM" to setOf("gr", "grs", "gs"),
+            "TON" to setOf("tons", "tn", "t"),
             "LITER" to setOf("lt", "lts"),
             "MILLILITER" to setOf("mls"),
             "PACK" to setOf("paqs"),

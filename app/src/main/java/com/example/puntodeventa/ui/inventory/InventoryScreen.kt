@@ -133,7 +133,7 @@ fun InventoryScreen(viewModel: InventoryViewModel) {
             when (tab) {
                 Tab.PRODUCTS -> "Lo que vendes. Toca «Contar» para que la caja avise cuántos quedan."
                 Tab.SUPPLIES -> "Lo que compras para preparar, como carne o tortillas."
-                Tab.UNITS -> "Cómo cuentas las cosas. Si falta una, como cubeta o docena, créala aquí."
+                Tab.UNITS -> "Cómo cuentas las cosas. Si falta una, como cubeta o bulto, créala aquí."
             },
             color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp)
