@@ -213,9 +213,9 @@ class InventoryRepository(private val database: AppDatabase) {
     private fun newId() = UUID.randomUUID().toString()
 
     companion object {
-        internal fun unitsOf(own: List<StockUnitEntity>): List<StockUnit> = StockUnit.entries + own.map { row ->
+        internal fun unitsOf(own: List<StockUnitEntity>): List<StockUnit> = StockUnit.with(own.map { row ->
             StockUnit.custom(row.id, row.name, row.baseUnit?.let { StockUnit.of(it) }, row.amount)
-        }
+        })
 
         internal fun draftOf(uses: List<UseRow>, units: List<StockUnit> = StockUnit.entries): InventoryDraft {
             val own = uses.firstOrNull { it.own }

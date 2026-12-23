@@ -354,7 +354,8 @@ private fun UnitCard(unit: StockUnit, onDelete: () -> Unit) {
                 Text(unit.label, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 Text(
                     when {
-                        unit.equals != null -> "1 ${unit.label} = ${unit.equals}"
+                        unit.equals != null && unit.isCustom -> "1 ${unit.label} = ${unit.equals}"
+                        unit.equals != null -> "1 ${unit.short} = ${unit.equals}"
                         unit.isCustom -> "Tuya · no se convierte"
                         else -> "Viene con la app"
                     },

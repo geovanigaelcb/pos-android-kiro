@@ -51,7 +51,7 @@ internal fun UnitChooser(
         shown.forEach { unit -> FilterChip(unit.id == selected.id, { onSelected(unit) }, { Text(unit.label) }) }
         AssistChip(onClick = { creating = true }, label = { Text("+ Otra medida") })
     }
-    selected.equals?.let { Hint("1 ${selected.label} = $it") }
+    selected.equals?.let { Hint("${selected.label}: 1 = $it") }
     if (creating) {
         NewUnitDialog(shown, { creating = false }) {
             onNewUnit(it)
@@ -105,7 +105,7 @@ internal fun NewUnitDialog(units: List<StockUnit>, onDismiss: () -> Unit, onCrea
         OutlinedTextField(
             value = name,
             onValueChange = { name = it.take(30) },
-            label = { Text("¿Cómo se llama? (ej. Cubeta, Docena, Caja de 24)") },
+            label = { Text("¿Cómo se llama? (ej. Cubeta, Costal, Caja de 24)") },
             singleLine = true,
             isError = taken,
             supportingText = if (taken) ({ Text("Esa medida ya existe") }) else null,

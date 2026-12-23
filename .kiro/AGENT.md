@@ -1,7 +1,7 @@
 # AGENT.md — PuntoDeVenta
 
 > **Mapa de contexto maestro.** Este archivo describe el estado **real** del proyecto (no el planificado).
-> Última actualización: 2026-12-22 · Rama: `master` · Specs indexadas: 30 · Specs completas: 29/30
+> Última actualización: 2026-12-22 · Rama: `master` · Specs indexadas: 31 · Specs completas: 30/31
 > **Reglas de trabajo:** ver [`CLAUDE.md`](../CLAUDE.md). Lo hecho sin spec propia está en §3, "Trabajo sin spec".
 > Estado local: soporte **multiimpresora LAN + discovery** implementado; **dashboard de estadísticas enterprise** con gráfica de ventas interactiva, indicadores de comparación vs periodo anterior, desglose por método de pago y exportación CSV — entregado y pushed a `main` y `master`.
 
@@ -265,6 +265,7 @@ renumerar, mover ni borrar specs.**
 | 26 | `26_promotions_and_service` | **4/4 ✅** | Promociones automáticas, descuento manual y comer aquí / llevar / domicilio opcional. |
 | 27 | `27_low_stock_extras_profit` | **4/4 ✅** | Aviso "casi se acaba", extras que gastan inventario, costos y ganancia real. |
 | 28 | `28_print_options` | **4/4 ✅** | Con o sin ticket, qué tickets salen y qué hacer si la impresora no responde (`SaleOptionsRepository.printing`). |
+| 29 | `29_more_units` | **3/3 ✅** | Metro cúbico, docena, galón, onza líquida y metro vienen de fábrica (`StockUnit.entries`). |
 
 ### Trabajo sin spec (después de la 19)
 

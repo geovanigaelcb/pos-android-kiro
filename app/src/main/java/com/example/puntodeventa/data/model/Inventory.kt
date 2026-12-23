@@ -13,7 +13,7 @@ data class StockUnit(
     val short: String,
     val measure: String,
     val size: Double,
-    /** What one of a user's own unit equals, "19 L", when it equals something. */
+    /** What one of them equals, "19 L", when it is worth telling. */
     val equals: String? = null
 ) {
     val isCustom: Boolean get() = entries.none { it.id == id }
@@ -23,7 +23,19 @@ data class StockUnit(
         if (measure == other.measure) amount * size / other.size else null
 
     /** What a single serving is usually measured in: grams for kilos, pieces for a dozen. */
-    val small: StockUnit get() = entries.filter { it.measure == measure }.minByOrNull { it.size } ?: this
+    val small: StockUnit
+        get() = if (id == CUBIC_METER.id) LITER
+        else entries.filter { it.measure == measure }.minByOrNull { it.size } ?: this
+
+    /** What a new supply is counted in when a recipe spends it in this unit: grams are bought by the kilo. */
+    val bought: StockUnit
+        get() = when {
+            isCustom || id == CUBIC_METER.id -> this
+            measure == KILO.measure -> KILO
+            measure == LITER.measure -> LITER
+            measure == PIECE.measure -> PIECE
+            else -> this
+        }
 
     companion object {
         val PIECE = StockUnit("PIECE", "Piezas", "pza", "piece", 1.0)
@@ -35,8 +47,23 @@ data class StockUnit(
         val BOX = StockUnit("BOX", "Cajas", "caja", "box", 1.0)
         val BAG = StockUnit("BAG", "Bolsas", "bolsa", "bag", 1.0)
 
+        // (spec 29, Req 1)
+        val CUBIC_METER = StockUnit("CUBIC_METER", "Metros cúbicos", "m³", "volume", 1_000_000.0, "1000 L")
+        val DOZEN = StockUnit("DOZEN", "Docenas", "docena", "piece", 12.0, "12 pza")
+        val GALLON = StockUnit("GALLON", "Galones", "gal", "volume", 3785.411784, "3.785 L")
+        val FLUID_OUNCE = StockUnit("FLUID_OUNCE", "Onzas líquidas", "oz", "volume", 29.5735295625, "29.574 ml")
+        val METER = StockUnit("METER", "Metros", "m", "length", 1.0)
+
         /** The ones that come with the app. */
-        val entries = listOf(PIECE, KILO, GRAM, LITER, MILLILITER, PACK, BOX, BAG)
+        val entries = listOf(
+            PIECE, DOZEN, KILO, GRAM, LITER, MILLILITER, FLUID_OUNCE, GALLON, CUBIC_METER, METER, PACK, BOX, BAG
+        )
+
+        /** Those of the app and the user's [own], which win when both have the same name. (spec 29, Req 1.3) */
+        fun with(own: List<StockUnit>): List<StockUnit> {
+            val replaced = own.mapNotNull { parse(it.label)?.id }.toSet()
+            return entries.filter { it.id !in replaced } + own
+        }
 
         /** One of the user's own: [amount] of [base], or something of its own when there is no base. */
         fun custom(id: String, name: String, base: StockUnit?, amount: Double): StockUnit {
@@ -67,7 +94,12 @@ data class StockUnit(
             "GRAM" to setOf("gr", "grs", "gs"),
             "LITER" to setOf("lt", "lts"),
             "MILLILITER" to setOf("mls"),
-            "PACK" to setOf("paqs")
+            "PACK" to setOf("paqs"),
+            "CUBIC_METER" to setOf("m3", "mts3", "metro cúbico", "metro cubico", "metros cubicos"),
+            "DOZEN" to setOf("doc", "dz"),
+            "GALLON" to setOf("galón", "galon", "gals"),
+            "FLUID_OUNCE" to setOf("onza", "onzas", "fl oz", "onza líquida", "onza liquida", "onzas liquidas"),
+            "METER" to setOf("mt", "mts")
         )
     }
 }

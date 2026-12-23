@@ -5,7 +5,6 @@ import com.example.puntodeventa.data.model.StockMode
 import com.example.puntodeventa.data.model.StockUnit
 import com.example.puntodeventa.data.model.Pantry
 import com.example.puntodeventa.data.model.SupplyUse
-import com.example.puntodeventa.data.model.compatibleWith
 import com.example.puntodeventa.data.model.parseQuantity
 import com.example.puntodeventa.data.model.quantityText
 
@@ -90,7 +89,7 @@ private fun mergeInventory(base: InventoryDraft, change: AiInventory?, pantry: P
                 val counted = known?.unit
                     ?: base.uses.firstOrNull { nameKey(it.name) == nameKey(supply.name) }?.unit
                     // Bought by the kilo or the liter, spent by the gram or the milliliter.
-                    ?: typed?.let { unit -> if (unit.isCustom) unit else StockUnit.entries.compatibleWith(unit).maxBy { it.size } }
+                    ?: typed?.bought
                     ?: StockUnit.PIECE
                 val fits = typed == null || typed.measure == counted.measure
                 SupplyUse(

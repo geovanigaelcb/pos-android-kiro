@@ -34,7 +34,13 @@ class InventoryTest : StringSpec({
             "Pieza" to StockUnit.PIECE, "PZA" to StockUnit.PIECE, "L" to StockUnit.LITER, "litros" to StockUnit.LITER,
             "ml" to StockUnit.MILLILITER, "caja" to StockUnit.BOX, "bolsas" to StockUnit.BAG, "paquete" to StockUnit.PACK
         )) StockUnit.parse(text) shouldBe unit
-        StockUnit.parse("docena") shouldBe null
+        for ((text, unit) in listOf(
+            "m3" to StockUnit.CUBIC_METER, "m³" to StockUnit.CUBIC_METER, "Metro cúbico" to StockUnit.CUBIC_METER,
+            "metros cubicos" to StockUnit.CUBIC_METER, "metros" to StockUnit.METER, "m" to StockUnit.METER,
+            "docena" to StockUnit.DOZEN, "galón" to StockUnit.GALLON, "galones" to StockUnit.GALLON,
+            "oz" to StockUnit.FLUID_OUNCE, "onzas" to StockUnit.FLUID_OUNCE
+        )) StockUnit.parse(text) shouldBe unit
+        StockUnit.parse("costal") shouldBe null
         StockUnit.parse(null) shouldBe null
     }
 
@@ -114,7 +120,7 @@ class InventoryTest : StringSpec({
     val bucket = StockUnit.custom("u1", "Cubeta", StockUnit.LITER, 19.0)
     val dozen = StockUnit.custom("u2", "Docena", StockUnit.PIECE, 12.0)
     val cube = StockUnit.custom("u3", "Pieza cúbica", null, 1.0)
-    val units = StockUnit.entries + listOf(bucket, dozen, cube)
+    val units = StockUnit.with(listOf(bucket, dozen, cube))
 
     "a unit of the user converts into the ones it equals" {
         bucket.convert(2.0, StockUnit.LITER) shouldBe 38.0
@@ -122,7 +128,41 @@ class InventoryTest : StringSpec({
         dozen.convert(2.0, StockUnit.PIECE) shouldBe 24.0
         bucket.convert(1.0, StockUnit.KILO) shouldBe null
         bucket.equals shouldBe "19 L"
-        units.compatibleWith(StockUnit.LITER) shouldBe listOf(StockUnit.LITER, StockUnit.MILLILITER, bucket)
+        units.compatibleWith(StockUnit.LITER) shouldBe listOf(
+            StockUnit.LITER, StockUnit.MILLILITER, StockUnit.FLUID_OUNCE, StockUnit.GALLON, StockUnit.CUBIC_METER, bucket
+        )
+    }
+
+    // ── Cubic meter and four more (spec 29) ─────────────────────────────────
+
+    "the new units convert into the ones people already use" {
+        StockUnit.CUBIC_METER.convert(2.0, StockUnit.LITER) shouldBe 2000.0
+        StockUnit.DOZEN.convert(3.0, StockUnit.PIECE) shouldBe 36.0
+        StockUnit.GALLON.convert(1.0, StockUnit.LITER)!! shouldBe (3.785 plusOrMinus 0.001)
+        StockUnit.FLUID_OUNCE.convert(8.0, StockUnit.MILLILITER)!! shouldBe (236.588 plusOrMinus 0.001)
+        StockUnit.METER.convert(1.0, StockUnit.CUBIC_METER) shouldBe null
+        readableAmount(0.05, StockUnit.CUBIC_METER).let { (amount, unit) ->
+            amount shouldBe (50.0 plusOrMinus 1e-9)
+            unit shouldBe StockUnit.LITER
+        }
+    }
+
+    "a unit the user already had with the same name is not shown twice" {
+        units.filter { it.label.startsWith("Docena") } shouldBe listOf(dozen)
+        StockUnit.with(emptyList()) shouldBe StockUnit.entries
+        // Something already counted in the one of the app is still understood.
+        StockUnit.of("DOZEN", units) shouldBe StockUnit.DOZEN
+    }
+
+    "the AI still buys milk by the liter and eggs by the piece" {
+        val answer = AiProduct(category = "Café", name = "Latte", price = 50.0, inventory = AiInventory(
+            "recipe", supplies = listOf(AiSupply("Leche", "oz", 8.0), AiSupply("Huevo", "docena", 1.0))
+        ))
+        val (milk, egg) = applyChanges(emptyList(), emptyList(), listOf(answer)).single().inventory.uses
+        milk.unit shouldBe StockUnit.LITER
+        milk.amount!! shouldBe (0.2366 plusOrMinus 0.0001)
+        egg.unit shouldBe StockUnit.PIECE
+        egg.amount shouldBe 12.0
     }
 
     "a unit that equals nothing only goes with itself" {
