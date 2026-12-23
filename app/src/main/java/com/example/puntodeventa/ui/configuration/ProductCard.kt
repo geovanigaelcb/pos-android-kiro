@@ -1,5 +1,6 @@
 package com.example.puntodeventa.ui.configuration
 
+import com.example.puntodeventa.ui.common.EmojiText
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material.icons.rounded.MoreVert
@@ -49,7 +50,7 @@ fun ProductCard(
     ) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(product.emoji, fontSize = 40.sp, modifier = Modifier.padding(end = 12.dp))
+                EmojiText(product.emoji, fontSize = 40.sp, modifier = Modifier.padding(end = 12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         text = product.name,

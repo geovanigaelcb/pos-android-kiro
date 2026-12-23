@@ -1,5 +1,7 @@
 package com.example.puntodeventa.ui.pos
 
+import com.example.puntodeventa.data.model.Gives
+import com.example.puntodeventa.ui.common.EmojiText
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -53,7 +55,8 @@ fun ProductGrid(
     modifier: Modifier = Modifier,
     cartQuantities: Map<String, Double> = emptyMap(),
     stockLeft: Map<String, Double> = emptyMap(),
-    lowStock: Set<String> = emptySet()
+    lowStock: Set<String> = emptySet(),
+    gives: Map<String, Gives> = emptyMap()
 ) {
     if (products.isEmpty()) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -76,25 +79,25 @@ fun ProductGrid(
                 val inCart = cartQuantities[product.id] ?: 0.0
                 // Half of one is only something left when half of one can be sold.
                 val left = stockLeft[product.id]?.minus(inCart)?.let { if (product.sellsParts) it else floor(it + NOTHING_LEFT) }
-                ProductCard(product, inCart, left, product.id in lowStock) { onProductTapped(product) }
+                ProductCard(product, inCart, left, product.id in lowStock, gives[product.id]) { onProductTapped(product) }
             }
         }
     }
 }
 
 @Composable
-private fun ProductCard(product: Product, inCart: Double, left: Double?, low: Boolean, onClick: () -> Unit) {
+private fun ProductCard(product: Product, inCart: Double, left: Double?, low: Boolean, gives: Gives?, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         border = if (inCart > 0) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
         elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-        modifier = Modifier.fillMaxWidth().height(196.dp)
+        modifier = Modifier.fillMaxWidth().height(216.dp)
     ) {
         Box(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().padding(14.dp)) {
-                Text(
+                EmojiText(
                     text = product.emoji,
                     fontSize = 52.sp,
                     textAlign = TextAlign.Center,
@@ -109,6 +112,17 @@ private fun ProductCard(product: Product, inCart: Double, left: Double?, low: Bo
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(top = 4.dp)
                 )
+                // (spec 31, Req 1.3)
+                if (gives != null) {
+                    Text(
+                        gives.text(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 // Only a warning: it can still be sold. (spec 21, Req 2.2, 2.3)
                 if (left != null) {
                     Text(

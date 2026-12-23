@@ -1,5 +1,6 @@
 package com.example.puntodeventa.ui.ai
 
+import com.example.puntodeventa.ui.common.EmojiText
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -277,7 +278,7 @@ private fun ProductReview(draft: DraftProduct, pantry: Pantry, onNewUnit: (NewUn
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = draft.include, onCheckedChange = { onChange(draft.copy(include = it)) })
-                Text(
+                EmojiText(
                     if (draft.deletesCategory) "Categoría ${draft.category} y todos sus productos (se eliminará)"
                     else "${draft.emoji} ${draft.name} (se eliminará)",
                     style = MaterialTheme.typography.titleMedium,
@@ -295,7 +296,7 @@ private fun ProductReview(draft: DraftProduct, pantry: Pantry, onNewUnit: (NewUn
                     enabled = !draft.alreadyExists,
                     onCheckedChange = { onChange(draft.copy(include = it)) }
                 )
-                Text(
+                EmojiText(
                     "${draft.emoji} ${draft.name}" + when {
                         draft.existingId != null -> " (se modificará)"
                         draft.alreadyExists -> " (ya existe)"

@@ -1,5 +1,6 @@
 package com.example.puntodeventa.ui.pos
 
+import com.example.puntodeventa.data.model.Gives
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material.icons.rounded.Person
@@ -121,6 +122,7 @@ fun CheckoutPanel(
     onSkipPromotion: (String) -> Unit = {},
     /** Runs the action, after the password if discounts need it. */
     requestDiscount: (() -> Unit) -> Unit = { it() },
+    gives: Map<String, Gives> = emptyMap(),
     printing: PrintOptions = PrintOptions(),
     onConfirmWithoutTicket: () -> Unit = {}
 ) {
@@ -174,6 +176,7 @@ fun CheckoutPanel(
                     onDiscount = { requestDiscount { discounting = true } },
                     onRemoveDiscount = { onDiscount(null) },
                     onSkipPromotion = onSkipPromotion,
+                    gives = gives,
                     modifier = Modifier.width(300.dp)
                 )
 
@@ -409,6 +412,7 @@ private fun OrderSummary(
     onDiscount: () -> Unit,
     onRemoveDiscount: () -> Unit,
     onSkipPromotion: (String) -> Unit,
+    gives: Map<String, Gives>,
     modifier: Modifier
 ) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxSize()) {
@@ -417,6 +421,7 @@ private fun OrderSummary(
                 items(cartItems.filterNot { it.isDivider }, key = { it.id }) { item ->
                     CartLine(
                         item = item,
+                        gives = gives[item.productId],
                         onRemove = { onRemoveItem(item.id) },
                         onEdit = { onEditItem(item) },
                         onChangeQuantity = { onChangeQuantity(item.id, it) },

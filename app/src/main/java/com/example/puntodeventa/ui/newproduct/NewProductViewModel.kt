@@ -1,5 +1,7 @@
 package com.example.puntodeventa.ui.newproduct
 
+import com.example.puntodeventa.data.model.parseQuantity
+import com.example.puntodeventa.data.model.StockUnit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -76,6 +78,9 @@ data class NewProductUiState(
     val costText: String = "",
     /** (spec 30, Req 1.1) */
     val sellsParts: Boolean = false,
+    /** What one of it is; blank when it is not told. (spec 31, Req 1.1) */
+    val givesText: String = "",
+    val givesUnit: String = StockUnit.PIECE.id,
 
     // ── Emoji picker ──────────────────────────────────────────────────────────
     val emojiPickerExpanded: Boolean = false,
@@ -219,6 +224,10 @@ class NewProductViewModel(
     }
 
     fun updateCostText(newText: String) = _uiState.update { it.copy(costText = sanitizePriceInput(newText)) }
+
+    fun updateGives(text: String) = _uiState.update { it.copy(givesText = text) }
+
+    fun setGivesUnit(unit: StockUnit) = _uiState.update { it.copy(givesUnit = unit.id) }
 
     fun setSellsParts(value: Boolean) = _uiState.update { it.copy(sellsParts = value) }
 
@@ -436,6 +445,8 @@ class NewProductViewModel(
                 priceText         = plainPrice(product.basePrice),
                 costText          = product.cost?.let(::plainPrice).orEmpty(),
                 sellsParts        = product.sellsParts,
+                givesText         = product.givesAmount?.let(::quantityText).orEmpty(),
+                givesUnit         = product.givesUnit ?: StockUnit.PIECE.id,
                 selectedCategory  = matchingCategory,
                 isSaving          = false,
                 saveResult        = null,
@@ -553,6 +564,8 @@ class NewProductViewModel(
             return
         }
 
+        val gives = parseQuantity(s.givesText)?.takeIf { it > 0 }
+
         // No validation errors — start the save transaction (Req 9.2)
         _uiState.update { it.copy(isSaving = true) }
 
@@ -582,6 +595,8 @@ class NewProductViewModel(
                                 basePrice   = basePrice,
                                 cost        = s.costText.toDoubleOrNull(),
                                 sellsParts  = s.sellsParts,
+                                givesAmount = gives,
+                                givesUnit   = s.givesUnit.takeIf { gives != null },
                                 isActive    = editIsActive,
                                 categoryId  = s.selectedCategory!!.id
                             )
@@ -626,6 +641,8 @@ class NewProductViewModel(
                                 basePrice   = basePrice,
                                 cost        = s.costText.toDoubleOrNull(),
                                 sellsParts  = s.sellsParts,
+                                givesAmount = gives,
+                                givesUnit   = s.givesUnit.takeIf { gives != null },
                                 isActive    = true,
                                 categoryId  = s.selectedCategory!!.id
                             )

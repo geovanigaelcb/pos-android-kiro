@@ -99,7 +99,9 @@ class CatalogJsonRepository(
                             all[product.id].orEmpty().map { InventoryUseDto(it.name, it.unit, it.amount, it.stock, it.own, it.minStock, it.cost) }
                         },
                         cost = product.cost,
-                        sellsParts = product.sellsParts
+                        sellsParts = product.sellsParts,
+                        givesAmount = product.givesAmount ?: 0.0,
+                        givesUnit = product.givesUnit
                     )
                 }
 
@@ -168,6 +170,7 @@ class CatalogJsonRepository(
                 val before = inventory?.snapshot().orEmpty()
                 val optionsBefore = inventory?.optionUses().orEmpty()
                 val costsBefore = inventory?.productCosts().orEmpty()
+                val givesBefore = inventory?.productGives().orEmpty()
                 val partsBefore = inventory?.productsSoldByParts().orEmpty()
                 inventory?.restoreUnits(export.catalog.units.map { StockUnitEntity(it.id, it.name, it.base, it.amount) })
                 // Delete in child-to-parent order to respect FK constraints
@@ -198,6 +201,9 @@ class CatalogJsonRepository(
                         )
 
                         for (prodDto in catDto.products) {
+                            // (spec 31, Req 1.5)
+                            val givesOld = givesBefore[prodDto.id].takeIf { prodDto.givesAmount == null }
+                            val givesNew = prodDto.givesAmount?.takeIf { it > 0 && prodDto.givesUnit != null }
                             productDao.insert(
                                 ProductEntity(
                                     id = prodDto.id,
@@ -208,7 +214,9 @@ class CatalogJsonRepository(
                                     isActive = prodDto.isActive,
                                     categoryId = catDto.id,
                                     cost = prodDto.cost ?: costsBefore[prodDto.id],
-                                    sellsParts = prodDto.sellsParts ?: (prodDto.id in partsBefore)
+                                    sellsParts = prodDto.sellsParts ?: (prodDto.id in partsBefore),
+                                    givesAmount = givesNew ?: givesOld?.amount,
+                                    givesUnit = if (givesNew != null) prodDto.givesUnit else givesOld?.unit
                                 )
                             )
 

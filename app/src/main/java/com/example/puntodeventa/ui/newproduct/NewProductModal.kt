@@ -1,5 +1,11 @@
 package com.example.puntodeventa.ui.newproduct
 
+import com.example.puntodeventa.ui.inventory.UnitMenu
+import com.example.puntodeventa.ui.inventory.QuantityField
+import com.example.puntodeventa.data.model.parseQuantity
+import com.example.puntodeventa.data.model.StockUnit
+import com.example.puntodeventa.data.model.Gives
+import com.example.puntodeventa.ui.common.EmojiText
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
@@ -234,6 +240,23 @@ private fun NewProductFormContent(
         }
         Text(
             "«Te cuesta» es opcional: sirve para ver tu ganancia. Si usa receta, déjalo vacío: se calcula con lo que cuestan sus ingredientes.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        // (spec 31, Req 1.1)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            QuantityField("¿Cuánto das en cada venta? (opcional)", uiState.givesText, Modifier.weight(1f), viewModel::updateGives)
+            UnitMenu(StockUnit.of(uiState.givesUnit, pantry.units), pantry.units, viewModel::setGivesUnit)
+        }
+        val gives = parseQuantity(uiState.givesText)?.takeIf { it > 0 }?.let { Gives(it, StockUnit.of(uiState.givesUnit, pantry.units)) }
+        Text(
+            if (gives == null) "Por ejemplo 1 tonelada o 1 pieza. Se ve en Vender para saber qué estás dando."
+            else "En Vender dirá: ${gives.text()}" + if (uiState.sellsParts) " · la mitad: ${gives.text(0.5)}" else "",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -509,7 +532,8 @@ private fun CategoryDropdown(
             modifier         = Modifier.fillMaxWidth()
         ) {
             OutlinedTextField(
-                value          = selectedCategory?.label ?: "",
+                value          = selectedCategory?.name ?: "",
+                leadingIcon    = selectedCategory?.emoji?.takeIf { it.isNotBlank() }?.let { { EmojiText(it, fontSize = 20.sp) } },
                 onValueChange  = {},
                 readOnly       = true,
                 enabled        = menuSelected,
@@ -533,7 +557,7 @@ private fun CategoryDropdown(
                     // Existing categories
                     categories.forEach { category ->
                         DropdownMenuItem(
-                            text    = { Text(category.label) },
+                            text    = { EmojiText(category.label) },
                             onClick = {
                                 onCategorySelected(category)
                                 expanded = false

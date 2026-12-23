@@ -60,7 +60,7 @@ fun DialogHeader(
     ) {
         IconBadge(icon)
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+            EmojiText(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             Text(
                 subtitle,
                 style = MaterialTheme.typography.bodyMedium,

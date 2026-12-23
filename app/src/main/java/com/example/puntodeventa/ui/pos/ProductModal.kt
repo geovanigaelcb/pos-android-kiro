@@ -1,5 +1,7 @@
 package com.example.puntodeventa.ui.pos
 
+import com.example.puntodeventa.data.model.Gives
+import com.example.puntodeventa.ui.common.EmojiText
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.OutlinedButton
@@ -76,7 +78,9 @@ fun ProductModal(
     onAddToCart: (CartItem) -> Unit,
     onDismiss: () -> Unit,
     editingCartItem: CartItem? = null,
-    quickNotes: List<String> = emptyList()
+    quickNotes: List<String> = emptyList(),
+    /** What one of it is, when it is known. (spec 31, Req 1.3) */
+    gives: Gives? = null
 ) {
     val isEditMode = editingCartItem != null
 
@@ -140,7 +144,7 @@ fun ProductModal(
         ) {
             Column(modifier = Modifier.padding(24.dp)) {
                 Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(text = product.emoji, fontSize = 48.sp)
+                    EmojiText(text = product.emoji, fontSize = 48.sp)
                     Spacer(modifier = Modifier.width(16.dp))
                     Column {
                         Text(
@@ -150,10 +154,18 @@ fun ProductModal(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${money(product.basePrice)} ${if (product.sellsParts) "completo" else "por pieza"}",
+                            text = "${money(product.basePrice)} ${if (gives != null) "por ${gives.text()}" else if (product.sellsParts) "completo" else "por pieza"}",
                             fontSize = 15.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (gives != null && quantityFits) {
+                            Text(
+                                "Estás dando ${gives.text(quantity)}",
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
                 Column(

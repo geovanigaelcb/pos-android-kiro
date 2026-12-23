@@ -1,5 +1,6 @@
 package com.example.puntodeventa.data.ai
 
+import com.example.puntodeventa.data.model.Drawing
 import com.example.puntodeventa.data.model.InventoryDraft
 import com.example.puntodeventa.data.model.StockMode
 import com.example.puntodeventa.data.model.StockUnit
@@ -119,7 +120,7 @@ private fun toAi(inventory: InventoryDraft): AiInventory? = when (inventory.mode
 /** Applies the model's answer on top of [base]; whatever it leaves out stays as it was. */
 private fun merge(base: DraftProduct, change: AiProduct, pantry: Pantry): DraftProduct = base.copy(
     category = change.category.trim().ifBlank { base.category },
-    emoji = change.emoji.trim().ifBlank { base.emoji }.take(8),
+    emoji = Drawing.fromTags(change.emoji).trim().ifBlank { base.emoji }.take(8),
     name = change.name.trim().ifBlank { base.name }.take(120),
     description = change.description?.trim()?.take(500) ?: base.description,
     price = priceText(change.price).ifBlank { base.price },
@@ -135,7 +136,7 @@ fun promptProducts(drafts: List<DraftProduct>, existing: List<ExistingProduct>):
     fun toAi(ref: String, draft: DraftProduct) = AiProduct(
         ref = ref,
         category = draft.category,
-        emoji = draft.emoji,
+        emoji = Drawing.toTags(draft.emoji),
         name = draft.name,
         description = draft.description,
         price = parsePrice(draft.price),

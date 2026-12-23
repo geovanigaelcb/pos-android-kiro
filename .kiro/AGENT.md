@@ -1,7 +1,7 @@
 # AGENT.md — PuntoDeVenta
 
 > **Mapa de contexto maestro.** Este archivo describe el estado **real** del proyecto (no el planificado).
-> Última actualización: 2026-12-22 · Rama: `master` · Specs indexadas: 32 · Specs completas: 31/32
+> Última actualización: 2026-12-23 · Rama: `master` · Specs indexadas: 33 · Specs completas: 31/33
 > **Reglas de trabajo:** ver [`CLAUDE.md`](../CLAUDE.md). Lo hecho sin spec propia está en §3, "Trabajo sin spec".
 > Estado local: soporte **multiimpresora LAN + discovery** implementado; **dashboard de estadísticas enterprise** con gráfica de ventas interactiva, indicadores de comparación vs periodo anterior, desglose por método de pago y exportación CSV — entregado y pushed a `main` y `master`.
 
@@ -44,7 +44,7 @@ Flujo funcional completo hoy:
 | UI | Jetpack Compose (BOM `2026.02.01`) + Material 3 + `material-icons-extended` |
 | Build | Gradle KTS + **version catalog** (`libs.*`), AGP `9.2.1`, KSP `2.2.10-2.0.2` |
 | SDK | `minSdk 24` · `compileSdk 37` · `targetSdk 37` |
-| Persistencia | Room `2.7.1` (KSP) + DataStore Preferences `1.1.4` (tema e impresoras) + SharedPreferences solo para migración legacy de impresoras. **AppDatabase v9** con migraciones 4→5, 5→6, 6→7, 7→8 y 8→9. |
+| Persistencia | Room `2.7.1` (KSP) + DataStore Preferences `1.1.4` (tema e impresoras) + SharedPreferences solo para migración legacy de impresoras. **AppDatabase v10** con migraciones 4→5, 5→6, 6→7, 7→8, 8→9 y 9→10. |
 | Serialización | kotlinx-serialization-json `1.8.1` (catálogo y lista de impresoras) |
 | Lifecycle | lifecycle `2.11.0` (viewmodel-compose, runtime-compose), activity-compose `1.13.0` |
 | Arquitectura | MVVM + UDF, `StateFlow` / `collectAsStateWithLifecycle()` |
@@ -80,7 +80,7 @@ app/src/main/java/com/example/puntodeventa/
     ├── theme/                   # AppTheme, ThemeColors, Theme, Color, Type,
     │                            #       ThemeSelectorScreen, ThemeCard, ThemeViewModel
     ├── home/                    # HomeScreen, HomeViewModel, MenuItemCard, AddMenuCard,
-    │                            #       AddMenuDialog, EmojiData
+    │                            #       AddMenuDialog
     ├── pos/                     # PosScreen, PosViewModel, CatalogPanel, CartPanel, CartItem,
     │                            #       CheckoutPanel, CheckoutState, CashKeypad, BillsGrid,
     │                            #       ChangeAssistant, ConfirmationModal, CategoryTabBar,
@@ -267,6 +267,7 @@ renumerar, mover ni borrar specs.**
 | 28 | `28_print_options` | **4/4 ✅** | Con o sin ticket, qué tickets salen y qué hacer si la impresora no responde (`SaleOptionsRepository.printing`). |
 | 29 | `29_more_units` | **3/3 ✅** | Metro cúbico, docena, galón, onza líquida, metro y tonelada vienen de fábrica (`StockUnit.entries`). |
 | 30 | `30_fractions_and_line_payments` | **7/7 ✅** | Vender por partes (`products.sellsParts`, cantidades `Double`, `data/model/Quantity.kt`), liquidar un producto (`order_items.paid`, `payments.concept`), agregar a un pedido con la pantalla de Vender e icono de Productos (`ProductsIcon`). |
+| 31 | `31_what_is_given_and_drawings` | **6/7** | Qué se da en cada venta (`products.givesAmount/givesUnit`, `Gives`), borrar el inventario de un producto, dibujos propios guardados como carácter privado (`Drawing`; **sus códigos no se cambian**) y lista de emojis con buscador (`EmojiGrid`). Donde salga un emoji se usa `EmojiText`, no `Text`. Falta: que la IA llene cuánto se da. |
 
 ### Trabajo sin spec (después de la 19)
 

@@ -1,5 +1,7 @@
 package com.example.puntodeventa.ui.pos
 
+import com.example.puntodeventa.data.model.Gives
+import com.example.puntodeventa.ui.common.EmojiText
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -58,7 +60,8 @@ fun CatalogPanel(
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     stockLeft: Map<String, Double> = emptyMap(),
-    lowStock: Set<String> = emptySet()
+    lowStock: Set<String> = emptySet(),
+    gives: Map<String, Gives> = emptyMap()
 ) {
     var showTop by remember { mutableStateOf(false) }
     val top = topProductNames.mapNotNull { name -> allProducts.firstOrNull { it.name == name } }.take(TOP_SELLERS)
@@ -132,6 +135,7 @@ fun CatalogPanel(
             cartQuantities = cartQuantities,
             stockLeft = stockLeft,
             lowStock = lowStock,
+            gives = gives,
             modifier = Modifier.weight(1f)
         )
     }
@@ -149,7 +153,7 @@ internal fun CategoryChip(label: String, selected: Boolean, onClick: () -> Unit)
         modifier = Modifier.height(52.dp)
     ) {
         Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 22.dp)) {
-            Text(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+            EmojiText(label, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

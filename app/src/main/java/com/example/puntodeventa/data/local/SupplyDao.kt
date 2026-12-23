@@ -40,6 +40,8 @@ data class UseRow(
 
 data class ProductName(val id: String, val emoji: String, val name: String)
 
+data class ProductGives(val id: String, val amount: Double, val unit: String)
+
 data class ProductCost(val id: String, val cost: Double)
 
 /** How many more of a product can be sold; [low] when something it spends reached its warning. */
@@ -114,6 +116,12 @@ interface SupplyDao {
 
     @Query("SELECT id, emoji, name FROM products ORDER BY name COLLATE NOCASE ASC, id ASC")
     fun productsFlow(): Flow<List<ProductName>>
+
+    @Query("SELECT id, givesAmount AS amount, givesUnit AS unit FROM products WHERE givesAmount > 0 AND givesUnit IS NOT NULL")
+    fun givesFlow(): Flow<List<ProductGives>>
+
+    @Query("SELECT id, givesAmount AS amount, givesUnit AS unit FROM products WHERE givesAmount > 0 AND givesUnit IS NOT NULL")
+    suspend fun givesOnce(): List<ProductGives>
 
     @Query("SELECT id FROM products WHERE sellsParts = 1")
     suspend fun soldByParts(): List<String>

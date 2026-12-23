@@ -1,5 +1,6 @@
 package com.example.puntodeventa.ui.inventory
 
+import com.example.puntodeventa.ui.common.EmojiText
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -80,6 +81,7 @@ private sealed interface Open {
     data class Limits(val row: SupplyRow, val unit: StockUnit) : Open
     data class Rename(val row: SupplyRow) : Open
     data class Delete(val row: SupplyRow) : Open
+    data class Forget(val product: ProductStock) : Open
     data class DeleteUnit(val unit: StockUnit) : Open
     data class Setup(val product: ProductStock) : Open
 }
@@ -204,6 +206,17 @@ fun InventoryScreen(viewModel: InventoryViewModel) {
             onDismiss = close,
             destructive = true
         )
+        // (spec 31, Req 2)
+        is Open.Forget -> ConfirmDialog(
+            icon = Icons.Rounded.DeleteOutline,
+            title = "¿Borrar el inventario de ${current.product.name}?",
+            message = if (current.product.inventory.mode == StockMode.RECIPE) "Se borra su receta. El producto se sigue vendiendo y sus ingredientes no se borran."
+            else "Se borra lo que hay contado. El producto se sigue vendiendo, pero ya no se descuenta.",
+            confirmText = "Sí, borrar",
+            onConfirm = { viewModel.saveProduct(current.product.id, InventoryDraft()); close() },
+            onDismiss = close,
+            destructive = true
+        )
         is Open.DeleteUnit -> ConfirmDialog(
             icon = Icons.Rounded.DeleteOutline,
             title = "¿Borrar la medida ${current.unit.label}?",
@@ -246,7 +259,7 @@ private fun StockCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text(name, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    EmojiText(name, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         detail,
                         fontSize = 13.sp,
@@ -322,6 +335,9 @@ private fun ProductStockCard(product: ProductStock, own: SupplyRow?, onOpen: (Op
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+            IconButton(onClick = { onOpen(Open.Forget(product)) }) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Borrar inventario", tint = MaterialTheme.colorScheme.error)
+            }
         }
     ) {
         if (own != null) CountButtons(Counted(own.id, product.name, own.stock, unit), onOpen)
@@ -333,7 +349,7 @@ private fun ProductStockCard(product: ProductStock, own: SupplyRow?, onOpen: (Op
 private fun FreeProductCard(product: ProductStock, onCount: () -> Unit) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
         Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
+            EmojiText(
                 "${product.emoji} ${product.name}".trim(),
                 Modifier.weight(1f),
                 fontSize = 16.sp,

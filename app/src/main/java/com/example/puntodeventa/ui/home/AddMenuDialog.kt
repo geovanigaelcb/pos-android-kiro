@@ -1,5 +1,6 @@
 package com.example.puntodeventa.ui.home
 
+import com.example.puntodeventa.ui.common.EmojiGrid
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -14,14 +15,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -39,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,15 +62,7 @@ fun AddMenuDialog(
     // Pre-populate fields when editing
     var selectedEmoji by rememberSaveable { mutableStateOf(editingItem?.emoji ?: "") }
     var menuName      by rememberSaveable { mutableStateOf(editingItem?.name ?: "") }
-    var searchQuery   by rememberSaveable { mutableStateOf("") }
     var showError     by remember { mutableStateOf(false) }
-
-    val filteredEmojis = remember(searchQuery) {
-        if (searchQuery.isBlank()) defaultEmojiList
-        else defaultEmojiList.filter { entry ->
-            entry.tags.any { tag -> tag.contains(searchQuery.trim(), ignoreCase = true) }
-        }
-    }
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
@@ -112,67 +99,7 @@ fun AddMenuDialog(
 
                 Spacer(Modifier.height(8.dp))
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(192.dp)
-                        .border(1.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-                        .padding(4.dp)
-                ) {
-                    LazyVerticalGrid(
-                        columns               = GridCells.Fixed(6),
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        verticalArrangement   = Arrangement.spacedBy(4.dp),
-                    ) {
-                        items(filteredEmojis) { entry ->
-                            val isSelected = selectedEmoji == entry.emoji
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .border(
-                                        border = BorderStroke(
-                                            width = if (isSelected) 2.dp else 1.dp,
-                                            color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
-                                        ),
-                                        shape = RoundedCornerShape(8.dp)
-                                    )
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .clickable { selectedEmoji = entry.emoji },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(text = entry.emoji, fontSize = 24.sp)
-                            }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(8.dp))
-
-                // ── Search bar ───────────────────────────────────────────────
-                OutlinedTextField(
-                    value         = searchQuery,
-                    onValueChange = { searchQuery = it },
-                    placeholder   = {
-                        Text(text = "BUSCAR EMOJI", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
-                    },
-                    leadingIcon   = {
-                        Icon(
-                            imageVector        = Icons.Default.Search,
-                            contentDescription = "Buscar",
-                            tint               = MaterialTheme.colorScheme.primary
-                        )
-                    },
-                    singleLine      = true,
-                    colors          = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor   = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.primary,
-                        focusedTextColor     = MaterialTheme.colorScheme.onSurface,
-                        unfocusedTextColor   = MaterialTheme.colorScheme.onSurface,
-                    ),
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    modifier        = Modifier.fillMaxWidth()
-                )
+                EmojiGrid(selectedEmoji, { selectedEmoji = it }, height = 192.dp)
 
                 Spacer(Modifier.height(16.dp))
 

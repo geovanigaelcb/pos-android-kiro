@@ -1,5 +1,7 @@
 package com.example.puntodeventa.ui.pos
 
+import com.example.puntodeventa.data.model.Gives
+import com.example.puntodeventa.ui.common.EmojiText
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -73,7 +75,8 @@ fun CartPanel(
     modifier: Modifier = Modifier,
     discount: Double = 0.0,
     /** Set when it is not charged now but added to an order already made. (spec 30, Req 3) */
-    adding: AddingTo? = null
+    adding: AddingTo? = null,
+    gives: Map<String, Gives> = emptyMap()
 ) {
     val count = cartItems.filterNot { it.isDivider }.sumOf { it.quantity }
     Column(
@@ -101,6 +104,7 @@ fun CartPanel(
                 } else {
                     CartLine(
                         item = item,
+                        gives = gives[item.productId],
                         onRemove = { onRemoveItem(item.id) },
                         onEdit = { onEditItem(item) },
                         onChangeQuantity = { onChangeQuantity(item.id, it) }
@@ -144,7 +148,8 @@ internal fun CartLine(
     onEdit: () -> Unit,
     onChangeQuantity: (Int) -> Unit,
     compact: Boolean = false,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    gives: Gives? = null
 ) {
     val editButton = @Composable {
         IconButton(onClick = onEdit, enabled = enabled) {
@@ -157,7 +162,7 @@ internal fun CartLine(
     ) {
         Column(Modifier.padding(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
+                EmojiText(
                     "${item.emoji} ${item.productName}",
                     fontSize = 16.sp,
                     fontWeight = FontWeight.SemiBold,
@@ -166,6 +171,10 @@ internal fun CartLine(
                 )
                 Text(money(item.totalPrice), fontSize = 17.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 if (!compact) editButton()
+            }
+            // (spec 31, Req 1.3)
+            if (gives != null) {
+                Text(gives.text(item.quantity), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             val details = itemDetails(item)
             if (details.isNotEmpty()) {

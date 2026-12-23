@@ -28,5 +28,7 @@ data class ProductEntity(
     val categoryId: String,               // FK → categories.id
     val cost: Double? = null,             // what it costs the business; null = not told
     @ColumnInfo(defaultValue = "0")
-    val sellsParts: Boolean = false       // half of one can be sold (spec 30)
+    val sellsParts: Boolean = false,      // half of one can be sold (spec 30)
+    val givesAmount: Double? = null,      // what one of it is, "1 TON"; null = not told (spec 31)
+    val givesUnit: String? = null
 )

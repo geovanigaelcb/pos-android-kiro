@@ -18,6 +18,9 @@ data class StockUnit(
 ) {
     val isCustom: Boolean get() = entries.none { it.id == id }
 
+    /** The name of a single one: "tonelada". The user's own are said as they were written. */
+    val singular: String get() = SINGULAR[id] ?: label
+
     /** [amount] of this unit expressed in [other], or null when they do not measure the same. */
     fun convert(amount: Double, other: StockUnit): Double? =
         if (measure == other.measure) amount * size / other.size else null
@@ -89,6 +92,12 @@ data class StockUnit(
                     key.removeSuffix("s") == unit.label.lowercase().removeSuffix("s") || key in ALIASES[unit.id].orEmpty()
             }
         }
+
+        private val SINGULAR = mapOf(
+            "PIECE" to "pieza", "DOZEN" to "docena", "KILO" to "kilo", "GRAM" to "gramo", "TON" to "tonelada",
+            "LITER" to "litro", "MILLILITER" to "mililitro", "FLUID_OUNCE" to "onza líquida", "GALLON" to "galón",
+            "CUBIC_METER" to "metro cúbico", "METER" to "metro", "PACK" to "paquete", "BOX" to "caja", "BAG" to "bolsa"
+        )
 
         private val ALIASES = mapOf(
             "PIECE" to setOf("pz", "pzas", "pzs", "unidad", "unidades"),

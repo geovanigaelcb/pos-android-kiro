@@ -4,11 +4,13 @@ import androidx.room.withTransaction
 import com.example.puntodeventa.data.local.AppDatabase
 import com.example.puntodeventa.data.local.CustomizationOptionEntity
 import com.example.puntodeventa.data.local.LeftRow
+import com.example.puntodeventa.data.local.ProductGives
 import com.example.puntodeventa.data.local.ProductSupplyEntity
 import com.example.puntodeventa.data.local.StockUnitEntity
 import com.example.puntodeventa.data.local.SupplyEntity
 import com.example.puntodeventa.data.local.SupplyRow
 import com.example.puntodeventa.data.local.UseRow
+import com.example.puntodeventa.data.model.Gives
 import com.example.puntodeventa.data.model.InventoryDraft
 import com.example.puntodeventa.data.model.Pantry
 import com.example.puntodeventa.data.model.StockMode
@@ -76,6 +78,9 @@ class InventoryRepository(private val database: AppDatabase) {
                 )
             }
         }
+
+    /** What one of each product is, for those where it is known. (spec 31, Req 1) */
+    fun gives(): Flow<Map<String, Gives>> = combine(dao.givesFlow(), dao.allUsesFlow(), units(), ::givesOf)
 
     /** How many are left of every product that has an inventory. */
     fun left(): Flow<Map<String, Double>> = dao.leftFlow().map(::leftOf)
@@ -199,6 +204,8 @@ class InventoryRepository(private val database: AppDatabase) {
 
     suspend fun productsSoldByParts(): Set<String> = dao.soldByParts().toSet()
 
+    suspend fun productGives(): Map<String, ProductGives> = dao.givesOnce().associateBy { it.id }
+
     suspend fun productCosts(): Map<String, Double> = dao.productCosts().associate { it.id to it.cost }
 
     suspend fun nameOf(supplyId: String): Pair<String, String>? = dao.find(supplyId)?.let { it.name to it.unit }
@@ -218,6 +225,11 @@ class InventoryRepository(private val database: AppDatabase) {
         internal fun unitsOf(own: List<StockUnitEntity>): List<StockUnit> = StockUnit.with(own.map { row ->
             StockUnit.custom(row.id, row.name, row.baseUnit?.let { StockUnit.of(it) }, row.amount)
         })
+
+        /** What was told, or what each sale takes from the product's own count. (spec 31, Req 1.2) */
+        internal fun givesOf(told: List<ProductGives>, uses: List<UseRow>, units: List<StockUnit>): Map<String, Gives> =
+            uses.filter { it.own && it.amount > 0 }.associate { it.productId to Gives(it.amount, StockUnit.of(it.unit, units)) } +
+                told.associate { it.id to Gives(it.amount, StockUnit.of(it.unit, units)) }
 
         internal fun draftOf(uses: List<UseRow>, units: List<StockUnit> = StockUnit.entries): InventoryDraft {
             val own = uses.firstOrNull { it.own }

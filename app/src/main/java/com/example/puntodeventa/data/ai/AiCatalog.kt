@@ -1,5 +1,6 @@
 package com.example.puntodeventa.data.ai
 
+import com.example.puntodeventa.data.model.Drawing
 import com.example.puntodeventa.data.model.Pantry
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -89,6 +90,8 @@ object AiCatalogProtocol {
         - groups: ingredientes, sabores, tamaños o extras que el cliente puede elegir. Si no hay, [].
         - selectionType: "single_option" (elegir uno) o "multiple_checkboxes" (elegir varios).
         - Usa una de las categorías existentes cuando corresponda.
+        - emoji: un emoji. Para material de construcción puedes usar uno de estos dibujos, escrito tal cual:
+          ${Drawing.entries.joinToString(" ") { ":${it.tag}:" }}. Si no piden cambiarlo, devuelve el mismo.
         - parts: true si piden que se pueda vender por partes, mitades o fracciones; false para quitarlo; si no, null.
         - inventory: null si el usuario no habla de inventario, existencias ni recetas (así no cambia). Si lo pide:
           {"mode":"product","unit":"pieza","stock":24,"perSale":1} cuando se cuenta el producto tal cual (refrescos);

@@ -104,7 +104,9 @@ class ProductRepository(
             isActive    = isActive,
             categoryId  = categoryId,
             cost        = cost,
-            sellsParts  = sellsParts
+            sellsParts  = sellsParts,
+            givesAmount = givesAmount,
+            givesUnit   = givesUnit
         )
 
     private fun Product.toEntity(): ProductEntity =
@@ -117,6 +119,8 @@ class ProductRepository(
             isActive    = isActive,
             categoryId  = categoryId,
             cost        = cost,
-            sellsParts  = sellsParts
+            sellsParts  = sellsParts,
+            givesAmount = givesAmount,
+            givesUnit   = givesUnit
         )
 }

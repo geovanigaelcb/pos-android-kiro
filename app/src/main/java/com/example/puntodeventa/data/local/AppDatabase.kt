@@ -26,7 +26,7 @@ import com.example.puntodeventa.data.model.UNPAID_SQL
         OrderItemSupplyEntity::class,       // version 8 — new
         PromotionEntity::class              // version 8 — new
     ],
-    version = 9,
+    version = 10,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -174,6 +174,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v9 → v10: what one of each product is. (spec 31, Req 1.1) */
+        val MIGRATION_9_10 = object : Migration(9, 10) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE products ADD COLUMN givesAmount REAL")
+                db.execSQL("ALTER TABLE products ADD COLUMN givesUnit TEXT")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             val existing = INSTANCE
             if (existing != null) return existing
@@ -188,7 +196,7 @@ abstract class AppDatabase : RoomDatabase() {
                         AppDatabase::class.java,
                         "punto_de_venta_db"
                     )
-                        .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9) // preserves order history on upgrade
+                        .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10) // preserves order history on upgrade
                         // Only the very old, pre-sales schemas may be rebuilt. A later version without a
                         // migration fails loudly instead of erasing the order history.
                         .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3)

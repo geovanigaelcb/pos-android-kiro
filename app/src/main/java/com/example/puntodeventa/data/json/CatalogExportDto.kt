@@ -53,7 +53,10 @@ data class ProductDto(
     val inventory: List<InventoryUseDto>? = null,
     val cost: Double? = null,
     /** Null in copies made before it existed. (spec 30) */
-    val sellsParts: Boolean? = null
+    val sellsParts: Boolean? = null,
+    /** 0 when it was not told; null in copies made before it existed. (spec 31) */
+    val givesAmount: Double? = null,
+    val givesUnit: String? = null
 )
 
 /** One supply the product spends; [own] is the stock of the product itself, which has no name. */

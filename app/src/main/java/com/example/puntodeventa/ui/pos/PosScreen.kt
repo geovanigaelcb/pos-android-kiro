@@ -74,6 +74,7 @@ fun PosScreen(
     val completedOrder by viewModel.completedOrder.collectAsStateWithLifecycle()
     val printProblem by viewModel.printProblem.collectAsStateWithLifecycle()
     val stockLeft by viewModel.stockLeft.collectAsStateWithLifecycle()
+    val gives by viewModel.gives.collectAsStateWithLifecycle()
     val lowStock by viewModel.lowStock.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val quickNotesRepository = remember { QuickNotesRepository(context) }
@@ -204,7 +205,8 @@ fun PosScreen(
                     onSplit = viewModel::setSplit,
                     onDiscount = viewModel::setDiscount,
                     onSkipPromotion = viewModel::skipPromotion,
-                    requestDiscount = requestDiscount
+                    requestDiscount = requestDiscount,
+                    gives = gives
                 )
                 else -> Column(Modifier.fillMaxSize()) {
                     adding?.let { AddingHeader(it) }
@@ -217,6 +219,7 @@ fun PosScreen(
                         topProductNames = topProductNames,
                         stockLeft = stockLeft,
                         lowStock = lowStock,
+                        gives = gives,
                         cartQuantities = uiState.cartItems.filterNot { it.isDivider }
                             .groupBy { it.productId }
                             .mapValues { entry -> entry.value.sumOf { it.quantity } },
@@ -241,6 +244,7 @@ fun PosScreen(
                         },
                         discount = uiState.price.discount,
                         adding = adding,
+                        gives = gives,
                         modifier = Modifier.weight(0.32f)
                     )
                     }
@@ -252,6 +256,7 @@ fun PosScreen(
         ProductModal(
             quickNotes = notesFor(allQuickNotes, selectedProduct!!.categoryId, selectedProduct!!.id),
             product = selectedProduct!!,
+            gives = gives[selectedProduct!!.id],
             customizationGroups = customizationGroups,
             customizationOptions = customizationOptions,
             onAddToCart = { cartItem ->
@@ -269,6 +274,7 @@ fun PosScreen(
         ProductModal(
             quickNotes = notesFor(allQuickNotes, editingProduct.categoryId, editingProduct.id),
             product = editingProduct!!,
+            gives = gives[editingProduct.id],
             customizationGroups = editCustomizationGroups,
             customizationOptions = editCustomizationOptions,
             onAddToCart = { updatedItem ->

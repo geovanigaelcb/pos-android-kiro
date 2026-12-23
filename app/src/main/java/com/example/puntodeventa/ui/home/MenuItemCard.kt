@@ -1,5 +1,6 @@
 package com.example.puntodeventa.ui.home
 
+import com.example.puntodeventa.ui.common.EmojiText
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -64,7 +65,7 @@ fun MenuItemCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text(
+            EmojiText(
                 text     = item.emoji,
                 fontSize = 64.sp
             )
