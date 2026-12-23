@@ -393,6 +393,12 @@ object EscPosPrinterLan {
                     val (quantity, name, amount) = dish.destructured
                     out.write(sized(withAmount(itemRows("$quantity $quantitySymbol$name", width), amount, width), size))
                 }
+                GIVEN_LINE.matches(line) -> {
+                    if (!first) out.write('\n'.code)
+                    first = false
+                    val (given, amount) = GIVEN_LINE.find(line)!!.destructured
+                    out.write(sized(withAmount(itemRows(given, width), amount, width), size))
+                }
                 line.startsWith(NOTE_PREFIX) -> {
                     // The stored note is cut every 35 characters, even inside a word: join it again.
                     var note = line.removePrefix(NOTE_PREFIX)
@@ -485,6 +491,8 @@ object EscPosPrinterLan {
     private const val NOTE_PREFIX = "$OPTION_MARGIN* Nota: "
     private val NOTE_MARGIN = " ".repeat(13)
     private val DISH_LINE = Regex("^((?:\\d+ )?\\d+/\\d+|\\d+(?:\\.\\d+)?) +(\\S.*?) +(\\$\\S+)$")
+    /** What is given instead of the quantity, "1 metro cúbico de Arena". (spec 32, Req 2.1) */
+    private val GIVEN_LINE = Regex("^ (\\d.*?) +(\\$\\S+)$")
     private val BIG_AMOUNT = Regex("^(Total:|Pago .*:|Cambio:|Resta por pagar:) +(\\$\\S+)$")
     private const val NARROW = 32
     private const val WIDE = 48

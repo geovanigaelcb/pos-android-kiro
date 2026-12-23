@@ -38,7 +38,7 @@ data class UseRow(
     val cost: Double? = null
 )
 
-data class ProductName(val id: String, val emoji: String, val name: String)
+data class ProductName(val id: String, val emoji: String, val name: String, val category: String = "")
 
 data class ProductGives(val id: String, val amount: Double, val unit: String)
 
@@ -59,6 +59,9 @@ interface SupplyDao {
 
     @Query("DELETE FROM product_supplies WHERE productId = :productId")
     suspend fun deleteUses(productId: String)
+
+    @Query("DELETE FROM product_supplies WHERE productId = :productId AND supplyId = :supplyId")
+    suspend fun deleteUse(productId: String, supplyId: String)
 
     @Query("DELETE FROM supplies WHERE id = :id")
     suspend fun delete(id: String)
@@ -114,7 +117,13 @@ interface SupplyDao {
     )
     fun allUsesFlow(): Flow<List<UseRow>>
 
-    @Query("SELECT id, emoji, name FROM products ORDER BY name COLLATE NOCASE ASC, id ASC")
+    @Query(
+        """
+        SELECT p.id AS id, p.emoji AS emoji, p.name AS name, c.name AS category
+        FROM products p INNER JOIN categories c ON c.id = p.categoryId
+        ORDER BY p.name COLLATE NOCASE ASC, p.id ASC
+        """
+    )
     fun productsFlow(): Flow<List<ProductName>>
 
     @Query("SELECT id, givesAmount AS amount, givesUnit AS unit FROM products WHERE givesAmount > 0 AND givesUnit IS NOT NULL")

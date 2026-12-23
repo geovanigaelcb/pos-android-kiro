@@ -7,6 +7,15 @@ enum class TicketSize(val label: String, val widthFactor: Int) {
     BIG("Grande", 2)
 }
 
+/** How the quantity of a product is printed. (spec 32, Req 2.1) */
+enum class QuantityAs(val label: String) {
+    /** "1/8 x Arena" */
+    SOLD("Cantidad vendida"),
+    /** "1 metro cúbico de Arena" */
+    GIVEN("Lo que se da"),
+    BOTH("Las dos")
+}
+
 /** One line of a ticket that can be taken out without losing what it says. */
 data class TicketText(val text: String, val show: Boolean = true) {
     /** What gets printed: nothing when it is taken out. */
@@ -31,7 +40,8 @@ data class TicketDesign(
     /** What goes before each option of a dish. */
     val optionSymbol: String = "-",
     /** What goes before the notes of a dish. */
-    val noteSymbol: String = "*"
+    val noteSymbol: String = "*",
+    val quantityAs: QuantityAs = QuantityAs.SOLD
 )
 
 /** The client ticket and the kitchen one are set up separately. */

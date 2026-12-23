@@ -1,7 +1,9 @@
 package com.example.puntodeventa.ui.pos
 
+import com.example.puntodeventa.data.model.Gives
 import com.example.puntodeventa.data.model.Payment
 import com.example.puntodeventa.data.model.PaymentMethod
+import com.example.puntodeventa.data.model.QuantityAs
 import com.example.puntodeventa.data.model.Service
 import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.model.TicketStyle
@@ -21,8 +23,12 @@ data class TicketLineItem(
     val lineTotal: Double, // only used for client ticket
     val customizations: List<String> = emptyList(), // display names of selected customization options
     val extraNotes: String = "", // notas adicionales del cajero
-    val isDivider: Boolean = false
-)
+    val isDivider: Boolean = false,
+    /** What one of it is, "8 m³", when it is known. (spec 32, Req 2) */
+    val gives: Gives? = null
+) {
+    internal fun givenText(short: Boolean = false): String? = if (isDivider) null else gives?.ticketText(quantity, short)
+}
 
 /** Discounts, payments in parts and what is left to pay. (specs 25 and 26) */
 data class TicketMoney(
@@ -109,6 +115,21 @@ object TicketFormatter {
         extraNotes = printable(extraNotes)
     )
 
+    /** Ready for [mode]: with both, what is given goes as the first line under the product. (spec 32, Req 2.1) */
+    private fun List<TicketLineItem>.readyFor(mode: QuantityAs) = map { item ->
+        val given = if (mode == QuantityAs.BOTH) item.givenText() else null
+        (if (given == null) item else item.copy(customizations = listOf(given) + item.customizations)).printable()
+    }
+
+    /** "1 metro cúbico de Arena", or null when the line goes with its quantity. */
+    private fun givenLine(item: TicketLineItem, mode: QuantityAs, short: Boolean = false): String? =
+        if (mode != QuantityAs.GIVEN) null else item.givenText(short)?.let { "${printable(it)} de ${item.productName}" }
+
+    /** A line that says what is given is one article, not an eighth of one. */
+    private fun articles(items: List<TicketLineItem>, mode: QuantityAs): String = quantityLabel(
+        items.filter { !it.isDivider }.sumOf { if (givenLine(it, mode) != null) 1.0 else it.quantity }
+    )
+
     private const val TICKET_WIDTH = 48
     private val SEPARATOR = "-".repeat(TICKET_WIDTH)
 
@@ -139,7 +160,7 @@ object TicketFormatter {
         service?.let { sb.appendLine(it.printed) }
         sb.appendLine(paymentStatus)
         sb.appendLine(SEPARATOR)
-        sb.append(clientBody(items, totalAmount, cashReceived, change, money))
+        sb.append(clientBody(items, totalAmount, cashReceived, change, money, design.quantityAs))
 
         // Footer
         sb.appendEnd(design, ticketId, dateTime)
@@ -153,7 +174,8 @@ object TicketFormatter {
         totalAmount: Double,
         cashReceived: Double,
         change: Double,
-        money: TicketMoney
+        money: TicketMoney,
+        quantityAs: QuantityAs
     ): String {
         val sb = StringBuilder()
 
@@ -161,12 +183,12 @@ object TicketFormatter {
         sb.appendLine("CANT ".padEnd(5) + "DESCRIPCION".padEnd(30) + "IMPORTE".padStart(13))
 
         // Items
-        for (item in items.map { it.printable() }) {
+        for (item in items.readyFor(quantityAs)) {
             if (item.isDivider) {
                 sb.appendLine("-".repeat(48))
                 continue
             }
-            val (qty, name) = quantityAndName(item)
+            val (qty, name) = quantityAndName(item, quantityAs)
             val amount = formatCurrency(item.lineTotal).padStart(13)
             sb.appendLine("$qty$name$amount")
             for (customization in item.customizations) {
@@ -193,7 +215,8 @@ object TicketFormatter {
         paymentStatus: String,
         items: List<TicketLineItem>,
         totalAmount: Double,
-        money: TicketMoney
+        money: TicketMoney,
+        quantityAs: QuantityAs = QuantityAs.SOLD
     ): String {
         val lines = text.split('\n')
         val first = lines.indexOf(SEPARATOR)
@@ -201,7 +224,7 @@ object TicketFormatter {
         // The status is always the line above the first separator.
         if (first < 1 || last <= first) return text
         val head = lines.take(first - 1) + paymentStatus + SEPARATOR
-        val body = clientBody(items, totalAmount, 0.0, 0.0, money).trimEnd('\n')
+        val body = clientBody(items, totalAmount, 0.0, 0.0, money, quantityAs).trimEnd('\n')
         return (head + body + lines.drop(last + 1)).joinToString("\n")
     }
 
@@ -235,12 +258,12 @@ object TicketFormatter {
         sb.appendLine(SEPARATOR)
 
         // Item lines: quantity + product name + trailing spaces (no price)
-        for (item in items.map { it.printable() }) {
+        for (item in items.readyFor(design.quantityAs)) {
             if (item.isDivider) {
                 sb.appendLine("-".repeat(48))
                 continue
             }
-            val (qty, name) = quantityAndName(item)
+            val (qty, name) = quantityAndName(item, design.quantityAs)
             val emptyPrice = "".padStart(13)
             sb.appendLine("$qty$name$emptyPrice")
             for (customization in item.customizations) {
@@ -253,8 +276,7 @@ object TicketFormatter {
         }
 
         // Total article count (directly after last item, no separator) — excludes dividers
-        val totalCount = items.filter { !it.isDivider }.sumOf { it.quantity }
-        sb.appendLine("Total: ${quantityLabel(totalCount)} Artículos")
+        sb.appendLine("Total: ${articles(items, design.quantityAs)} Artículos")
 
         // Footer
         sb.appendEnd(design, ticketId, dateTime)
@@ -295,12 +317,15 @@ object TicketFormatter {
         val noteSymbol = symbolOf(design.noteSymbol).ifEmpty { "*" }
 
         // One entry per line, whole and unpadded: the printer wraps them for its paper width.
-        for (item in items.map { it.printable() }) {
+        for (item in items.readyFor(design.quantityAs)) {
             if (item.isDivider) {
                 itemsSb.appendLine(SEPARATOR)
                 continue
             }
-            itemsSb.appendLine(listOf(quantityLabel(item.quantity), quantitySymbol, item.productName).joinWords())
+            itemsSb.appendLine(
+                givenLine(item, design.quantityAs)
+                    ?: listOf(quantityLabel(item.quantity), quantitySymbol, item.productName).joinWords()
+            )
             item.customizations.forEach { itemsSb.appendLine("$optionSymbol $it") }
             val notes = item.extraNotes.trim()
             if (notes.isNotEmpty()) itemsSb.appendLine("$noteSymbol $notes")
@@ -309,8 +334,7 @@ object TicketFormatter {
         val footerSb = StringBuilder()
 
         // Footer: article count (excludes dividers) + footer lines
-        val totalCount = items.filter { !it.isDivider }.sumOf { it.quantity }
-        footerSb.appendLine("Total: ${quantityLabel(totalCount)} Artículos")
+        footerSb.appendLine("Total: ${articles(items, design.quantityAs)} Artículos")
         footerSb.appendEnd(design, ticketId, dateTime)
 
         return InternalTicketSegments(
@@ -421,7 +445,11 @@ object TicketFormatter {
     }
 
     /** Both columns take 35 characters; a quantity like "10 1/2" borrows the room of the name. (spec 30, Req 1.5) */
-    private fun quantityAndName(item: TicketLineItem): Pair<String, String> {
+    private fun quantityAndName(item: TicketLineItem, mode: QuantityAs): Pair<String, String> {
+        val room = 34
+        val given = givenLine(item, mode)?.takeIf { it.length <= room } ?: givenLine(item, mode, short = true)
+        // The space it starts with tells the printer that the quantity is already said. (spec 32, Req 2.1)
+        if (given != null) return " " to given.take(room).padEnd(room)
         val quantity = quantityLabel(item.quantity)
         val column = maxOf(5, quantity.length + 1)
         return quantity.padEnd(column) to item.productName.take(35 - column).padEnd(35 - column)

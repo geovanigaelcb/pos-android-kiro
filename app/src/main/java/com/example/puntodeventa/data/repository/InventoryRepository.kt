@@ -35,7 +35,8 @@ data class ProductStock(
     val left: Int?,
     /** Its own stock, when it is counted as it is. */
     val supplyId: String?,
-    val low: Boolean = false
+    val low: Boolean = false,
+    val category: String = ""
 )
 
 /** A unit about to be added: one of it is [amount] of [base], or a thing of its own. */
@@ -74,7 +75,7 @@ class InventoryRepository(private val database: AppDatabase) {
                 val own = byProduct[product.id].orEmpty()
                 ProductStock(
                     product.id, product.emoji, product.name, draftOf(own, units), left[product.id]?.toInt(),
-                    own.firstOrNull { it.own }?.supplyId, product.id in low
+                    own.firstOrNull { it.own }?.supplyId, product.id in low, product.category
                 )
             }
         }
@@ -144,9 +145,20 @@ class InventoryRepository(private val database: AppDatabase) {
 
     suspend fun setStock(id: String, stock: Double) = dao.setStock(id, stock)
 
-    suspend fun create(name: String, unit: StockUnit, stock: Double) = database.withTransaction {
+    /** The id of the new ingredient. */
+    suspend fun create(name: String, unit: StockUnit, stock: Double): String = database.withTransaction {
         requireFreeName(name, null)
-        dao.save(SupplyEntity(newId(), name.trim(), unit.id, stock))
+        newId().also { dao.save(SupplyEntity(it, name.trim(), unit.id, stock)) }
+    }
+
+    /** What some products spend of one ingredient, null to stop; the rest of each recipe stays. (spec 32, Req 1.4) */
+    suspend fun setUsers(supplyId: String, changes: Map<String, Double?>) = database.withTransaction {
+        check(dao.find(supplyId) != null) { "Ese ingrediente ya no existe" }
+        for ((productId, amount) in changes) {
+            check(dao.ownSupply(productId) == null) { "Uno de los productos ya se cuenta por su cuenta" }
+            dao.deleteUse(productId, supplyId)
+            if (amount != null) dao.insertUse(ProductSupplyEntity(productId, supplyId, amount))
+        }
     }
 
     suspend fun rename(id: String, name: String) = database.withTransaction {

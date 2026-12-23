@@ -80,6 +80,7 @@ private sealed interface Open {
     data class Count(val item: Counted) : Open
     data class Limits(val row: SupplyRow, val unit: StockUnit) : Open
     data class Rename(val row: SupplyRow) : Open
+    data class Users(val supplyId: String, val name: String, val unit: StockUnit) : Open
     data class Delete(val row: SupplyRow) : Open
     data class Forget(val product: ProductStock) : Open
     data class DeleteUnit(val unit: StockUnit) : Open
@@ -134,7 +135,7 @@ fun InventoryScreen(viewModel: InventoryViewModel) {
         Text(
             when (tab) {
                 Tab.PRODUCTS -> "Lo que vendes. Toca «Contar» para que la caja avise cuántos quedan."
-                Tab.SUPPLIES -> "Lo que compras para preparar, como carne o tortillas."
+                Tab.SUPPLIES -> "Lo que compras para preparar, como carne o bolillos. Varios productos pueden gastar el mismo."
                 Tab.UNITS -> "Cómo cuentas las cosas. Si falta una, como cubeta o bulto, créala aquí."
             },
             color = MaterialTheme.colorScheme.onBackground,
@@ -179,8 +180,8 @@ fun InventoryScreen(viewModel: InventoryViewModel) {
     when (val current = open) {
         null -> Unit
         Open.NewSupply -> NewSupplyDialog(pantry.units, viewModel::addUnit, close) { name, unit, stock ->
-            viewModel.create(name, unit, stock)
             close()
+            viewModel.create(name, unit, stock) { id -> open = Open.Users(id, name.trim(), unit) }
         }
         Open.NewUnit -> NewUnitDialog(pantry.units, close) { viewModel.addUnit(it); close() }
         is Open.Arrived -> QuantityDialog(
@@ -195,6 +196,9 @@ fun InventoryScreen(viewModel: InventoryViewModel) {
             viewModel.setLimits(current.row.id, min, cost)
             close()
         }
+        is Open.Users -> SupplyUsersDialog(
+            current.supplyId, current.name, current.unit, pantry.units, products.orEmpty(), close
+        ) { viewModel.setUsers(current.supplyId, it); close() }
         is Open.Rename -> RenameDialog(current.row, close) { viewModel.rename(current.row.id, it); close() }
         is Open.Delete -> ConfirmDialog(
             icon = Icons.Rounded.DeleteOutline,
@@ -313,7 +317,16 @@ private fun SupplyCard(row: SupplyRow, unit: StockUnit, onOpen: (Open) -> Unit) 
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = "Borrar", tint = MaterialTheme.colorScheme.error)
             }
         }
-    ) { CountButtons(Counted(row.id, row.name, row.stock, unit), onOpen) }
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CountButtons(Counted(row.id, row.name, row.stock, unit), onOpen)
+            }
+            OutlinedButton(onClick = { onOpen(Open.Users(row.id, row.name, unit)) }, modifier = Modifier.fillMaxWidth()) {
+                Text(if (row.uses == 0) "Elegir qué productos lo gastan" else "Ver o cambiar qué productos lo gastan")
+            }
+        }
+    }
 }
 
 @Composable

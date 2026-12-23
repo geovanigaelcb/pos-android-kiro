@@ -1,7 +1,7 @@
 # AGENT.md — PuntoDeVenta
 
 > **Mapa de contexto maestro.** Este archivo describe el estado **real** del proyecto (no el planificado).
-> Última actualización: 2026-12-23 · Rama: `master` · Specs indexadas: 33 · Specs completas: 31/33
+> Última actualización: 2026-12-23 · Rama: `master` · Specs indexadas: 34 · Specs completas: 32/34
 > **Reglas de trabajo:** ver [`CLAUDE.md`](../CLAUDE.md). Lo hecho sin spec propia está en §3, "Trabajo sin spec".
 > Estado local: soporte **multiimpresora LAN + discovery** implementado; **dashboard de estadísticas enterprise** con gráfica de ventas interactiva, indicadores de comparación vs periodo anterior, desglose por método de pago y exportación CSV — entregado y pushed a `main` y `master`.
 
@@ -268,6 +268,7 @@ renumerar, mover ni borrar specs.**
 | 29 | `29_more_units` | **3/3 ✅** | Metro cúbico, docena, galón, onza líquida, metro y tonelada vienen de fábrica (`StockUnit.entries`). |
 | 30 | `30_fractions_and_line_payments` | **7/7 ✅** | Vender por partes (`products.sellsParts`, cantidades `Double`, `data/model/Quantity.kt`), liquidar un producto (`order_items.paid`, `payments.concept`), agregar a un pedido con la pantalla de Vender e icono de Productos (`ProductsIcon`). |
 | 31 | `31_what_is_given_and_drawings` | **6/7** | Qué se da en cada venta (`products.givesAmount/givesUnit`, `Gives`), borrar el inventario de un producto, dibujos propios guardados como carácter privado (`Drawing`; **sus códigos no se cambian**) y lista de emojis con buscador (`EmojiGrid`). Donde salga un emoji se usa `EmojiText`, no `Text`. Falta: que la IA llene cuánto se da. |
+| 32 | `32_shared_ingredient_and_ticket_quantity` | **3/3** | Marcar desde un ingrediente todos los productos que lo gastan (`SupplyUsersDialog`, `InventoryRepository.setUsers`) y elegir cómo sale la cantidad en cada ticket (`TicketDesign.quantityAs`). En el texto guardado, un renglón con lo que se da **empieza con un espacio**. |
 
 ### Trabajo sin spec (después de la 19)
 

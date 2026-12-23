@@ -10,6 +10,7 @@ import com.example.puntodeventa.data.local.UseRow
 import com.example.puntodeventa.data.local.OrderEntity
 import com.example.puntodeventa.data.local.OrderItemCustomizationEntity
 import com.example.puntodeventa.data.local.OrderItemEntity
+import com.example.puntodeventa.data.model.Gives
 import com.example.puntodeventa.data.model.OrderTotalPoint
 import com.example.puntodeventa.data.model.Payment
 import com.example.puntodeventa.data.model.PaymentMethod
@@ -17,6 +18,7 @@ import com.example.puntodeventa.data.model.ProfitSummary
 import com.example.puntodeventa.data.model.PaymentMethodRevenue
 import com.example.puntodeventa.data.model.PeriodSummary
 import com.example.puntodeventa.data.model.ProductSaleSummary
+import com.example.puntodeventa.data.model.QuantityAs
 import com.example.puntodeventa.data.model.STATUS_CANCELLED
 import com.example.puntodeventa.data.model.STATUS_PAID
 import com.example.puntodeventa.data.model.cents
@@ -31,8 +33,16 @@ import kotlinx.coroutines.flow.Flow
 
 class OrderRepository(
     private val orderDao: OrderDao,
-    private val database: AppDatabase
+    private val database: AppDatabase,
+    /** How the client ticket says the quantity now. (spec 32, Req 2.5) */
+    private val quantityAs: () -> QuantityAs = { QuantityAs.SOLD }
 ) {
+
+    /** What one of each product is, for the tickets. */
+    suspend fun gives(): Map<String, Gives> = with(database.supplyDao()) {
+        InventoryRepository.givesOf(givesOnce(), allUses(), InventoryRepository.unitsOf(unitsOnce()))
+    }
+
 
     suspend fun getOrderCount(): Int = orderDao.getOrderCount()
 
@@ -235,13 +245,17 @@ class OrderRepository(
         val text = order.clientTicketText?.takeIf { it.isNotBlank() } ?: return null
         val extras = orderDao.customizationsOnce(order.id).groupBy { it.orderItemId }
         val payments = orderDao.paymentsOnce(order.id).map { Payment(PaymentMethod.fromStorage(it.method), it.amount) }
+        val mode = quantityAs()
+        val gives = if (mode == QuantityAs.SOLD) emptyMap() else gives()
         return TicketFormatter.rewriteClientTicket(
+            quantityAs = mode,
             text = text,
             paymentStatus = order.status,
             items = orderDao.itemsOnce(order.id).map { item ->
                 TicketLineItem(
                     item.quantity, item.productName, item.totalPrice,
-                    extras[item.id].orEmpty().map { it.optionName }, item.extraNotes.orEmpty()
+                    extras[item.id].orEmpty().map { it.optionName }, item.extraNotes.orEmpty(),
+                    gives = gives[item.productId]
                 )
             },
             totalAmount = order.totalAmount,

@@ -21,6 +21,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.puntodeventa.data.model.Gives
+import com.example.puntodeventa.data.model.QuantityAs
+import com.example.puntodeventa.data.model.StockUnit
+import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.model.TicketStyle
 import com.example.puntodeventa.data.printer.EscPosPrinterLan
 import com.example.puntodeventa.ui.pos.TicketFormatter
@@ -64,16 +68,23 @@ internal fun paperRows(bytes: ByteArray): List<PaperRow> {
 
 /** A made-up order, to see and print the tickets without selling anything. */
 internal class SampleOrder(style: TicketStyle) {
-    private val items = listOf(
+    private val usual = listOf(
         TicketLineItem(2.0, "Producto de ejemplo", 120.0, listOf("Sin cebolla"), "con salsa aparte"),
         TicketLineItem(3.0, "Refresco", 69.0)
     )
+
+    /** An eighth of an 8 m³ trip, only where it makes a difference. (spec 32, Req 2.1) */
+    private fun itemsFor(design: TicketDesign) = if (design.quantityAs == QuantityAs.SOLD) usual
+    else usual + TicketLineItem(0.125, "Arena", 375.0, gives = Gives(8.0, StockUnit.CUBIC_METER))
+
+    private val clientItems = itemsFor(style.client)
+    private val total = clientItems.sumOf { it.lineTotal }
     private val dateTime = "01/01/2026 12:00"
 
     val client = TicketFormatter.formatClientTicket(
-        "001", dateTime, "Cliente", "Pagado", items, 189.0, 200.0, 11.0, style.client
+        "001", dateTime, "Cliente", "Pagado", clientItems, total, total + 11, 11.0, style.client
     )
-    val kitchen = TicketFormatter.formatInternalTicketSegmented("001", dateTime, "Cliente", "Pagado", items, style.kitchen)
+    val kitchen = TicketFormatter.formatInternalTicketSegmented("001", dateTime, "Cliente", "Pagado", itemsFor(style.kitchen), style.kitchen)
 }
 
 /** White paper with the rows drawn at the width of the roll. */

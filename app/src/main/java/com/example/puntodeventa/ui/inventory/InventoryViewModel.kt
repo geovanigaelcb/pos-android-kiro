@@ -37,7 +37,9 @@ class InventoryViewModel(private val inventory: InventoryRepository) : ViewModel
 
     fun add(id: String, amount: Double) = run { inventory.add(id, amount) }
     fun count(id: String, stock: Double) = run { inventory.setStock(id, stock) }
-    fun create(name: String, unit: StockUnit, stock: Double) = run { inventory.create(name, unit, stock) }
+    fun create(name: String, unit: StockUnit, stock: Double, onCreated: (String) -> Unit) =
+        run { onCreated(inventory.create(name, unit, stock)) }
+    fun setUsers(supplyId: String, changes: Map<String, Double?>) = run { inventory.setUsers(supplyId, changes) }
     fun setLimits(id: String, minStock: Double?, cost: Double?) = run { inventory.setLimits(id, minStock, cost) }
     fun rename(id: String, name: String) = run { inventory.rename(id, name) }
     fun saveProduct(id: String, draft: InventoryDraft) = run { inventory.save(id, draft) }

@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.example.puntodeventa.data.model.QuantityAs
 import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.model.TicketSize
 import com.example.puntodeventa.data.model.TicketStyle
@@ -146,6 +147,20 @@ private fun DesignForm(design: TicketDesign, kitchen: Boolean, onChange: (Ticket
 
     StepSection(2, if (kitchen) "Productos" else "Productos y total", hint = "Tamaño de letra y símbolos") {
     SizeChooser(design.bodySize) { onChange(design.copy(bodySize = it)) }
+    // (spec 32, Req 2.1)
+    Text("¿Cómo sale la cantidad?")
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        QuantityAs.entries.forEach { option ->
+            FilterChip(design.quantityAs == option, { onChange(design.copy(quantityAs = option)) }, { Text(option.label) })
+        }
+    }
+    Text(
+        when (design.quantityAs) {
+            QuantityAs.SOLD -> "Ejemplo: 1/8 x Arena"
+            QuantityAs.GIVEN -> "Ejemplo: 1 metro cúbico de Arena"
+            QuantityAs.BOTH -> "Ejemplo: 1/8 x Arena, y abajo 1 metro cúbico"
+        } + if (design.quantityAs == QuantityAs.SOLD) "" else ". Solo en productos que dicen cuánto das en cada venta."
+    )
     Text("Símbolos (hasta 3, sin números). Ej: x  *  -  /  >  #")
     // In small letters the client ticket is a table, with the quantity in its own column.
     val quantityInColumn = !kitchen && design.bodySize == TicketSize.NORMAL

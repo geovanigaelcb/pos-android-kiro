@@ -1,6 +1,7 @@
 package com.example.puntodeventa.data.repository
 
 import android.content.SharedPreferences
+import com.example.puntodeventa.data.model.QuantityAs
 import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.model.TicketSize
 import com.example.puntodeventa.data.model.TicketStyle
@@ -28,6 +29,7 @@ class TicketStyleRepository(private val prefs: SharedPreferences) {
                 .putString("${ticket}_quantity_symbol", design.quantitySymbol)
                 .putString("${ticket}_option_symbol", design.optionSymbol)
                 .putString("${ticket}_note_symbol", design.noteSymbol)
+                .putString("${ticket}_quantity_as", design.quantityAs.name)
             for ((key, line) in listOf(NAME to design.businessName, THANKS to design.thanks, CLOSING to design.closing)) {
                 editor.putString("${ticket}_$key", line.text.trim()).putBoolean("${ticket}_${key}_show", line.show)
             }
@@ -52,7 +54,8 @@ class TicketStyleRepository(private val prefs: SharedPreferences) {
             spaceBeforeTotal = flag("${ticket}_space_total", usual.spaceBeforeTotal),
             quantitySymbol = symbol("${ticket}_quantity_symbol", usual.quantitySymbol),
             optionSymbol = symbol("${ticket}_option_symbol", usual.optionSymbol),
-            noteSymbol = symbol("${ticket}_note_symbol", usual.noteSymbol)
+            noteSymbol = symbol("${ticket}_note_symbol", usual.noteSymbol),
+            quantityAs = QuantityAs.entries.firstOrNull { it.name == text("${ticket}_quantity_as") } ?: usual.quantityAs
         )
     }
 

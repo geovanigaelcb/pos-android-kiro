@@ -116,12 +116,12 @@ class MainActivity : ComponentActivity() {
             database   = db
         )
         val printerPrefsRepo = PrinterPreferencesRepository(this)
-        val orderRepo = OrderRepository(db.orderDao(), db)
+        val ticketStyles = TicketStyleRepository(getSharedPreferences("ticket_style", MODE_PRIVATE))
+        val orderRepo = OrderRepository(db.orderDao(), db) { ticketStyles.load().client.quantityAs }
         val inventoryRepo = InventoryRepository(db)
         val promotionRepo = PromotionRepository(db.promotionDao())
         val saleOptions = SaleOptionsRepository(getSharedPreferences(SaleOptionsRepository.PREFS_NAME, MODE_PRIVATE))
         val ticketNumbers = TicketNumberRepository(getSharedPreferences("ticket_numbers", MODE_PRIVATE))
-        val ticketStyles = TicketStyleRepository(getSharedPreferences("ticket_style", MODE_PRIVATE))
         val cartDraft = CartDraftRepository(getSharedPreferences("cart_draft", MODE_PRIVATE))
         val uiScale = uiScaleOf(this)
         val accessRepo = AccessRepository(getSharedPreferences(AccessRepository.PREFS_NAME, MODE_PRIVATE))

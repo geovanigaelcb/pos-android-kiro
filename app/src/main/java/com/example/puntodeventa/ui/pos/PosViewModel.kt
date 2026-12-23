@@ -813,6 +813,7 @@ class PosViewModel(
         }
         val ticketMoney = TicketMoney(price.discount, price.note, split?.payments.orEmpty(), split?.owed ?: 0.0)
 
+        val givesNow = gives.value
         val ticketLineItems = cartItems.map { item ->
             TicketLineItem(
                 quantity = item.quantity,
@@ -820,7 +821,8 @@ class PosViewModel(
                 lineTotal = item.totalPrice,
                 customizations = item.selectedCustomizations.map { it.optionName },
                 extraNotes = item.extraNotes,
-                isDivider = item.isDivider
+                isDivider = item.isDivider,
+                gives = givesNow[item.productId]
             )
         }
 

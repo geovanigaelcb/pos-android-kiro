@@ -190,6 +190,7 @@ class DebtsViewModel(
 
     private suspend fun printKitchen(order: OrderEntity, lines: List<CartItem>) {
         val design = styles.load().kitchen
+        val gives = orders.gives()
         val ticket = TicketFormatter.formatInternalTicketSegmented(
             ticketId = ticketNumberOf(order).orEmpty(),
             dateTime = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault()).format(Date()),
@@ -198,7 +199,8 @@ class DebtsViewModel(
             items = lines.map { line ->
                 TicketLineItem(
                     line.quantity, line.productName, line.totalPrice,
-                    line.selectedCustomizations.map { it.optionName }, line.extraNotes, line.isDivider
+                    line.selectedCustomizations.map { it.optionName }, line.extraNotes, line.isDivider,
+                    gives[line.productId]
                 )
             },
             design = design,
