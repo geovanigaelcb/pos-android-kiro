@@ -24,5 +24,6 @@ data class ProductEntity(
     val description: String,              // max 500 chars
     val basePrice: Double,                // ≥ 0.0
     val isActive: Boolean,
-    val categoryId: String                // FK → categories.id
+    val categoryId: String,               // FK → categories.id
+    val cost: Double? = null              // what it costs the business; null = not told
 )

@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.puntodeventa.data.model.PAYMENT_METHOD_CASH_STORAGE_VALUE
+import com.example.puntodeventa.data.model.UNPAID_SQL
 
 @Database(
     entities = [
@@ -20,9 +21,12 @@ import com.example.puntodeventa.data.model.PAYMENT_METHOD_CASH_STORAGE_VALUE
         OrderItemCustomizationEntity::class, // version 3 — new
         SupplyEntity::class,                // version 7 — new
         ProductSupplyEntity::class,         // version 7 — new
-        StockUnitEntity::class              // version 7 — new
+        StockUnitEntity::class,             // version 7 — new
+        PaymentEntity::class,               // version 8 — new
+        OrderItemSupplyEntity::class,       // version 8 — new
+        PromotionEntity::class              // version 8 — new
     ],
-    version = 7,
+    version = 8,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -41,6 +45,9 @@ abstract class AppDatabase : RoomDatabase() {
 
     // ── Version 7 accessors (new) ─────────────────────────────────────────────
     abstract fun supplyDao(): SupplyDao
+
+    // ── Version 8 accessors (new) ─────────────────────────────────────────────
+    abstract fun promotionDao(): PromotionDao
 
     companion object {
         @Volatile
@@ -99,6 +106,49 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v7 → v8: payments in parts, discounts, cancelled sales, costs and warnings. (specs 25, 26 and 27)
+         * Every sale already paid gets one payment of its own date, so past totals stay the same. (spec 25, Req 4.1)
+         */
+        val MIGRATION_7_8 = object : Migration(7, 8) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE orders ADD COLUMN discount REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE orders ADD COLUMN discountNote TEXT")
+                db.execSQL("ALTER TABLE orders ADD COLUMN service TEXT")
+                db.execSQL("ALTER TABLE orders ADD COLUMN cancelReason TEXT")
+                db.execSQL("ALTER TABLE orders ADD COLUMN cancelledAt INTEGER")
+                db.execSQL("ALTER TABLE order_items ADD COLUMN discount REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE order_items ADD COLUMN cost REAL")
+                db.execSQL("ALTER TABLE order_item_customizations ADD COLUMN optionId TEXT")
+                db.execSQL("ALTER TABLE customization_options ADD COLUMN supplyId TEXT")
+                db.execSQL("ALTER TABLE customization_options ADD COLUMN supplyAmount REAL NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE products ADD COLUMN cost REAL")
+                db.execSQL("ALTER TABLE supplies ADD COLUMN minStock REAL")
+                db.execSQL("ALTER TABLE supplies ADD COLUMN cost REAL")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS payments (id TEXT NOT NULL, orderId TEXT NOT NULL, amount REAL NOT NULL, " +
+                        "method TEXT NOT NULL, timestamp INTEGER NOT NULL, PRIMARY KEY(id), " +
+                        "FOREIGN KEY(orderId) REFERENCES orders(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_payments_orderId ON payments (orderId)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_payments_timestamp ON payments (timestamp)")
+                db.execSQL(
+                    "INSERT INTO payments (id, orderId, amount, method, timestamp) " +
+                        "SELECT 'v7-' || id, id, totalAmount, paymentMethod, timestamp FROM orders WHERE status NOT IN $UNPAID_SQL"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS order_item_supplies (orderItemId TEXT NOT NULL, supplyId TEXT NOT NULL, " +
+                        "amount REAL NOT NULL, PRIMARY KEY(orderItemId, supplyId), " +
+                        "FOREIGN KEY(orderItemId) REFERENCES order_items(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS promotions (id TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, " +
+                        "value REAL NOT NULL, buy INTEGER NOT NULL, pay INTEGER NOT NULL, scope TEXT NOT NULL, " +
+                        "targetId TEXT, days TEXT NOT NULL, active INTEGER NOT NULL, PRIMARY KEY(id))"
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             val existing = INSTANCE
             if (existing != null) return existing
@@ -113,7 +163,7 @@ abstract class AppDatabase : RoomDatabase() {
                         AppDatabase::class.java,
                         "punto_de_venta_db"
                     )
-                        .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7) // preserves order history on upgrade
+                        .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8) // preserves order history on upgrade
                         // Only the very old, pre-sales schemas may be rebuilt. A later version without a
                         // migration fails loudly instead of erasing the order history.
                         .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3)

@@ -38,6 +38,7 @@ import kotlinx.coroutines.test.setMain
 // ── Fake DAOs ─────────────────────────────────────────────────────────────────
 
 private class InMemCategoryDao : CategoryDao {
+        override fun getAll() = kotlinx.coroutines.flow.flowOf(emptyList<com.example.puntodeventa.data.local.CategoryEntity>())
     val data = MutableStateFlow<List<CategoryEntity>>(emptyList())
     override suspend fun insert(category: CategoryEntity) {
         data.value = data.value.filterNot { it.id == category.id } + category
@@ -55,6 +56,7 @@ private class InMemCategoryDao : CategoryDao {
 }
 
 private class InMemProductDao : ProductDao {
+        override fun getAllActive() = kotlinx.coroutines.flow.flowOf(emptyList<com.example.puntodeventa.data.local.ProductEntity>())
     val data = MutableStateFlow<List<ProductEntity>>(emptyList())
     var insertError: Exception? = null
     override suspend fun insert(product: ProductEntity) {

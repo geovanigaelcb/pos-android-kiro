@@ -48,6 +48,7 @@ fun PosScreen(
     menuItems: List<MenuItem> = emptyList(),
     topProductNames: List<String> = emptyList(),
     onMenuChange: (String) -> Unit = {},
+    requestDiscount: (() -> Unit) -> Unit = { it() },
     modifier: Modifier = Modifier
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -62,6 +63,7 @@ fun PosScreen(
     val allProducts by viewModel.allProducts.collectAsStateWithLifecycle()
     val completedOrder by viewModel.completedOrder.collectAsStateWithLifecycle()
     val stockLeft by viewModel.stockLeft.collectAsStateWithLifecycle()
+    val lowStock by viewModel.lowStock.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val quickNotesRepository = remember { QuickNotesRepository(context) }
     val allQuickNotes by quickNotesRepository.notes.collectAsStateWithLifecycle(emptyList())
@@ -170,7 +172,14 @@ fun PosScreen(
                     onBack = viewModel::hideCheckout,
                     onRemoveItem = viewModel::removeFromCart,
                     onEditItem = viewModel::editLine,
-                    onChangeQuantity = viewModel::changeQuantity
+                    onChangeQuantity = viewModel::changeQuantity,
+                    price = uiState.price,
+                    services = viewModel.services,
+                    onServiceSelected = viewModel::selectService,
+                    onSplit = viewModel::setSplit,
+                    onDiscount = viewModel::setDiscount,
+                    onSkipPromotion = viewModel::skipPromotion,
+                    requestDiscount = requestDiscount
                 )
                 else -> Row(Modifier.fillMaxSize()) {
                     CatalogPanel(
@@ -180,6 +189,7 @@ fun PosScreen(
                         allProducts = allProducts,
                         topProductNames = topProductNames,
                         stockLeft = stockLeft,
+                        lowStock = lowStock,
                         cartQuantities = uiState.cartItems.filterNot { it.isDivider }
                             .groupBy { it.productId }
                             .mapValues { entry -> entry.value.sumOf { it.quantity } },
@@ -200,6 +210,7 @@ fun PosScreen(
                         onChangeQuantity = viewModel::changeQuantity,
                         onToggleDivider = viewModel::toggleDivider,
                         onCheckout = viewModel::showCheckout,
+                        discount = uiState.price.discount,
                         modifier = Modifier.weight(0.32f)
                     )
                 }

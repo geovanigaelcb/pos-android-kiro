@@ -39,6 +39,7 @@ import kotlinx.coroutines.test.setMain
 // ── Minimal in-memory DAOs ────────────────────────────────────────────────────
 
 private class MinCategoryDao : CategoryDao {
+        override fun getAll() = kotlinx.coroutines.flow.flowOf(emptyList<com.example.puntodeventa.data.local.CategoryEntity>())
     val data = MutableStateFlow<List<CategoryEntity>>(emptyList())
     override suspend fun insert(category: CategoryEntity) {
         data.value = data.value.filterNot { it.id == category.id } + category
@@ -56,6 +57,7 @@ private class MinCategoryDao : CategoryDao {
 }
 
 private class MinProductDao : ProductDao {
+        override fun getAllActive() = kotlinx.coroutines.flow.flowOf(emptyList<com.example.puntodeventa.data.local.ProductEntity>())
     val data = MutableStateFlow<List<ProductEntity>>(emptyList())
     override suspend fun insert(product: ProductEntity) {
         data.value = data.value.filterNot { it.id == product.id } + product

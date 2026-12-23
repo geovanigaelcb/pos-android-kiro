@@ -159,6 +159,7 @@ private fun NewProductFormContent(
     scrollState: ScrollState,
     onDismiss: () -> Unit
 ) {
+    val pantry by remember(viewModel) { viewModel.pantry }.collectAsStateWithLifecycle(Pantry())
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -214,7 +215,23 @@ private fun NewProductFormContent(
             colors          = modalFieldColors(),
             modifier        = Modifier.weight(1f)
         )
+
+        // (spec 27, Req 3.1)
+        OutlinedTextField(
+            value           = uiState.costText,
+            onValueChange   = viewModel::updateCostText,
+            label           = { Text("Te cuesta") },
+            singleLine      = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+            colors          = modalFieldColors(),
+            modifier        = Modifier.weight(1f)
+        )
         }
+        Text(
+            "«Te cuesta» es opcional: sirve para ver tu ganancia. Si usa receta, déjalo vacío: se calcula con lo que cuestan sus ingredientes.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
         // ── Description field (Req 3.2) ──────────────────────────────────
         OutlinedTextField(
@@ -270,7 +287,7 @@ private fun NewProductFormContent(
             summary   = if (uiState.groups.isEmpty()) "Opcional: por ejemplo «Sin cebolla» o «Queso extra +5»"
                         else uiState.groups.joinToString { "${it.groupName.ifBlank { "Sin nombre" }} (${it.options.size})" },
             forceOpen = uiState.groups.any { group ->
-                group.groupNameError != null || group.options.any { it.optionNameError != null || it.optionPriceError != null }
+                group.groupNameError != null || group.options.any { it.optionNameError != null || it.optionPriceError != null || it.useError }
             }
         ) {
         // ── Group cards, keyed by stable draftId (Req 10.2) ─────────────
@@ -285,7 +302,9 @@ private fun NewProductFormContent(
                     onAddOption           = { viewModel.addOption(index) },
                     onOptionNameChange    = { optIdx, name -> viewModel.updateOptionName(index, optIdx, name) },
                     onOptionPriceChange   = { optIdx, price -> viewModel.updateOptionExtraPrice(index, optIdx, price) },
-                    onRemoveOption        = { optIdx -> viewModel.removeOption(index, optIdx) }
+                    onRemoveOption        = { optIdx -> viewModel.removeOption(index, optIdx) },
+                    pantry                = pantry,
+                    onOptionUseChange     = { optIdx, use -> viewModel.updateOptionUse(index, optIdx, use) }
                 )
                 Spacer(Modifier.height(8.dp))
             }
@@ -311,7 +330,6 @@ private fun NewProductFormContent(
                         else uiState.inventory.summary,
             forceOpen = uiState.inventoryError
         ) {
-            val pantry by remember(viewModel) { viewModel.pantry }.collectAsStateWithLifecycle(Pantry())
             InventoryEditor(
                 draft = uiState.inventory,
                 pantry = pantry,

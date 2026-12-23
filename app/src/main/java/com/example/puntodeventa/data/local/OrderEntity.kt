@@ -18,5 +18,12 @@ data class OrderEntity(
     // Tender type: "EFECTIVO" | "TARJETA" | "TRANSFERENCIA". Added in schema v5 with a SQL default
     // so orders stored before the upgrade are classified as cash. (Req 14.1, 14.2)
     @ColumnInfo(defaultValue = PAYMENT_METHOD_CASH_STORAGE_VALUE)
-    val paymentMethod: String = PaymentMethod.CASH.storageValue
+    val paymentMethod: String = PaymentMethod.CASH.storageValue,
+    // Schema v8 (specs 25 and 26). `totalAmount` is what has to be paid, already without the discount.
+    @ColumnInfo(defaultValue = "0")
+    val discount: Double = 0.0,
+    val discountNote: String? = null,
+    val service: String? = null,
+    val cancelReason: String? = null,
+    val cancelledAt: Long? = null
 )

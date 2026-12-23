@@ -10,8 +10,11 @@ enum class Area(val label: String, val detail: String) {
     INVENTORY("Inventario", "Sumar compras y corregir lo que hay"),
     PRODUCTS("Productos", "Precios, categorías, extras y notas"),
     TICKETS("Tickets", "Ver ventas anteriores y volver a imprimir"),
+    DEBTS("Por cobrar", "Quién debe, anotar pagos y cambiar esos pedidos"),
+    CANCEL("Cancelar ventas y hacer descuentos", "Quitar una venta ya hecha o bajar el precio al cobrar"),
     MENUS("Menús de Inicio", "Crear, cambiar o borrar menús"),
     TICKET_DESIGN("Diseño de los tickets", "Textos, tamaños y empezar desde 001"),
+    SALES("Promociones y para llevar", "Crear promociones y elegir qué se pregunta al cobrar"),
     PRINTER("Impresora", "Conexión y papel"),
     APPEARANCE("Apariencia", "Colores y tamaño de la app"),
     BACKUP("Copia de seguridad", "Guardar o reemplazar los productos")
@@ -20,8 +23,9 @@ enum class Area(val label: String, val detail: String) {
 /** What asks for the password, and the password itself, kept only as a salted hash. (spec 23) */
 class AccessRepository(private val prefs: SharedPreferences) {
 
+    /** Until the administrator chooses, only cancelling asks. (spec 25, Req 3.3) */
     var locked: Set<Area>
-        get() = prefs.getStringSet(LOCKED, null).orEmpty().mapNotNull { name ->
+        get() = (prefs.getStringSet(LOCKED, null) ?: setOf(Area.CANCEL.name)).mapNotNull { name ->
             Area.entries.firstOrNull { it.name == name }
         }.toSet()
         set(value) = prefs.edit().putStringSet(LOCKED, value.map { it.name }.toSet()).apply()

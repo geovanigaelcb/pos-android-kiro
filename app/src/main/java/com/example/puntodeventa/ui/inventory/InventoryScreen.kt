@@ -28,6 +28,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Inventory2
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -54,7 +55,6 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.puntodeventa.data.local.SupplyRow
 import com.example.puntodeventa.data.model.InventoryDraft
-import com.example.puntodeventa.data.model.NOTHING_LEFT
 import com.example.puntodeventa.data.model.Pantry
 import com.example.puntodeventa.data.model.StockMode
 import com.example.puntodeventa.data.model.StockUnit
@@ -68,6 +68,7 @@ import com.example.puntodeventa.ui.common.ConfirmDialog
 import com.example.puntodeventa.ui.common.DialogHeader
 import com.example.puntodeventa.ui.common.ScreenHeader
 import com.example.puntodeventa.ui.pos.CategoryChip
+import com.example.puntodeventa.ui.pos.LowStockColor
 
 private enum class Tab(val label: String) { PRODUCTS("Productos"), SUPPLIES("Ingredientes"), UNITS("Medidas") }
 
@@ -76,6 +77,7 @@ private sealed interface Open {
     data object NewUnit : Open
     data class Arrived(val item: Counted) : Open
     data class Count(val item: Counted) : Open
+    data class Limits(val row: SupplyRow, val unit: StockUnit) : Open
     data class Rename(val row: SupplyRow) : Open
     data class Delete(val row: SupplyRow) : Open
     data class DeleteUnit(val unit: StockUnit) : Open
@@ -114,9 +116,9 @@ fun InventoryScreen(viewModel: InventoryViewModel) {
         }
         val allRows = rows ?: return@Column
         val allProducts = products ?: return@Column
-        val supplies = allRows.filter { it.productId == null }.sortedByDescending { it.stock < NOTHING_LEFT }
-        val suppliesOut = supplies.count { it.stock < NOTHING_LEFT }
-        val productsOut = allProducts.count { it.isOut }
+        val supplies = allRows.filter { it.productId == null }.sortedBy { if (it.isOut) 0 else if (it.isLow) 1 else 2 }
+        val suppliesOut = supplies.count { it.isOut || it.isLow }
+        val productsOut = allProducts.count { it.isOut || it.low }
         Row(Modifier.padding(16.dp, 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Tab.entries.forEach { option ->
                 val out = when (option) {
@@ -124,7 +126,7 @@ fun InventoryScreen(viewModel: InventoryViewModel) {
                     Tab.SUPPLIES -> suppliesOut
                     Tab.UNITS -> 0
                 }
-                CategoryChip(option.label + if (out > 0) " · $out agotado(s)" else "", tab == option) { tab = option }
+                CategoryChip(option.label + if (out > 0) " · $out por surtir" else "", tab == option) { tab = option }
             }
         }
         Text(
@@ -151,7 +153,7 @@ fun InventoryScreen(viewModel: InventoryViewModel) {
                         val (counted, free) = allProducts.partition { it.inventory.mode != StockMode.NONE }
                         if (allProducts.isEmpty()) title("Todavía no tienes productos. Créalos en Productos.")
                         if (counted.isNotEmpty()) title("Con inventario")
-                        items(counted.sortedByDescending { it.isOut }, key = { it.id }) { product ->
+                        items(counted.sortedBy { if (it.isOut) 0 else if (it.low) 1 else 2 }, key = { it.id }) { product ->
                             ProductStockCard(product, allRows.firstOrNull { it.id == product.supplyId }) { open = it }
                         }
                         if (free.isNotEmpty()) title("Sin contar")
@@ -187,6 +189,10 @@ fun InventoryScreen(viewModel: InventoryViewModel) {
             item = current.item, units = pantry.units, title = "¿Cuánto hay en realidad?", field = "Hay",
             confirm = "Guardar", onDismiss = close, valid = { true }, result = { it }
         ) { viewModel.count(current.item.id, it); close() }
+        is Open.Limits -> LimitsDialog(current.row, current.unit, close) { min, cost ->
+            viewModel.setLimits(current.row.id, min, cost)
+            close()
+        }
         is Open.Rename -> RenameDialog(current.row, close) { viewModel.rename(current.row.id, it); close() }
         is Open.Delete -> ConfirmDialog(
             icon = Icons.Rounded.DeleteOutline,
@@ -232,6 +238,7 @@ private fun StockCard(
     detail: String,
     amount: String,
     out: Boolean,
+    low: Boolean,
     icons: @Composable () -> Unit,
     buttons: @Composable RowScope.() -> Unit
 ) {
@@ -259,6 +266,7 @@ private fun StockCard(
                     modifier = Modifier.weight(1f)
                 )
                 if (out) Text("Agotado", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+                else if (low) Text("Casi se acaba", color = LowStockColor, fontWeight = FontWeight.Bold)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = buttons)
         }
@@ -277,8 +285,10 @@ private fun SupplyCard(row: SupplyRow, unit: StockUnit, onOpen: (Open) -> Unit) 
         name = row.name,
         detail = if (row.uses == 0) "Ningún producto lo usa" else "Lo usan ${row.uses} producto(s)",
         amount = "${quantityText(row.stock)} ${unit.short}",
-        out = row.stock < NOTHING_LEFT,
+        out = row.isOut,
+        low = row.isLow,
         icons = {
+            LimitsButton { onOpen(Open.Limits(row, unit)) }
             IconButton(onClick = { onOpen(Open.Rename(row)) }) {
                 Icon(
                     Icons.Rounded.Edit,
@@ -301,8 +311,10 @@ private fun ProductStockCard(product: ProductStock, own: SupplyRow?, onOpen: (Op
         name = "${product.emoji} ${product.name}".trim(),
         detail = if (own != null) "Por producto" else "Receta: ${product.inventory.summary}",
         amount = if (own != null) "${quantityText(own.stock)} ${unit.short}" else "Alcanza para ${(product.left ?: 0).coerceAtLeast(0)}",
-        out = if (own != null) own.stock < NOTHING_LEFT else product.isOut,
+        out = own?.isOut ?: product.isOut,
+        low = own?.isLow ?: product.low,
         icons = {
+            if (own != null) LimitsButton { onOpen(Open.Limits(own, unit)) }
             if (own != null) IconButton(onClick = setup) {
                 Icon(
                     Icons.Rounded.Edit,
@@ -442,6 +454,41 @@ private fun NewSupplyDialog(
             QuantityField("¿Cuánto hay ahora? (${unit.short})", stock, Modifier.fillMaxWidth()) { stock = it }
         }
         DialogActions("Crear ingrediente", name.isNotBlank() && amount != null, onDismiss) { onCreate(name, unit, amount ?: 0.0) }
+    }
+}
+
+@Composable
+private fun LimitsButton(onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        Icon(
+            Icons.Rounded.NotificationsActive,
+            contentDescription = "Aviso y costo",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** When to warn, and what an ingredient costs; what a product costs is in the product. (spec 27, Req 1.1, 3.1) */
+@Composable
+private fun LimitsDialog(row: SupplyRow, unit: StockUnit, onDismiss: () -> Unit, onSave: (Double?, Double?) -> Unit) {
+    var min by remember { mutableStateOf(row.minStock?.let(::quantityText).orEmpty()) }
+    var cost by remember { mutableStateOf(row.cost?.let(::quantityText).orEmpty()) }
+    val hasCost = row.productId == null
+    val valid = (min.isBlank() || parseQuantity(min) != null) && (cost.isBlank() || parseQuantity(cost) != null)
+    AppDialog(onDismiss = onDismiss, wide = 560) {
+        DialogHeader(
+            Icons.Rounded.NotificationsActive, if (hasCost) "Aviso y costo" else "Aviso",
+            "${row.name} · hay ${quantityText(row.stock)} ${unit.short}", onDismiss
+        )
+        QuantityField("Avísame cuando queden (${unit.short})", min, Modifier.fillMaxWidth()) { min = it }
+        Hint("Vacío = no avisar. Nunca te impide vender.")
+        if (hasCost) {
+            QuantityField("¿Cuánto te cuesta 1 ${unit.short}? ($)", cost, Modifier.fillMaxWidth()) { cost = it }
+            Hint("Opcional: con esto se calcula tu ganancia en Estadísticas")
+        }
+        DialogActions("Guardar", valid, onDismiss) {
+            onSave(parseQuantity(min), if (hasCost) parseQuantity(cost) else row.cost)
+        }
     }
 }
 

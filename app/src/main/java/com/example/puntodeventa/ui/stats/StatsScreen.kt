@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -64,14 +65,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.puntodeventa.data.local.OrderEntity
 import com.example.puntodeventa.data.model.PaymentMethod
 import com.example.puntodeventa.data.model.ProductSaleSummary
-import com.example.puntodeventa.data.model.STATUS_NOT_PAID
-import com.example.puntodeventa.data.model.STATUS_PAY_LATER
+import com.example.puntodeventa.data.local.Debt
+import com.example.puntodeventa.data.model.ProfitSummary
+import com.example.puntodeventa.data.model.STATUS_CANCELLED
+import com.example.puntodeventa.data.model.isOwed
 import com.example.puntodeventa.ui.common.AppDialog
 import com.example.puntodeventa.ui.common.DialogHeader
 import com.example.puntodeventa.ui.common.IconBadge
 import com.example.puntodeventa.ui.common.OptionTile
 import com.example.puntodeventa.ui.common.ScreenHeader
 import com.example.puntodeventa.ui.pos.CategoryChip
+import kotlin.math.abs
 import kotlinx.coroutines.flow.StateFlow
 
 private val PENDING_COLOR = Color(0xFFE08A3C)
@@ -90,7 +94,7 @@ fun StatsScreen(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
-    var charging by remember { mutableStateOf<OrderEntity?>(null) }
+    var charging by remember { mutableStateOf<Debt?>(null) }
     var showingAll by remember { mutableStateOf(false) }
     var showingAllProducts by remember { mutableStateOf(false) }
 
@@ -150,6 +154,7 @@ fun StatsScreen(
             }
             Metrics(uiState)
             PaymentTotals(uiState)
+            ProfitCard(uiState.profit)
             if (uiState.pendingOrders.isNotEmpty()) {
                 PendingSection(uiState.pendingOrders) { charging = it }
             }
@@ -221,13 +226,14 @@ fun StatsScreen(
         )
     }
 
-    charging?.let { order ->
+    charging?.let { debt ->
+        val order = debt.order
         AppDialog(onDismiss = { charging = null }) {
             DialogHeader(
                 icon = Icons.Rounded.Payments,
                 title = "¿Cómo te pagó?",
                 subtitle = "${StatsFormatters.displayCustomerName(order.customerName)} · " +
-                    StatsFormatters.formatCurrency(order.totalAmount),
+                    StatsFormatters.formatCurrency(debt.owed),
                 onClose = { charging = null }
             )
             PaymentMethod.entries.forEach { method ->
@@ -263,27 +269,43 @@ private fun CardTitle(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 private fun Metrics(state: StatsUiState) {
-    val pending = state.pendingOrders.sumOf { it.totalAmount }
-    Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        val tile = Modifier.weight(1f).fillMaxHeight()
-        MetricTile(
+    val pending = state.pendingOrders.sumOf { it.owed }
+    InRows(4, 220) { index, tile ->
+        when (index) {
+        0 -> MetricTile(
             Icons.Rounded.Payments, "Cobrado",
             StatsFormatters.formatCurrency(state.totalRevenue), tile, state.revenueDelta
         )
-        MetricTile(
-            Icons.Rounded.Receipt, "Pedidos pagados",
+        1 -> MetricTile(
+            Icons.Rounded.Receipt, "Pedidos con pago",
             StatsFormatters.formatCount(state.orderCount).substringBefore(" "), tile, state.orderCountDelta
         )
-        MetricTile(
+        2 -> MetricTile(
             Icons.Rounded.ShowChart, "Promedio por pedido",
             StatsFormatters.formatCurrency(state.averageTicket), tile, state.averageTicketDelta
         )
-        MetricTile(
+        else -> MetricTile(
             Icons.Rounded.HourglassBottom, "Te deben",
             StatsFormatters.formatCurrency(pending), tile,
             note = "${state.pendingOrders.size} pedido(s), de cualquier fecha",
             tint = PENDING_COLOR
         )
+        }
+    }
+}
+
+/** [count] equal tiles side by side, or two per row when they would be narrower than [minWidth] dp and cut the amounts. */
+@Composable
+private fun InRows(count: Int, minWidth: Int, tile: @Composable (Int, Modifier) -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val perRow = if (maxWidth / count < minWidth.dp) 2 else count
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            (0 until count).chunked(perRow).forEach { row ->
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    row.forEach { tile(it, Modifier.weight(1f).fillMaxHeight()) }
+                }
+            }
+        }
     }
 }
 
@@ -299,14 +321,57 @@ private val PaymentMethod.icon: ImageVector
 private fun PaymentTotals(state: StatsUiState) {
     StatsCard(Modifier.fillMaxWidth()) {
         CardTitle("Dinero cobrado")
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            PaymentMethod.entries.forEach { method ->
+        InRows(PaymentMethod.entries.size + 1, 210) { index, tile ->
+            val method = PaymentMethod.entries.getOrNull(index)
+            if (method != null) {
                 val paid = state.paidWith(method)
-                PaymentTotal(method.icon, method.displayName, paid.revenue, paid.orderCount, Modifier.weight(1f))
+                PaymentTotal(method.icon, method.displayName, paid.revenue, paid.orderCount, tile)
+            } else {
+                PaymentTotal(
+                    Icons.Rounded.Receipt, "Total", state.totalRevenue, state.orderCount, tile, MaterialTheme.colorScheme.tertiary
+                )
             }
-            PaymentTotal(
-                Icons.Rounded.Receipt, "Total", state.totalRevenue, state.orderCount,
-                Modifier.weight(1f), MaterialTheme.colorScheme.tertiary
+        }
+    }
+}
+
+/** Sold, cost and what is left, only with what has a known cost. (spec 27, Req 3.3) */
+@Composable
+private fun ProfitCard(profit: ProfitSummary) {
+    StatsCard(Modifier.fillMaxWidth()) {
+        CardTitle("Ganancia real")
+        if (!profit.known) {
+            Text(
+                "Para verla, escribe cuánto te cuesta cada producto en Productos, o cada ingrediente en Inventario. " +
+                    "Cuenta desde las ventas que hagas después.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            return@StatsCard
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            val lost = profit.profit < 0
+            val result = if (lost) "Perdiste" else "Ganaste"
+            listOf("Vendiste" to profit.sold, "Te costó" to profit.cost, result to abs(profit.profit)).forEach { (label, amount) ->
+                Column(Modifier.weight(1f)) {
+                    Text(label, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        StatsFormatters.formatCurrency(amount),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = when {
+                            label != result -> MaterialTheme.colorScheme.onSurface
+                            lost -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.primary
+                        }
+                    )
+                }
+            }
+        }
+        if (profit.withoutCost > 0) {
+            Text(
+                "Además vendiste ${StatsFormatters.formatCurrency(profit.withoutCost)} de productos sin costo anotado; no se cuentan aquí.",
+                fontSize = 13.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
@@ -381,10 +446,11 @@ private fun DeltaLine(delta: MetricDelta) {
 }
 
 @Composable
-private fun PendingSection(orders: List<OrderEntity>, onCharge: (OrderEntity) -> Unit) {
+private fun PendingSection(debts: List<Debt>, onCharge: (Debt) -> Unit) {
     StatsCard(Modifier.fillMaxWidth()) {
         CardTitle("Por cobrar")
-        orders.forEach { order ->
+        debts.forEach { debt ->
+            val order = debt.order
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(
@@ -393,18 +459,19 @@ private fun PendingSection(orders: List<OrderEntity>, onCharge: (OrderEntity) ->
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        "${order.status} · ${StatsFormatters.formatDateTime(order.timestamp)}",
+                        "${order.status} · ${StatsFormatters.formatDateTime(order.timestamp)}" +
+                            if (debt.paid > 0) " · ya abonó ${StatsFormatters.formatCurrency(debt.paid)}" else "",
                         fontSize = 12.sp,
                         color = PENDING_COLOR
                     )
                 }
                 Text(
-                    StatsFormatters.formatCurrency(order.totalAmount),
+                    StatsFormatters.formatCurrency(debt.owed),
                     fontSize = 20.sp,
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.padding(end = 16.dp)
                 )
-                Button(onClick = { onCharge(order) }) { Text("Ya pagó") }
+                Button(onClick = { onCharge(debt) }) { Text("Ya pagó") }
             }
         }
     }
@@ -482,7 +549,8 @@ private fun RecentOrders(orders: List<OrderEntity>, showDate: Boolean) {
 
 @Composable
 private fun OrderRow(order: OrderEntity, showDate: Boolean, showMethod: Boolean = false) {
-    val owed = order.status == STATUS_NOT_PAID || order.status == STATUS_PAY_LATER
+    val cancelled = order.status == STATUS_CANCELLED
+    val owed = isOwed(order.status) || cancelled
     Row(verticalAlignment = Alignment.CenterVertically) {
         Text(
             if (showDate) {
@@ -503,7 +571,7 @@ private fun OrderRow(order: OrderEntity, showDate: Boolean, showMethod: Boolean 
             Text(
                 if (owed) order.status else PaymentMethod.fromStorage(order.paymentMethod).displayName,
                 fontSize = 12.sp,
-                color = if (owed) PENDING_COLOR else MaterialTheme.colorScheme.onSurfaceVariant,
+                color = if (cancelled) MaterialTheme.colorScheme.error else if (owed) PENDING_COLOR else MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(end = 10.dp)
             )
         }

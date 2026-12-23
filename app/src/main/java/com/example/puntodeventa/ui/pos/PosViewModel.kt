@@ -9,6 +9,16 @@ import com.example.puntodeventa.data.local.OrderItemEntity
 import com.example.puntodeventa.data.model.Category
 import com.example.puntodeventa.data.model.PaymentMethod
 import com.example.puntodeventa.data.model.Product
+import com.example.puntodeventa.data.model.ManualDiscount
+import com.example.puntodeventa.data.model.OrderPrice
+import com.example.puntodeventa.data.model.PriceLine
+import com.example.puntodeventa.data.model.Promotion
+import com.example.puntodeventa.data.model.Service
+import com.example.puntodeventa.data.model.priceOf
+import com.example.puntodeventa.data.model.settle
+import com.example.puntodeventa.data.repository.SaleOptionsRepository
+import java.time.LocalDate
+import kotlinx.coroutines.flow.Flow
 import com.example.puntodeventa.data.printer.EscPosPrinterLan
 import com.example.puntodeventa.data.model.TicketStyle
 import com.example.puntodeventa.data.repository.CartDraftRepository
@@ -51,7 +61,9 @@ data class CompletedOrder(
     val total: Double,
     val change: Double,
     val paid: Boolean,
-    val clientTicketText: String
+    val clientTicketText: String,
+    /** What is left to pay after a part payment. */
+    val owed: Double = 0.0
 )
 
 data class PosUiState(
@@ -70,7 +82,9 @@ data class PosUiState(
     val isConfirmationModalVisible: Boolean = false,
     val confirmButtonText: String = "Confirmar Pago",
     val searchQuery: String = "",
-    val isSearchVisible: Boolean = false
+    val isSearchVisible: Boolean = false,
+    /** The order with its promotions and discounts; [cartTotal] is already its total. (spec 26) */
+    val price: OrderPrice = OrderPrice()
 )
 
 @OptIn(ExperimentalCoroutinesApi::class, FlowPreview::class)
@@ -83,7 +97,9 @@ class PosViewModel(
     private val ticketNumbers: TicketNumberRepository? = null,
     private val cartDraft: CartDraftRepository? = null,
     private val ticketStyles: TicketStyleRepository? = null,
-    inventory: InventoryRepository? = null
+    inventory: InventoryRepository? = null,
+    promotions: Flow<List<Promotion>>? = null,
+    private val saleOptions: SaleOptionsRepository? = null
 ) : ViewModel() {
 
     // ── Internal mutable state ────────────────────────────────────────────────
@@ -93,6 +109,7 @@ class PosViewModel(
     // Starts with the order left unfinished if the app was closed in the middle of it.
     private val _cartItems = MutableStateFlow(cartDraft?.load().orEmpty())
     private val _isLoading = MutableStateFlow(true)
+    private val _promotions = MutableStateFlow<List<Promotion>>(emptyList())
     private val _error = MutableStateFlow<String?>(null)
     private val _isModalOpen = MutableStateFlow(false)
     private val _selectedProduct = MutableStateFlow<Product?>(null)
@@ -105,7 +122,7 @@ class PosViewModel(
     // Tracks successful destinations during manual retries so already printed tickets are not duplicated.
     private val printedPrinterIds = mutableSetOf<String>()
     // What those tickets say: if the order or the payment changes, they have to be printed again.
-    private var printedContent: Pair<List<CartItem>, CheckoutState>? = null
+    private var printedContent: Triple<List<CartItem>, CheckoutState, OrderPrice>? = null
 
     // ── Search state ──────────────────────────────────────────────────────────
     private val _searchQuery = MutableStateFlow("")
@@ -137,6 +154,7 @@ class PosViewModel(
             }
             .launchIn(viewModelScope)
         if (cartDraft != null) _cartItems.drop(1).onEach(cartDraft::save).launchIn(viewModelScope)
+        promotions?.onEach { _promotions.value = it }?.launchIn(viewModelScope)
     }
 
     // Step 2 — flatMapLatest: when selectedCategory or selectedMenu changes, load products.
@@ -252,10 +270,35 @@ class PosViewModel(
         }
     }
 
-    // Step 3 — Derive cart total from cart items (excluding dividers)
-    private val cartTotalFlow = _cartItems.map { items ->
-        calculateCartTotal(items)
+    /** Today's promotions and the discount typed by the cashier, over this order. (spec 26, Req 1) */
+    private fun priceNow(
+        items: List<CartItem> = _cartItems.value,
+        state: CheckoutState = _checkoutState.value,
+        promotions: List<Promotion> = _promotions.value
+    ): OrderPrice {
+        val today = LocalDate.now().dayOfWeek.value
+        return priceOf(
+            items.filterNot { it.isDivider }.map {
+                val category = it.categoryId ?: knownProducts[it.productId]?.categoryId
+                PriceLine(it.id, it.productId, category, it.basePrice, it.quantity, it.totalPrice)
+            },
+            promotions.filter { it.appliesOn(today) && it.id !in state.skippedPromos },
+            state.discount
+        )
     }
+
+    // Step 3 — Derive the price from cart items (excluding dividers)
+    private val priceFlow = combine(_cartItems, _checkoutState, _promotions, ::priceNow)
+
+    /** Units almost gone, by product. (spec 27, Req 1.2) */
+    val lowStock: StateFlow<Set<String>> = (inventory?.low() ?: flowOf(emptySet()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+
+    /** Empty when the business does not ask where the order is eaten. (spec 26, Req 2.1) */
+    val services: List<Service> get() = saleOptions?.services.orEmpty()
+
+    private fun serviceOf(state: CheckoutState): Service? =
+        services.let { list -> state.service?.takeIf { it in list } ?: list.firstOrNull() }
 
     // Step 4 — Combine all streams into a single PosUiState.
     // Uses nested typed combines (max 5 flows each) to avoid the vararg
@@ -266,7 +309,7 @@ class PosViewModel(
         val selectedMenuId: String?,
         val products: List<Product>,
         val cartItems: List<CartItem>,
-        val cartTotal: Double
+        val price: OrderPrice
     )
 
     private data class UiSlice(
@@ -290,9 +333,9 @@ class PosViewModel(
         _selectedCategory,
         productsFlow,
         _cartItems,
-        cartTotalFlow
-    ) { categories, selectedCategory, products, cartItems, cartTotal ->
-        CatalogSlice(categories, selectedCategory, null, products, cartItems, cartTotal)
+        priceFlow
+    ) { categories, selectedCategory, products, cartItems, price ->
+        CatalogSlice(categories, selectedCategory, null, products, cartItems, price)
     }.let { baseSlice ->
         combine(baseSlice, _selectedMenu) { base, selectedMenuId ->
             base.copy(selectedMenuId = selectedMenuId)
@@ -333,7 +376,8 @@ class PosViewModel(
             selectedMenuId = catalog.selectedMenuId,
             products = catalog.products,
             cartItems = catalog.cartItems,
-            cartTotal = catalog.cartTotal,
+            cartTotal = catalog.price.total,
+            price = catalog.price,
             isLoading = ui.isLoading,
             error = ui.error,
             isModalOpen = ui.isModalOpen,
@@ -544,13 +588,35 @@ class PosViewModel(
     /** Selects the payment status. Exactly one is always active. */
     fun selectPaymentStatus(status: PaymentStatus) {
         if (isSelling) return
-        _checkoutState.value = _checkoutState.value.copy(paymentStatus = status)
+        _checkoutState.value = _checkoutState.value.copy(paymentStatus = status, split = emptyMap())
     }
 
     /** Selects the tender type. Exactly one is always active; defaults to cash. (Req 14.3) */
     fun selectPaymentMethod(method: PaymentMethod) {
         if (isSelling) return
-        _checkoutState.value = _checkoutState.value.copy(paymentMethod = method)
+        _checkoutState.value = _checkoutState.value.copy(paymentMethod = method, split = emptyMap())
+    }
+
+    /** Pays with several methods, or only a part; empty goes back to a normal payment. (spec 25, Req 1.1) */
+    fun setSplit(parts: Map<PaymentMethod, Double>) {
+        if (isSelling) return
+        _checkoutState.value = _checkoutState.value.copy(split = parts.filterValues { it > 0 }, paymentStatus = PaymentStatus.PAGADO)
+    }
+
+    fun selectService(service: Service) {
+        if (isSelling) return
+        _checkoutState.value = _checkoutState.value.copy(service = service)
+    }
+
+    fun setDiscount(discount: ManualDiscount?) {
+        if (isSelling) return
+        _checkoutState.value = _checkoutState.value.copy(discount = discount)
+    }
+
+    /** This order goes without that promotion. (spec 26, Req 1.4) */
+    fun skipPromotion(id: String) {
+        if (isSelling) return
+        _checkoutState.value = _checkoutState.value.let { it.copy(skippedPromos = it.skippedPromos + id) }
     }
 
     /** Adds a denomination to cash received. Ignores if it would exceed $999,999.99.
@@ -621,7 +687,12 @@ class PosViewModel(
      */
     fun isCompletarOrdenEnabled(): Boolean {
         val state = _checkoutState.value
-        val cartTotal = calculateCartTotal(_cartItems.value)
+        val cartTotal = priceNow().total
+        if (state.split.isNotEmpty()) {
+            // Whoever owes needs a name, or nobody could be charged later. (spec 25, Req 1.2)
+            val settled = settle(cartTotal, state.split)
+            return settled.valid && (settled.owed == 0.0 || state.customerName.isNotBlank())
+        }
         val requiresCash = state.paymentStatus == PaymentStatus.PAGADO &&
             state.paymentMethod == PaymentMethod.CASH
         if (requiresCash && state.cashReceived < cartTotal) return false
@@ -696,12 +767,21 @@ class PosViewModel(
 
         val checkoutState = _checkoutState.value
         val cartItems = _cartItems.value
-        val content = cartItems to checkoutState.copy(printAttempts = 0, isPrinting = false)
+        val price = priceNow()
+        val service = serviceOf(checkoutState)
+        val content = Triple(cartItems, checkoutState.copy(printAttempts = 0, isPrinting = false), price)
         if (content != printedContent) {
             printedPrinterIds.clear()
             printedContent = content
         }
-        val totalAmount = calculateCartTotal(cartItems)
+        val totalAmount = price.total
+        val split = checkoutState.split.takeIf { it.isNotEmpty() }?.let { settle(totalAmount, it) }
+        val status = when {
+            split == null -> checkoutState.paymentStatus
+            split.owed > 0 -> PaymentStatus.PAGA_DESPUES
+            else -> PaymentStatus.PAGADO
+        }
+        val ticketMoney = TicketMoney(price.discount, price.note, split?.payments.orEmpty(), split?.owed ?: 0.0)
 
         val ticketLineItems = cartItems.map { item ->
             TicketLineItem(
@@ -715,7 +795,7 @@ class PosViewModel(
         }
 
         // Cash/change only make sense for a cash tender; a card or transfer sale prints neither.
-        val isCashSale = checkoutState.paymentStatus == PaymentStatus.PAGADO &&
+        val isCashSale = split == null && checkoutState.paymentStatus == PaymentStatus.PAGADO &&
             checkoutState.paymentMethod == PaymentMethod.CASH
 
         val change = if (isCashSale && checkoutState.cashReceived > 0) {
@@ -724,28 +804,31 @@ class PosViewModel(
                 .setScale(2, RoundingMode.HALF_UP)
                 .coerceAtLeast(BigDecimal.ZERO)
                 .toDouble()
-        } else 0.0
+        } else split?.change ?: 0.0
 
         val style = ticketStyle()
         val clientTicketText = TicketFormatter.formatClientTicket(
             ticketId = folio,
             dateTime = dateTime,
             customerName = checkoutState.customerName,
-            paymentStatus = checkoutState.paymentStatus.displayText,
+            paymentStatus = status.displayText,
             items = ticketLineItems,
             totalAmount = totalAmount,
             cashReceived = if (isCashSale) checkoutState.cashReceived else 0.0,
             change = change,
-            design = style.client
+            design = style.client,
+            service = service,
+            money = ticketMoney
         )
 
         val internalTicketText = TicketFormatter.formatInternalTicket(
             ticketId = folio,
             dateTime = dateTime,
             customerName = checkoutState.customerName,
-            paymentStatus = checkoutState.paymentStatus.displayText,
+            paymentStatus = status.displayText,
             items = ticketLineItems,
-            design = style.kitchen
+            design = style.kitchen,
+            service = service
         )
 
         // Generate segmented internal ticket for double-height printing
@@ -753,9 +836,10 @@ class PosViewModel(
             ticketId = folio,
             dateTime = dateTime,
             customerName = checkoutState.customerName,
-            paymentStatus = checkoutState.paymentStatus.displayText,
+            paymentStatus = status.displayText,
             items = ticketLineItems,
-            design = style.kitchen
+            design = style.kitchen,
+            service = service
         )
 
         // Step 5: Send the complete order only to active destinations. A retry skips
@@ -800,8 +884,12 @@ class PosViewModel(
                 id = orderId,
                 timestamp = timestamp,
                 totalAmount = totalAmount,
-                status = checkoutState.paymentStatus.displayText,
-                paymentMethod = checkoutState.paymentMethod.storageValue,  // (Req 14.3)
+                status = status.displayText,
+                // Paid in parts, the one that brought the most. (Req 14.3)
+                paymentMethod = (split?.payments?.maxByOrNull { it.amount }?.method ?: checkoutState.paymentMethod).storageValue,
+                discount = price.discount,
+                discountNote = price.note.ifEmpty { null },
+                service = service?.name,
                 customerName = checkoutState.customerName.ifBlank { null },
                 clientTicketText = clientTicketText,
                 internalTicketText = internalTicketText
@@ -816,7 +904,8 @@ class PosViewModel(
                     quantity = cartItem.quantity,
                     basePrice = cartItem.basePrice,
                     totalPrice = cartItem.totalPrice,
-                    extraNotes = cartItem.extraNotes.ifBlank { null }
+                    extraNotes = cartItem.extraNotes.ifBlank { null },
+                    discount = price.perLine[cartItem.id] ?: 0.0
                 )
             }
 
@@ -826,7 +915,8 @@ class PosViewModel(
                         id = UUID.randomUUID().toString(),
                         orderItemId = orderItems[index].id,
                         optionName = customization.optionName,
-                        extraPrice = customization.extraPrice
+                        extraPrice = customization.extraPrice,
+                        optionId = customization.optionId
                     )
                 }
             }.flatten()
@@ -837,7 +927,8 @@ class PosViewModel(
                 customizations = customizations,
                 customerName = checkoutState.customerName.ifBlank { null },
                 clientTicketText = clientTicketText,
-                internalTicketText = internalTicketText
+                internalTicketText = internalTicketText,
+                payments = split?.payments
             )
 
             // Step 7: Persistence success — reset POS state (Req 13.1-13.5)
@@ -845,8 +936,9 @@ class PosViewModel(
                 folio = folio,
                 total = totalAmount,
                 change = change,
-                paid = checkoutState.paymentStatus == PaymentStatus.PAGADO,
-                clientTicketText = clientTicketText
+                paid = status == PaymentStatus.PAGADO,
+                clientTicketText = clientTicketText,
+                owed = split?.owed ?: 0.0
             )
             resetPosState()
         } catch (e: Exception) {
@@ -906,7 +998,8 @@ class PosViewModel(
                             id = UUID.randomUUID().toString(),
                             orderItemId = orderItems[index].id,
                             optionName = customization.optionName,
-                            extraPrice = customization.extraPrice
+                            extraPrice = customization.extraPrice,
+                            optionId = customization.optionId
                         )
                     }
                 }.flatten()
@@ -934,13 +1027,16 @@ class PosViewModel(
         private val ticketNumbers: TicketNumberRepository? = null,
         private val cartDraft: CartDraftRepository? = null,
         private val ticketStyles: TicketStyleRepository? = null,
-        private val inventory: InventoryRepository? = null
+        private val inventory: InventoryRepository? = null,
+        private val promotions: Flow<List<Promotion>>? = null,
+        private val saleOptions: SaleOptionsRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             PosViewModel(
                 categoryRepository, productRepository, orderRepository, menuId,
-                printerPreferencesRepository, ticketNumbers, cartDraft, ticketStyles, inventory
+                printerPreferencesRepository, ticketNumbers, cartDraft, ticketStyles, inventory,
+                promotions, saleOptions
             ) as T
     }
 }

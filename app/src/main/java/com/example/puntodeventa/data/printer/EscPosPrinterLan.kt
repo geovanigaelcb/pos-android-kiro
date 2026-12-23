@@ -1,6 +1,8 @@
 package com.example.puntodeventa.data.printer
 
 import com.example.puntodeventa.data.model.PrinterConfig
+import com.example.puntodeventa.data.model.STATUS_CANCELLED
+import com.example.puntodeventa.data.model.Service
 import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.model.TicketSize
 import com.example.puntodeventa.data.model.TicketStyle
@@ -104,11 +106,12 @@ object EscPosPrinterLan {
         footerText: String,
         port: Int,
         paperSize: Int,
-        autoCut: Boolean
+        autoCut: Boolean,
+        design: TicketDesign = TicketStyle().kitchen
     ) = withPrinter(ipAddress, port) { output ->
         writeInternalTicket(
             output,
-            kitchenTicket(headerText, itemsText, footerText, paperSize, TicketStyle().kitchen),
+            kitchenTicket(headerText, itemsText, footerText, paperSize, design),
             autoCut
         )
     }
@@ -340,7 +343,9 @@ object EscPosPrinterLan {
         val size = design.bodySize
         val lines = text.split('\n').map { it.removeSuffix("\r") }
         val titles = lines.indexOfFirst { it.startsWith("CANT ") && it.endsWith("IMPORTE") }
-        val end = lines.indexOfFirst { it.startsWith("Subtotal") } - 1
+        // The separator above the money, which starts with the discount when there is one.
+        val subtotal = lines.indexOfFirst { it.startsWith("Subtotal") }
+        val end = lines.take(subtotal.coerceAtLeast(0)).indexOfLast { line -> line.isNotEmpty() && line.all { it == '-' } }
         if (titles < 0 || end <= titles) return styled(fitToPaper(text, paperSize))
 
         // The stored text always has "-" and "*"; the chosen signs go in now, so any order can be
@@ -436,6 +441,7 @@ object EscPosPrinterLan {
                 line.startsWith("Ticket: ") -> MODE_BIG
                 line.startsWith("Nombre: ") -> MODE_TALL_BOLD
                 line.startsWith("Total:") && line.contains('$') -> MODE_TALL_BOLD
+                line in STANDS_OUT -> MODE_TALL_BOLD
                 line == "No pagó" || line == "Paga después" -> MODE_BOLD
                 else -> null
             }
@@ -460,15 +466,19 @@ object EscPosPrinterLan {
         return text.split('\n').flatMap { narrow(it.removeSuffix("\r")) }.joinToString("\n")
     }
 
+    /** What the order needs people to notice: where it is eaten, or that it was changed. */
+    const val ADDED = "AGREGAR AL PEDIDO"
+    private val STANDS_OUT = Service.entries.map { it.printed } + ADDED + STATUS_CANCELLED
+
     private const val OPTION_MARGIN = "      "
     private const val OPTION_PREFIX = "$OPTION_MARGIN- "
     private const val NOTE_PREFIX = "$OPTION_MARGIN* Nota: "
     private val NOTE_MARGIN = " ".repeat(13)
     private val DISH_LINE = Regex("^(\\d+) +(\\S.*?) +(\\$\\S+)$")
-    private val BIG_AMOUNT = Regex("^(Total:|Pago .*:|Cambio:) +(\\$\\S+)$")
+    private val BIG_AMOUNT = Regex("^(Total:|Pago .*:|Cambio:|Resta por pagar:) +(\\$\\S+)$")
     private const val NARROW = 32
     private const val WIDE = 48
-    private val AMOUNT_COLUMN = Regex("^(.*?) {2,}(\\$\\S+|IMPORTE)$")
+    private val AMOUNT_COLUMN = Regex("^(.*?) {2,}(-?\\$\\S+|IMPORTE)$")
 
     /** One 80 mm line laid out again for 32 columns. */
     private fun narrow(line: String): List<String> {

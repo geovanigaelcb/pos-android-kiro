@@ -7,5 +7,7 @@ data class Product(
     val description: String,
     val basePrice: Double,
     val isActive: Boolean,
-    val categoryId: String
+    val categoryId: String,
+    /** What one costs the business; null when it was not told. (spec 27, Req 3.1) */
+    val cost: Double? = null
 )

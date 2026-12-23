@@ -42,5 +42,7 @@ data class CartItem(
     val selectedCustomizations: List<SelectedCustomization>,
     val extraNotes: String,
     val totalPrice: Double,
-    val isDivider: Boolean = false
+    val isDivider: Boolean = false,
+    /** For the promotions of a category. */
+    val categoryId: String? = null
 )

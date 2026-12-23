@@ -25,9 +25,9 @@ class AccessViewModelTest : StringSpec({
         return prefs
     }
 
-    "nothing asks for the password until the administrator says so" {
+    "only cancelling asks for the password until the administrator says so" {
         val vm = AccessViewModel(AccessRepository(prefs(mutableMapOf()))) { 0L }
-        for (area in Area.entries) {
+        for (area in Area.entries - Area.CANCEL) {
             var opened = false
             vm.request(area) { opened = true }
             opened shouldBe true
@@ -35,6 +35,18 @@ class AccessViewModelTest : StringSpec({
         vm.state.value.askingFor shouldBe null
         vm.requestAdmin { }
         vm.state.value.askingFor shouldNotBe null
+    }
+
+    "the password for one cancellation opens nothing else" {
+        val vm = AccessViewModel(AccessRepository(prefs(mutableMapOf()))) { 0L }
+        var done = 0
+        vm.requestOnce(Area.CANCEL) { done++ }
+        done shouldBe 0
+        vm.submit("141592")
+        done shouldBe 1
+        vm.state.value.unlocked shouldBe false
+        vm.requestOnce(Area.CANCEL) { done++ }
+        done shouldBe 1
     }
 
     "a closed part opens with 141592 and closes again when selling" {

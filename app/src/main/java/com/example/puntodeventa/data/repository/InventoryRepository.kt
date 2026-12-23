@@ -2,6 +2,8 @@ package com.example.puntodeventa.data.repository
 
 import androidx.room.withTransaction
 import com.example.puntodeventa.data.local.AppDatabase
+import com.example.puntodeventa.data.local.CustomizationOptionEntity
+import com.example.puntodeventa.data.local.LeftRow
 import com.example.puntodeventa.data.local.ProductSupplyEntity
 import com.example.puntodeventa.data.local.StockUnitEntity
 import com.example.puntodeventa.data.local.SupplyEntity
@@ -30,7 +32,8 @@ data class ProductStock(
     val inventory: InventoryDraft,
     val left: Int?,
     /** Its own stock, when it is counted as it is. */
-    val supplyId: String?
+    val supplyId: String?,
+    val low: Boolean = false
 )
 
 /** A unit about to be added: one of it is [amount] of [base], or a thing of its own. */
@@ -61,22 +64,32 @@ class InventoryRepository(private val database: AppDatabase) {
 
     /** Every product with its inventory, or without one. */
     fun products(): Flow<List<ProductStock>> =
-        combine(dao.productsFlow(), dao.allUsesFlow(), units(), left()) { products, uses, units, left ->
+        combine(dao.productsFlow(), dao.allUsesFlow(), units(), dao.leftFlow()) { products, uses, units, rows ->
+            val left = leftOf(rows)
+            val low = rows.filter { it.low }.map { it.productId }.toSet()
             val byProduct = uses.groupBy { it.productId }
             products.map { product ->
                 val own = byProduct[product.id].orEmpty()
                 ProductStock(
                     product.id, product.emoji, product.name, draftOf(own, units), left[product.id],
-                    own.firstOrNull { it.own }?.supplyId
+                    own.firstOrNull { it.own }?.supplyId, product.id in low
                 )
             }
         }
 
     /** Whole units left of every product that has an inventory. */
-    fun left(): Flow<Map<String, Int>> = dao.leftFlow().map { rows ->
-        // The tiny margin keeps 0.3 / 0.1 from counting as 2.
-        rows.associate { it.productId to floor(it.units + 1e-6).toInt() }
-    }
+    fun left(): Flow<Map<String, Int>> = dao.leftFlow().map(::leftOf)
+
+    // The tiny margin keeps 0.3 / 0.1 from counting as 2.
+    private fun leftOf(rows: List<LeftRow>) = rows.associate { it.productId to floor(it.units + 1e-6).toInt() }
+
+    /** How many things are out or almost. (spec 27, Req 1.2) */
+    fun toBuy(): Flow<Int> = dao.allFlow().map { rows -> rows.count { it.isOut || it.isLow } }
+
+    /** Products that spend something that is almost gone. (spec 27, Req 1.2) */
+    fun low(): Flow<Set<String>> = dao.leftFlow().map { rows -> rows.filter { it.low }.map { it.productId }.toSet() }
+
+    suspend fun setLimits(id: String, minStock: Double?, cost: Double?) = dao.setLimits(id, minStock, cost)
 
     suspend fun load(productId: String): InventoryDraft = draftOf(dao.usesOf(productId), unitsOnce())
 
@@ -92,7 +105,9 @@ class InventoryRepository(private val database: AppDatabase) {
                 val id = own?.id ?: newId()
                 // A count nobody touched stays as it is now: there may have been sales meanwhile. (Req 5.2)
                 val stock = if (own != null && !draft.stockEdited) own.stock else parseQuantity(draft.stockText)!!
-                dao.save(SupplyEntity(id, "", draft.unit.id, stock, productId))
+                // The warning and the cost were given in the old unit. (spec 27, Req 1.1)
+                val kept = own?.takeIf { it.unit == draft.unit.id }
+                dao.save(SupplyEntity(id, "", draft.unit.id, stock, productId, kept?.minStock, kept?.cost))
                 dao.insertUse(ProductSupplyEntity(productId, id, parseQuantity(draft.perSaleText)!!))
             }
             StockMode.RECIPE -> {
@@ -134,7 +149,10 @@ class InventoryRepository(private val database: AppDatabase) {
         dao.find(id)?.let { dao.save(it.copy(name = name.trim())) }
     }
 
-    suspend fun delete(id: String) = dao.delete(id)
+    suspend fun delete(id: String) = database.withTransaction {
+        dao.forgetInOptions(id)
+        dao.delete(id)
+    }
 
     private suspend fun requireFreeName(name: String, exceptId: String?) {
         check(name.isNotBlank()) { "Escribe el nombre" }
@@ -167,14 +185,26 @@ class InventoryRepository(private val database: AppDatabase) {
     suspend fun restore(productId: String, uses: List<UseRow>) {
         for (use in uses) {
             val supplyId = if (use.own) {
-                newId().also { dao.save(SupplyEntity(it, "", use.unit, use.stock, productId)) }
+                newId().also { dao.save(SupplyEntity(it, "", use.unit, use.stock, productId, use.minStock, use.cost)) }
             } else {
                 dao.sharedOnce().firstOrNull { sameName(it.name, use.name) }?.id
-                    ?: newId().also { dao.save(SupplyEntity(it, use.name, use.unit, use.stock)) }
+                    ?: newId().also { dao.save(SupplyEntity(it, use.name, use.unit, use.stock, null, use.minStock, use.cost)) }
             }
             dao.insertUse(ProductSupplyEntity(productId, supplyId, use.amount))
         }
     }
+
+    /** Options that spend something, by their id. (spec 27, Req 2.2) */
+    suspend fun optionUses(): Map<String, CustomizationOptionEntity> = dao.optionsWithSupply().associateBy { it.id }
+
+    suspend fun productCosts(): Map<String, Double> = dao.productCosts().associate { it.id to it.cost }
+
+    suspend fun nameOf(supplyId: String): Pair<String, String>? = dao.find(supplyId)?.let { it.name to it.unit }
+
+    /** The ingredient with that name, created empty when there is none. */
+    suspend fun supplyNamed(name: String, unit: String): String =
+        dao.sharedOnce().firstOrNull { sameName(it.name, name) }?.id
+            ?: newId().also { dao.save(SupplyEntity(it, name.trim(), unit, 0.0)) }
 
     private fun SupplyEntity.toOption(units: List<StockUnit>) = SupplyOption(id, name, StockUnit.of(unit, units))
 

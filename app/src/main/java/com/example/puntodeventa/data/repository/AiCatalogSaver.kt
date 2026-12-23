@@ -103,9 +103,14 @@ class AiCatalogSaver(private val database: AppDatabase) {
                         categoryId = categoryId(draft.category)
                     )
                 )
+                // The draft says nothing about what an option spends, so it keeps it. (spec 27, Req 2.2)
+                val before = database.customizationGroupDao().getGroupsByProductOnce(old.id).flatMap { group ->
+                    database.customizationOptionDao().getOptionsByGroupOnce(group.id)
+                        .map { (nameKey(group.groupName) to nameKey(it.optionName)) to it }
+                }.toMap()
                 database.customizationGroupDao().getGroupsByProductOnce(old.id)
                     .forEach { database.customizationGroupDao().deleteById(it.id) }
-                insertGroups(old.id, draft.groups)
+                insertGroups(old.id, draft.groups, before)
                 inventory.save(old.id, draft.inventory)
             }
             saved++
@@ -129,7 +134,11 @@ class AiCatalogSaver(private val database: AppDatabase) {
         saved
     }
 
-    private suspend fun insertGroups(productId: String, groups: List<DraftGroup>) {
+    private suspend fun insertGroups(
+        productId: String,
+        groups: List<DraftGroup>,
+        before: Map<Pair<String, String>, CustomizationOptionEntity> = emptyMap()
+    ) {
         for (group in groups) {
             val options = group.options.filter { it.name.isNotBlank() }
             if (options.isEmpty()) continue
@@ -139,8 +148,12 @@ class AiCatalogSaver(private val database: AppDatabase) {
                 CustomizationGroupEntity(groupId, productId, group.name.trim(), type.value)
             )
             for (option in options) {
+                val old = before[nameKey(group.name) to nameKey(option.name)]
                 database.customizationOptionDao().insert(
-                    CustomizationOptionEntity(newId(), groupId, option.name.trim(), parsePrice(option.extraPrice) ?: 0.0)
+                    CustomizationOptionEntity(
+                        newId(), groupId, option.name.trim(), parsePrice(option.extraPrice) ?: 0.0,
+                        supplyId = old?.supplyId, supplyAmount = old?.supplyAmount ?: 0.0
+                    )
                 )
             }
         }

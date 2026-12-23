@@ -37,6 +37,7 @@ class StatsViewModelQueryTest : StringSpec({
         every { repo.getPaymentMethodBreakdownFlow(any(), any()) } returns flowOf(emptyList())
         every { repo.getOrderTotalsFlow(any(), any()) } returns flowOf(emptyList())
         every { repo.getPendingOrdersFlow() } returns flowOf(emptyList())
+        every { repo.getProfitFlow(any(), any()) } returns flowOf(com.example.puntodeventa.data.model.ProfitSummary())
         return repo
     }
 

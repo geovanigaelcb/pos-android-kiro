@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Upsert
+import com.example.puntodeventa.data.model.NOTHING_LEFT
 import kotlinx.coroutines.flow.Flow
 
 /** A supply as the inventory screen shows it; [uses] is how many products spend it. */
@@ -14,8 +15,15 @@ data class SupplyRow(
     val unit: String,
     val stock: Double,
     val productId: String?,
-    val uses: Int
-)
+    val uses: Int,
+    val minStock: Double? = null,
+    val cost: Double? = null
+) {
+    val isOut: Boolean get() = stock < NOTHING_LEFT
+
+    /** Reached the warning, but there is still some. (spec 27, Req 1.2) */
+    val isLow: Boolean get() = !isOut && minStock != null && stock <= minStock
+}
 
 /** One supply spent by one product. [own] marks the stock of the product itself. */
 data class UseRow(
@@ -25,13 +33,17 @@ data class UseRow(
     val unit: String,
     val stock: Double,
     val own: Boolean,
-    val amount: Double
+    val amount: Double,
+    val minStock: Double? = null,
+    val cost: Double? = null
 )
 
 data class ProductName(val id: String, val emoji: String, val name: String)
 
-/** How many more of a product can be sold. */
-data class LeftRow(val productId: String, val units: Double)
+data class ProductCost(val id: String, val cost: Double)
+
+/** How many more of a product can be sold; [low] when something it spends reached its warning. */
+data class LeftRow(val productId: String, val units: Double, val low: Boolean = false)
 
 @Dao
 interface SupplyDao {
@@ -65,7 +77,13 @@ interface SupplyDao {
         """
         SELECT s.id AS id, COALESCE(p.name, s.name) AS name, COALESCE(p.emoji, '') AS emoji, s.unit AS unit,
                s.stock AS stock, s.productId AS productId,
-               (SELECT COUNT(*) FROM product_supplies u WHERE u.supplyId = s.id) AS uses
+               (SELECT COUNT(*) FROM (
+                   SELECT u.productId FROM product_supplies u WHERE u.supplyId = s.id
+                   UNION
+                   SELECT g.productId FROM customization_options o INNER JOIN customization_groups g ON g.id = o.groupId
+                   WHERE o.supplyId = s.id
+               )) AS uses,
+               s.minStock AS minStock, s.cost AS cost
         FROM supplies s LEFT JOIN products p ON p.id = s.productId
         ORDER BY COALESCE(p.name, s.name) COLLATE NOCASE ASC, s.id ASC
         """
@@ -75,7 +93,8 @@ interface SupplyDao {
     @Query(
         """
         SELECT u.productId AS productId, s.id AS supplyId, s.name AS name, s.unit AS unit, s.stock AS stock,
-               (s.productId IS NOT NULL) AS own, u.amount AS amount
+               (s.productId IS NOT NULL) AS own, u.amount AS amount,
+               s.minStock AS minStock, s.cost AS cost
         FROM product_supplies u INNER JOIN supplies s ON s.id = u.supplyId
         ORDER BY s.name COLLATE NOCASE ASC, s.id ASC
         """
@@ -85,7 +104,8 @@ interface SupplyDao {
     @Query(
         """
         SELECT u.productId AS productId, s.id AS supplyId, s.name AS name, s.unit AS unit, s.stock AS stock,
-               (s.productId IS NOT NULL) AS own, u.amount AS amount
+               (s.productId IS NOT NULL) AS own, u.amount AS amount,
+               s.minStock AS minStock, s.cost AS cost
         FROM product_supplies u INNER JOIN supplies s ON s.id = u.supplyId
         ORDER BY s.name COLLATE NOCASE ASC, s.id ASC
         """
@@ -115,7 +135,8 @@ interface SupplyDao {
     @Query(
         """
         SELECT u.productId AS productId, s.id AS supplyId, s.name AS name, s.unit AS unit, s.stock AS stock,
-               (s.productId IS NOT NULL) AS own, u.amount AS amount
+               (s.productId IS NOT NULL) AS own, u.amount AS amount,
+               s.minStock AS minStock, s.cost AS cost
         FROM product_supplies u INNER JOIN supplies s ON s.id = u.supplyId
         WHERE u.productId = :productId
         ORDER BY s.name COLLATE NOCASE ASC, s.id ASC
@@ -126,7 +147,8 @@ interface SupplyDao {
     /** The supply that runs out first decides. (Req 2.2) */
     @Query(
         """
-        SELECT u.productId AS productId, MIN(s.stock / u.amount) AS units
+        SELECT u.productId AS productId, MIN(s.stock / u.amount) AS units,
+               MAX(s.minStock IS NOT NULL AND s.stock <= s.minStock) AS low
         FROM product_supplies u INNER JOIN supplies s ON s.id = u.supplyId
         WHERE u.amount > 0
         GROUP BY u.productId
@@ -140,13 +162,34 @@ interface SupplyDao {
     @Query("UPDATE supplies SET stock = ROUND(:stock, 9) WHERE id = :id")
     suspend fun setStock(id: String, stock: Double)
 
-    /** Takes out what selling [quantity] of a product spends; does nothing if it has no inventory. (Req 2.1) */
-    @Query(
-        """
-        UPDATE supplies SET stock = ROUND(stock - :quantity *
-            (SELECT u.amount FROM product_supplies u WHERE u.productId = :productId AND u.supplyId = supplies.id), 9)
-        WHERE id IN (SELECT supplyId FROM product_supplies WHERE productId = :productId)
-        """
-    )
-    suspend fun spend(productId: String, quantity: Int)
+    // ── Warnings, costs and extras (spec 27) ─────────────────────────────────
+
+    @Query("UPDATE supplies SET minStock = :minStock, cost = :cost WHERE id = :id")
+    suspend fun setLimits(id: String, minStock: Double?, cost: Double?)
+
+    @Query("UPDATE customization_options SET supplyId = NULL, supplyAmount = 0 WHERE supplyId = :id")
+    suspend fun forgetInOptions(id: String)
+
+    @Query("SELECT * FROM customization_options WHERE id = :id")
+    suspend fun option(id: String): CustomizationOptionEntity?
+
+    @Query("SELECT * FROM customization_options WHERE supplyId IS NOT NULL")
+    suspend fun optionsWithSupply(): List<CustomizationOptionEntity>
+
+    @Query("SELECT id, cost FROM products WHERE cost IS NOT NULL")
+    suspend fun productCosts(): List<ProductCost>
+
+    @Query("SELECT cost FROM products WHERE id = :id")
+    suspend fun productCost(id: String): Double?
+
+    // ── What each sold line took (spec 25, Req 3.2) ──────────────────────────
+
+    @Insert
+    suspend fun insertTaken(rows: List<OrderItemSupplyEntity>)
+
+    @Query("SELECT * FROM order_item_supplies WHERE orderItemId = :orderItemId")
+    suspend fun takenBy(orderItemId: String): List<OrderItemSupplyEntity>
+
+    @Query("DELETE FROM order_item_supplies WHERE orderItemId = :orderItemId")
+    suspend fun forgetTaken(orderItemId: String)
 }

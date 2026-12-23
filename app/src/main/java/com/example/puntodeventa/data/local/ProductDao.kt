@@ -19,6 +19,9 @@ interface ProductDao {
     @Query("SELECT * FROM products WHERE categoryId = :categoryId AND isActive = 1")
     fun getActiveProductsByCategory(categoryId: String): Flow<List<ProductEntity>>
 
+    @Query("SELECT * FROM products WHERE isActive = 1 ORDER BY name COLLATE NOCASE ASC, id ASC")
+    fun getAllActive(): Flow<List<ProductEntity>>
+
     @Query("DELETE FROM products WHERE id = :id")
     suspend fun deleteById(id: String)
 

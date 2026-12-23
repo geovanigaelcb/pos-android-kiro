@@ -38,6 +38,9 @@ import java.util.Locale
 
 internal val PayGreen = Color(0xFF2E8B57)
 
+/** Almost gone; readable over the light and the dark cards. */
+internal val LowStockColor = Color(0xFFC96A12)
+
 /** Product cards; a badge and a highlighted border show what is already in the order. */
 @Composable
 fun ProductGrid(
@@ -45,7 +48,8 @@ fun ProductGrid(
     onProductTapped: (Product) -> Unit,
     modifier: Modifier = Modifier,
     cartQuantities: Map<String, Int> = emptyMap(),
-    stockLeft: Map<String, Int> = emptyMap()
+    stockLeft: Map<String, Int> = emptyMap(),
+    lowStock: Set<String> = emptySet()
 ) {
     if (products.isEmpty()) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -66,14 +70,14 @@ fun ProductGrid(
         ) {
             items(products, key = { it.id }) { product ->
                 val inCart = cartQuantities[product.id] ?: 0
-                ProductCard(product, inCart, stockLeft[product.id]?.minus(inCart)) { onProductTapped(product) }
+                ProductCard(product, inCart, stockLeft[product.id]?.minus(inCart), product.id in lowStock) { onProductTapped(product) }
             }
         }
     }
 }
 
 @Composable
-private fun ProductCard(product: Product, inCart: Int, left: Int?, onClick: () -> Unit) {
+private fun ProductCard(product: Product, inCart: Int, left: Int?, low: Boolean, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
@@ -102,10 +106,14 @@ private fun ProductCard(product: Product, inCart: Int, left: Int?, onClick: () -
                 // Only a warning: it can still be sold. (spec 21, Req 2.2, 2.3)
                 if (left != null) {
                     Text(
-                        text = if (left > 0) "Quedan $left" else "Agotado",
-                        color = if (left > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                        text = if (left <= 0) "Agotado" else if (low) "Casi se acaba: $left" else "Quedan $left",
+                        color = when {
+                            left <= 0 -> MaterialTheme.colorScheme.error
+                            low -> LowStockColor
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                         fontSize = 13.sp,
-                        fontWeight = if (left > 0) FontWeight.Normal else FontWeight.Bold
+                        fontWeight = if (left > 0 && !low) FontWeight.Normal else FontWeight.Bold
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {

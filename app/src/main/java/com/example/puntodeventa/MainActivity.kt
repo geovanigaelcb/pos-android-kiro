@@ -58,6 +58,14 @@ import com.example.puntodeventa.ui.printer.PrinterConfigViewModel
 import com.example.puntodeventa.ui.printer.PrinterScreen
 import com.example.puntodeventa.ui.settings.Setting
 import com.example.puntodeventa.ui.settings.SettingsScreen
+import com.example.puntodeventa.data.repository.PromotionRepository
+import com.example.puntodeventa.data.repository.SaleOptionsRepository
+import com.example.puntodeventa.ui.debts.DebtsScreen
+import com.example.puntodeventa.ui.debts.DebtsViewModel
+import com.example.puntodeventa.ui.promotions.PromoTarget
+import com.example.puntodeventa.ui.promotions.PromotionsDialog
+import com.example.puntodeventa.ui.promotions.ServiceDialog
+import kotlinx.coroutines.flow.map
 import com.example.puntodeventa.ui.stats.StatsScreen
 import com.example.puntodeventa.ui.stats.StatsViewModel
 import com.example.puntodeventa.data.repository.ThemePreferencesRepository
@@ -106,6 +114,8 @@ class MainActivity : ComponentActivity() {
         val printerPrefsRepo = PrinterPreferencesRepository(this)
         val orderRepo = OrderRepository(db.orderDao(), db)
         val inventoryRepo = InventoryRepository(db)
+        val promotionRepo = PromotionRepository(db.promotionDao())
+        val saleOptions = SaleOptionsRepository(getSharedPreferences(SaleOptionsRepository.PREFS_NAME, MODE_PRIVATE))
         val ticketNumbers = TicketNumberRepository(getSharedPreferences("ticket_numbers", MODE_PRIVATE))
         val ticketStyles = TicketStyleRepository(getSharedPreferences("ticket_style", MODE_PRIVATE))
         val cartDraft = CartDraftRepository(getSharedPreferences("cart_draft", MODE_PRIVATE))
@@ -200,7 +210,10 @@ class MainActivity : ComponentActivity() {
                         .background(MaterialTheme.colorScheme.background)
                 ) {
                     // Persistent left navigation rail — must remain first child
+                    val toBuy by remember { inventoryRepo.toBuy() }.collectAsStateWithLifecycle(0)
+                    val debts by remember { orderRepo.getPendingOrdersFlow() }.collectAsStateWithLifecycle(emptyList())
                     AppNavRail(
+                        counts = mapOf(NavDestination.Inventory to toBuy, NavDestination.Debts to debts.size),
                         currentDestination    = currentDestination,
                         onDestinationSelected = ::goTo,
                         isLocked = { it.area?.let(accessState::allows) == false },
@@ -232,7 +245,9 @@ class MainActivity : ComponentActivity() {
                                     ticketNumbers = ticketNumbers,
                                     cartDraft = cartDraft,
                                     ticketStyles = ticketStyles,
-                                    inventory = inventoryRepo
+                                    inventory = inventoryRepo,
+                                    promotions = promotionRepo.all,
+                                    saleOptions = saleOptions
                                 )
                             )
 
@@ -249,11 +264,18 @@ class MainActivity : ComponentActivity() {
                                 topProductNames        = topProducts.map { it.productName },
                                 onMenuChange           = { activeMenuId = it },
                                 viewModel              = posViewModel,
+                                requestDiscount        = { access.requestOnce(Area.CANCEL, it) },
                                 customizationGroupDao  = db.customizationGroupDao(),
                                 customizationOptionDao = db.customizationOptionDao(),
                                 menuItems              = homeUiState.menuItems
                             )
                         }
+                        NavDestination.Debts -> DebtsScreen(
+                            viewModel = viewModel(
+                                factory = DebtsViewModel.Factory(orderRepo, printerPrefsRepo, ticketStyles, productRepo)
+                            ),
+                            requestCancel = { access.requestOnce(Area.CANCEL, it) }
+                        )
                         NavDestination.Inventory -> InventoryScreen(
                             viewModel = viewModel(factory = InventoryViewModel.Factory(inventoryRepo))
                         )
@@ -289,6 +311,20 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Setting.BACKUP -> if (accessState.allows(Area.BACKUP)) {
                                     BackupDialogs(configurationViewModel()) { open = null }
+                                }
+                                Setting.PROMOTIONS -> if (accessState.allows(Area.SALES)) {
+                                    PromotionsDialog(
+                                        promotions = promotionRepo,
+                                        categories = remember {
+                                            db.categoryDao().getAll().map { list -> list.map { PromoTarget(it.id, it.name) } }
+                                        },
+                                        products = remember {
+                                            productRepo.getAllActive().map { list -> list.map { PromoTarget(it.id, it.name) } }
+                                        }
+                                    ) { open = null }
+                                }
+                                Setting.SERVICE -> if (accessState.allows(Area.SALES)) {
+                                    ServiceDialog(saleOptions) { open = null }
                                 }
                                 Setting.PERMISSIONS -> if (accessState.unlocked) {
                                     PermissionsDialog(
@@ -326,6 +362,9 @@ class MainActivity : ComponentActivity() {
                                 onMessageShown = ticketHistoryViewModel::clearMessage,
                                 onSaveStyle = ticketHistoryViewModel::saveStyle,
                                 onPrintSample = ticketHistoryViewModel::printSample,
+                                requestCancel = { access.requestOnce(Area.CANCEL, it) },
+                                paidFor = ticketHistoryViewModel::paidFor,
+                                onCancelSale = ticketHistoryViewModel::cancelSale,
                                 requestDesign = { access.request(Area.TICKET_DESIGN, it) },
                                 onFilterChange = ticketHistoryViewModel::onFilterChange,
                                 onReprintTicket = ticketHistoryViewModel::onReprintTicket,

@@ -29,6 +29,18 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.puntodeventa.data.local.SelectionType
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import com.example.puntodeventa.data.model.Pantry
+import com.example.puntodeventa.data.model.SupplyUse
+import com.example.puntodeventa.data.model.compatibleWith
+import com.example.puntodeventa.ui.inventory.QuantityField
+import com.example.puntodeventa.ui.inventory.UnitMenu
 
 /**
  * Returns [OutlinedTextFieldDefaults.colors] configured for the group/option fields
@@ -76,6 +88,8 @@ fun GroupCard(
     onOptionNameChange: (Int, String) -> Unit,
     onOptionPriceChange: (Int, String) -> Unit,
     onRemoveOption: (Int) -> Unit,
+    pantry: Pantry,
+    onOptionUseChange: (Int, SupplyUse?) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Card(
@@ -141,6 +155,7 @@ fun GroupCard(
                         onPriceChange = { onOptionPriceChange(optionIndex, it) },
                         onRemove = { onRemoveOption(optionIndex) }
                     )
+                    OptionUse(option, pantry) { onOptionUseChange(optionIndex, it) }
                     Spacer(modifier = Modifier.height(4.dp))
                 }
             }
@@ -224,4 +239,35 @@ private fun OptionRow(
             )
         }
     }
+}
+
+/** What the option takes from the inventory each time it is sold. (spec 27, Req 2.1) */
+@Composable
+private fun OptionUse(option: OptionDraft, pantry: Pantry, onChange: (SupplyUse?) -> Unit) {
+    val use = option.use
+    if (use == null) {
+        // Nothing to choose from until there are ingredients.
+        if (pantry.supplies.isEmpty()) return
+        var open by remember { mutableStateOf(false) }
+        Box {
+            TextButton(onClick = { open = true }) { Text("+ Descontar del inventario") }
+            DropdownMenu(open, { open = false }) {
+                pantry.supplies.forEach { supply ->
+                    DropdownMenuItem(text = { Text(supply.name) }, onClick = {
+                        onChange(SupplyUse(supply.name, supply.unit, "", supply.unit.small, supply.id))
+                        open = false
+                    })
+                }
+            }
+        }
+        return
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+        Text("Gasta ${use.name}", Modifier.weight(1f))
+        QuantityField("Cantidad", use.amountText, Modifier.width(140.dp)) { onChange(use.copy(amountText = it)) }
+        Spacer(Modifier.width(8.dp))
+        UnitMenu(use.amountUnit, pantry.units.compatibleWith(use.unit)) { onChange(use.copy(amountUnit = it)) }
+        TextButton(onClick = { onChange(null) }) { Text("Quitar") }
+    }
+    if (option.useError) Text("Escribe cuánto gasta", color = MaterialTheme.colorScheme.error)
 }

@@ -2,15 +2,30 @@ package com.example.puntodeventa.data.repository
 
 import androidx.room.withTransaction
 import com.example.puntodeventa.data.local.AppDatabase
+import com.example.puntodeventa.data.local.Debt
 import com.example.puntodeventa.data.local.OrderDao
+import com.example.puntodeventa.data.local.OrderItemSupplyEntity
+import com.example.puntodeventa.data.local.PaymentEntity
+import com.example.puntodeventa.data.local.UseRow
 import com.example.puntodeventa.data.local.OrderEntity
 import com.example.puntodeventa.data.local.OrderItemCustomizationEntity
 import com.example.puntodeventa.data.local.OrderItemEntity
 import com.example.puntodeventa.data.model.OrderTotalPoint
+import com.example.puntodeventa.data.model.Payment
 import com.example.puntodeventa.data.model.PaymentMethod
+import com.example.puntodeventa.data.model.ProfitSummary
 import com.example.puntodeventa.data.model.PaymentMethodRevenue
 import com.example.puntodeventa.data.model.PeriodSummary
 import com.example.puntodeventa.data.model.ProductSaleSummary
+import com.example.puntodeventa.data.model.STATUS_CANCELLED
+import com.example.puntodeventa.data.model.STATUS_PAID
+import com.example.puntodeventa.data.model.cents
+import com.example.puntodeventa.data.model.isOwed
+import com.example.puntodeventa.data.model.share
+import com.example.puntodeventa.ui.pos.TicketFormatter
+import com.example.puntodeventa.ui.pos.TicketLineItem
+import com.example.puntodeventa.ui.pos.TicketMoney
+import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 
 class OrderRepository(
@@ -41,10 +56,12 @@ class OrderRepository(
     suspend fun getOrdersByTimeRange(start: Long, end: Long): List<OrderEntity> =
         orderDao.getOrdersByTimeRange(start, end)
 
-    fun getPendingOrdersFlow(): Flow<List<OrderEntity>> = orderDao.getPendingOrdersFlow()
+    fun getPendingOrdersFlow(): Flow<List<Debt>> = orderDao.getPendingOrdersFlow()
 
-    suspend fun markPaid(orderId: String, method: PaymentMethod) =
-        orderDao.markPaid(orderId, method.storageValue)
+    fun getProfitFlow(start: Long, end: Long): Flow<ProfitSummary> = orderDao.getProfitFlow(start, end)
+
+    /** Everything still owed came in. */
+    suspend fun markPaid(orderId: String, method: PaymentMethod) = addPayment(orderId, method, null)
 
     // ── Enterprise dashboard (v2) ─────────────────────────────────────────────
 
@@ -66,7 +83,9 @@ class OrderRepository(
         customizations: List<OrderItemCustomizationEntity>,
         customerName: String? = null,
         clientTicketText: String? = null,
-        internalTicketText: String? = null
+        internalTicketText: String? = null,
+        /** Null when it was paid whole with the method of the order, or not at all. */
+        payments: List<Payment>? = null
     ) {
         val enrichedOrder = order.copy(
             customerName = customerName ?: order.customerName,
@@ -78,7 +97,170 @@ class OrderRepository(
             orderDao.insertOrderItems(items)
             orderDao.insertOrderItemCustomizations(customizations)
             // With the sale or not at all. (spec 21, Req 2.1)
-            items.forEach { database.supplyDao().spend(it.productId, it.quantity) }
+            items.forEach { item -> takeSupplies(item, customizations.filter { it.orderItemId == item.id }) }
+            val received = payments
+                ?: if (isOwed(order.status)) emptyList()
+                else listOf(Payment(PaymentMethod.fromStorage(order.paymentMethod), order.totalAmount))
+            orderDao.insertPayments(received.map { it.toEntity(order.id, order.timestamp) })
         }
     }
+
+    // ── Orders already saved: payments, changes and cancelling (spec 25) ──────
+
+    fun itemsFlow(orderId: String) = orderDao.itemsFlow(orderId)
+
+    fun customizationsFlow(orderId: String) = orderDao.customizationsFlow(orderId)
+
+    fun paymentsFlow(orderId: String) = orderDao.paymentsFlow(orderId)
+
+    suspend fun paidFor(orderId: String): Double = cents(orderDao.paymentsOnce(orderId).sumOf { it.amount })
+
+    /** Writes down a payment, or everything that is owed when [amount] is null. (Req 2.3) */
+    suspend fun addPayment(orderId: String, method: PaymentMethod, amount: Double?): OrderChange =
+        change(orderId) { order ->
+            val owed = cents(order.totalAmount - paidFor(orderId))
+            val value = cents(amount ?: owed)
+            check(value > 0 && value <= owed) { "El abono no puede ser mayor a lo que debe" }
+            orderDao.insertPayments(listOf(Payment(method, value).toEntity(orderId, System.currentTimeMillis())))
+            order.copy(paymentMethod = method.storageValue)
+        }
+
+    /** One more product for an order already made. (Req 2.4) */
+    suspend fun addItem(orderId: String, item: OrderItemEntity, customizations: List<OrderItemCustomizationEntity>): OrderChange =
+        change(orderId) { order ->
+            orderDao.insertOrderItems(listOf(item))
+            orderDao.insertOrderItemCustomizations(customizations)
+            takeSupplies(item, customizations)
+            order
+        }
+
+    /** Zero takes the line out; what it had spent goes back to the inventory. (Req 2.4) */
+    suspend fun setQuantity(orderId: String, itemId: String, quantity: Int): OrderChange = change(orderId) { order ->
+        val items = orderDao.itemsOnce(orderId)
+        val item = items.first { it.id == itemId }
+        check(quantity > 0 || items.size > 1) { "Es lo único del pedido: mejor cancela la venta" }
+        val taken = database.supplyDao().takenBy(itemId)
+        val ratio = quantity.toDouble() / item.quantity
+        taken.forEach { database.supplyDao().add(it.supplyId, it.amount * (1 - ratio)) }
+        if (quantity <= 0) {
+            orderDao.deleteItem(item)
+        } else {
+            orderDao.updateItem(
+                item.copy(quantity = quantity, totalPrice = cents(item.totalPrice * ratio), discount = cents(item.discount * ratio))
+            )
+            database.supplyDao().forgetTaken(itemId)
+            database.supplyDao().insertTaken(taken.map { it.copy(amount = it.amount * ratio) })
+        }
+        order
+    }
+
+    /**
+     * Takes [extra] more off the order, on top of the promotions each product already had; null takes every
+     * discount away. (Req 2.5)
+     */
+    suspend fun addDiscount(orderId: String, extra: Double?): OrderChange = change(orderId) { order ->
+        val items = orderDao.itemsOnce(orderId)
+        val parts = share(extra ?: 0.0, items.associate { it.id to cents(it.totalPrice - it.discount) })
+        items.forEach {
+            orderDao.updateItem(it.copy(discount = if (extra == null) 0.0 else cents(it.discount + (parts[it.id] ?: 0.0))))
+        }
+        val note = order.discountNote
+        order.copy(
+            discountNote = when {
+                extra == null -> null
+                note == null || "Descuento" in note -> note ?: "Descuento"
+                else -> "$note + Descuento"
+            }
+        )
+    }
+
+    /** The sale stays written down, but counts nowhere and gives back what it spent. (Req 3) */
+    suspend fun cancel(orderId: String, reason: String) = database.withTransaction {
+        val order = orderDao.getOrderById(orderId) ?: error("Ya no existe ese pedido")
+        check(order.status != STATUS_CANCELLED) { "Ese pedido ya estaba cancelado" }
+        for (item in orderDao.itemsOnce(orderId)) {
+            database.supplyDao().takenBy(item.id).forEach { database.supplyDao().add(it.supplyId, it.amount) }
+            database.supplyDao().forgetTaken(item.id)
+        }
+        val cancelled = order.copy(
+            status = STATUS_CANCELLED,
+            cancelReason = reason.trim().ifEmpty { null },
+            cancelledAt = System.currentTimeMillis()
+        )
+        orderDao.updateOrder(cancelled.copy(clientTicketText = ticketOf(cancelled)))
+    }
+
+    /** Applies [edit] to an order still owed and works its total, status and ticket out again. */
+    private suspend fun change(orderId: String, edit: suspend (OrderEntity) -> OrderEntity): OrderChange =
+        database.withTransaction {
+            val order = orderDao.getOrderById(orderId) ?: error("Ya no existe ese pedido")
+            check(isOwed(order.status)) { "Ese pedido ya no está pendiente" }
+            val edited = edit(order)
+            val items = orderDao.itemsOnce(orderId)
+            val discount = cents(items.sumOf { it.discount })
+            val total = cents(items.sumOf { it.totalPrice } - discount)
+            // Paid more than it costs now: the rest is given back in cash. (Req 2.6)
+            val refund = cents(paidFor(orderId) - total).coerceAtLeast(0.0)
+            val now = System.currentTimeMillis()
+            if (refund > 0) orderDao.insertPayments(listOf(Payment(PaymentMethod.CASH, -refund).toEntity(orderId, now)))
+            val owed = cents(total - paidFor(orderId)).coerceAtLeast(0.0)
+            val changed = edited.copy(
+                totalAmount = total,
+                discount = discount,
+                status = if (owed > 0) edited.status else STATUS_PAID
+            )
+            orderDao.updateOrder(changed.copy(clientTicketText = ticketOf(changed)))
+            OrderChange(owed, refund)
+        }
+
+    private suspend fun ticketOf(order: OrderEntity): String? {
+        val text = order.clientTicketText?.takeIf { it.isNotBlank() } ?: return null
+        val extras = orderDao.customizationsOnce(order.id).groupBy { it.orderItemId }
+        val payments = orderDao.paymentsOnce(order.id).map { Payment(PaymentMethod.fromStorage(it.method), it.amount) }
+        return TicketFormatter.rewriteClientTicket(
+            text = text,
+            paymentStatus = order.status,
+            items = orderDao.itemsOnce(order.id).map { item ->
+                TicketLineItem(
+                    item.quantity, item.productName, item.totalPrice,
+                    extras[item.id].orEmpty().map { it.optionName }, item.extraNotes.orEmpty()
+                )
+            },
+            totalAmount = order.totalAmount,
+            money = TicketMoney(
+                order.discount, order.discountNote.orEmpty(), payments,
+                owed = if (isOwed(order.status)) cents(order.totalAmount - payments.sumOf { it.amount }) else 0.0
+            )
+        )
+    }
+
+    /** Takes what the line spends out of the inventory and writes down how much, and what it cost. (spec 27, Req 2.1, 3.2) */
+    private suspend fun takeSupplies(item: OrderItemEntity, customizations: List<OrderItemCustomizationEntity>) {
+        val supplies = database.supplyDao()
+        val uses = supplies.usesOf(item.productId)
+        val perPiece = mutableMapOf<String, Double>()
+        uses.forEach { perPiece[it.supplyId] = it.amount }
+        var cost = supplies.productCost(item.productId) ?: recipeCost(uses)
+        for (option in customizations.mapNotNull { it.optionId }.mapNotNull { supplies.option(it) }) {
+            val supply = option.supplyId?.let { supplies.find(it) } ?: continue
+            if (option.supplyAmount <= 0) continue
+            perPiece[supply.id] = (perPiece[supply.id] ?: 0.0) + option.supplyAmount
+            cost = supply.cost?.let { price -> cost?.plus(price * option.supplyAmount) }
+        }
+        perPiece.forEach { (id, amount) -> supplies.add(id, -amount * item.quantity) }
+        supplies.insertTaken(perPiece.map { (id, amount) -> OrderItemSupplyEntity(item.id, id, amount * item.quantity) })
+        if (cost != null) orderDao.updateItem(item.copy(cost = cost))
+    }
+
+    private fun Payment.toEntity(orderId: String, timestamp: Long) =
+        PaymentEntity(UUID.randomUUID().toString(), orderId, amount, method.storageValue, timestamp)
+
+    companion object {
+        /** What the recipe costs, or null unless every ingredient has a cost. (spec 27, Req 3.1) */
+        internal fun recipeCost(uses: List<UseRow>): Double? =
+            if (uses.isEmpty() || uses.any { it.cost == null }) null else uses.sumOf { it.cost!! * it.amount }
+    }
 }
+
+/** How an order was left after a change: what is still owed and what to give back. */
+data class OrderChange(val owed: Double, val refund: Double)

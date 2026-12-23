@@ -1,6 +1,11 @@
 package com.example.puntodeventa.qa
 
 import com.example.puntodeventa.data.model.Category
+import com.example.puntodeventa.data.local.OrderEntity
+import com.example.puntodeventa.data.local.OrderItemEntity
+import com.example.puntodeventa.data.model.ManualDiscount
+import com.example.puntodeventa.data.model.Payment
+import com.example.puntodeventa.data.model.PaymentMethod
 import com.example.puntodeventa.data.model.PeriodSummary
 import com.example.puntodeventa.data.model.PrinterConfig
 import com.example.puntodeventa.data.model.Product
@@ -105,6 +110,49 @@ class PosQaTest : StringSpec({
 
         till.state.cartTotal shouldBe 3.30
         till.viewModel.isCompletarOrdenEnabled() shouldBe true
+    }
+
+    "money: paying a part needs a name and saves what is owed" {
+        val till = Till(dispatcher)
+        till.viewModel.addToCart(line("a", 100.0))
+        till.viewModel.showCheckout()
+        till.viewModel.setSplit(mapOf(PaymentMethod.CASH to 20.0, PaymentMethod.CARD to 30.0))
+        till.settle()
+        till.viewModel.isCompletarOrdenEnabled() shouldBe false
+        till.viewModel.updateCustomerName("Jaime")
+        till.settle()
+        till.viewModel.isCompletarOrdenEnabled() shouldBe true
+        val order = slot<OrderEntity>()
+        val payments = slot<List<Payment>>()
+        coEvery { till.orders.persistOrder(capture(order), any(), any(), any(), any(), any(), capture(payments)) } returns Unit
+
+        till.viewModel.confirmPayment()
+        till.settle()
+
+        order.captured.status shouldBe com.example.puntodeventa.data.model.STATUS_PAY_LATER
+        order.captured.totalAmount shouldBe 100.0
+        payments.captured shouldBe listOf(Payment(PaymentMethod.CASH, 20.0), Payment(PaymentMethod.CARD, 30.0))
+    }
+
+    "money: a discount lowers what is charged and is saved with each line" {
+        val till = Till(dispatcher)
+        till.viewModel.addToCart(line("a", 60.0))
+        till.viewModel.addToCart(line("b", 40.0))
+        till.viewModel.showCheckout()
+        till.viewModel.setDiscount(ManualDiscount(10.0, true))
+        till.settle()
+        till.state.cartTotal shouldBe 90.0
+        till.viewModel.addCustomAmount("90")
+        val order = slot<OrderEntity>()
+        val items = slot<List<OrderItemEntity>>()
+        coEvery { till.orders.persistOrder(capture(order), capture(items), any(), any(), any(), any(), any()) } returns Unit
+
+        till.viewModel.confirmPayment()
+        till.settle()
+
+        order.captured.totalAmount shouldBe 90.0
+        order.captured.discount shouldBe 10.0
+        items.captured.map { it.discount } shouldBe listOf(6.0, 4.0)
     }
 
     "money: a non numeric amount is never counted as cash" {
@@ -226,6 +274,7 @@ class PosQaTest : StringSpec({
             every { repo.getPaymentMethodBreakdownFlow(any(), any()) } returns flowOf(emptyList())
             every { repo.getOrderTotalsFlow(any(), any()) } returns flowOf(emptyList())
             every { repo.getPendingOrdersFlow() } returns flowOf(emptyList())
+            every { repo.getProfitFlow(any(), any()) } returns flowOf(com.example.puntodeventa.data.model.ProfitSummary())
             val stats = StatsViewModel(repo)
             CoroutineScope(dispatcher).launch { stats.uiState.collect {} }
 

@@ -79,7 +79,9 @@ class StatsViewModel(
             }
             ?: flowOf(PeriodSummary.EMPTY)
 
-        combine(currentPeriod, previousSummary, orderRepository.getPendingOrdersFlow()) { data, previous, pending ->
+        combine(
+            currentPeriod, previousSummary, orderRepository.getPendingOrdersFlow(), orderRepository.getProfitFlow(start, queryEnd)
+        ) { data, previous, pending, profit ->
             buildState(
                 selection = selection,
                 start = start,
@@ -87,7 +89,7 @@ class StatsViewModel(
                 hasComparison = previousRange != null,
                 data = data,
                 previous = previous
-            ).copy(pendingOrders = pending)
+            ).copy(pendingOrders = pending, profit = profit)
         }
     }.catch { throwable ->
         emit(uiState.value.copy(isLoading = false, errorMessage = throwable.message))

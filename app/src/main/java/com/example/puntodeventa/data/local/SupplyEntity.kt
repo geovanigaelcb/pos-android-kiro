@@ -26,7 +26,11 @@ data class SupplyEntity(
     val unit: String,
     /** May be negative: selling is never blocked. (Req 2.3) */
     val stock: Double,
-    val productId: String? = null
+    val productId: String? = null,
+    /** At this much or less it is shown as almost gone; null never warns. (spec 27, Req 1.1) */
+    val minStock: Double? = null,
+    /** What one [unit] costs. (spec 27, Req 3.1) */
+    val cost: Double? = null
 )
 
 /** A unit the user added: one of it is [amount] of [baseUnit], or a thing of its own without a base. (spec 22) */

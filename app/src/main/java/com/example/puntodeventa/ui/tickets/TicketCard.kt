@@ -32,9 +32,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.puntodeventa.data.local.OrderEntity
-import com.example.puntodeventa.data.model.STATUS_NOT_PAID
+import com.example.puntodeventa.data.model.STATUS_CANCELLED
+import com.example.puntodeventa.data.model.isOwed
+import androidx.compose.material3.TextButton
 import com.example.puntodeventa.data.model.STATUS_PAID
-import com.example.puntodeventa.data.model.STATUS_PAY_LATER
 import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.printer.EscPosPrinterLan
 import com.example.puntodeventa.ui.common.AppDialog
@@ -56,7 +57,7 @@ fun TicketCard(
     onReprint: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val owed = order.status == STATUS_NOT_PAID || order.status == STATUS_PAY_LATER
+    val owed = isOwed(order.status)
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
@@ -91,10 +92,11 @@ fun TicketCard(
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier.weight(1f)
                 )
-                val tint = if (owed) OWED_COLOR else MaterialTheme.colorScheme.tertiary
+                val cancelled = order.status == STATUS_CANCELLED
+                val tint = if (cancelled) MaterialTheme.colorScheme.error else if (owed) OWED_COLOR else MaterialTheme.colorScheme.tertiary
                 Surface(shape = RoundedCornerShape(50), color = tint.copy(alpha = 0.16f)) {
                     Text(
-                        if (owed) order.status else STATUS_PAID,
+                        if (owed || cancelled) order.status else STATUS_PAID,
                         color = tint,
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp,
@@ -127,13 +129,14 @@ fun TicketPaperDialog(
     design: TicketDesign,
     paperSize: Int,
     onReprint: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    onCancelSale: () -> Unit = {}
 ) {
     AppDialog(onDismiss = onDismiss, wide = 520) {
         DialogHeader(
             icon = Icons.Rounded.Receipt,
             title = "Ticket ${ticketNumberOf(order)?.let { "#$it" }.orEmpty()}",
-            subtitle = "Así sale impreso",
+            subtitle = if (order.status == STATUS_CANCELLED) "Cancelado: ${order.cancelReason.orEmpty()}" else "Así sale impreso",
             onClose = onDismiss
         )
         Box(
@@ -157,6 +160,12 @@ fun TicketPaperDialog(
         ) {
             Icon(Icons.Rounded.Print, contentDescription = null)
             Text("Imprimir otra vez", Modifier.padding(start = 8.dp))
+        }
+        // (spec 25, Req 3.1)
+        if (order.status != STATUS_CANCELLED) {
+            TextButton(onClick = onCancelSale, modifier = Modifier.fillMaxWidth()) {
+                Text("Cancelar esta venta", color = MaterialTheme.colorScheme.error)
+            }
         }
     }
 }

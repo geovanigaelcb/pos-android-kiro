@@ -1,7 +1,11 @@
 package com.example.puntodeventa.ui.pos
 
+import com.example.puntodeventa.data.model.Payment
+import com.example.puntodeventa.data.model.PaymentMethod
+import com.example.puntodeventa.data.model.Service
 import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.model.TicketStyle
+import com.example.puntodeventa.data.model.cents
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.nio.charset.Charset
@@ -17,6 +21,15 @@ data class TicketLineItem(
     val customizations: List<String> = emptyList(), // display names of selected customization options
     val extraNotes: String = "", // notas adicionales del cajero
     val isDivider: Boolean = false
+)
+
+/** Discounts, payments in parts and what is left to pay. (specs 25 and 26) */
+data class TicketMoney(
+    val discount: Double = 0.0,
+    val discountNote: String = "",
+    /** Only when it was not paid whole at once; the change is already taken out. */
+    val payments: List<Payment> = emptyList(),
+    val owed: Double = 0.0
 )
 
 /**
@@ -111,7 +124,9 @@ object TicketFormatter {
         totalAmount: Double,
         cashReceived: Double = 0.0,
         change: Double = 0.0,
-        design: TicketDesign = TicketStyle().client
+        design: TicketDesign = TicketStyle().client,
+        service: Service? = null,
+        money: TicketMoney = TicketMoney()
     ): String {
         val sb = StringBuilder()
 
@@ -120,8 +135,26 @@ object TicketFormatter {
         sb.appendLine("Ticket: $ticketId")
         sb.appendLine(dateTime)
         sb.appendLine("Nombre: ${printable(customerName)}")
+        service?.let { sb.appendLine(it.printed) }
         sb.appendLine(paymentStatus)
         sb.appendLine(SEPARATOR)
+        sb.append(clientBody(items, totalAmount, cashReceived, change, money))
+
+        // Footer
+        sb.appendEnd(design, ticketId, dateTime)
+
+        return sb.toString().trimEnd('\n')
+    }
+
+    /** From the column titles to the separator below the total. */
+    private fun clientBody(
+        items: List<TicketLineItem>,
+        totalAmount: Double,
+        cashReceived: Double,
+        change: Double,
+        money: TicketMoney
+    ): String {
+        val sb = StringBuilder()
 
         // Items table header: CANT(5) + DESCRIPCION(30) + IMPORTE(13) = 48
         sb.appendLine("CANT ".padEnd(5) + "DESCRIPCION".padEnd(30) + "IMPORTE".padStart(13))
@@ -146,13 +179,30 @@ object TicketFormatter {
         }
 
         sb.appendLine(SEPARATOR)
-        sb.append(formatFinancialSection(totalAmount, cashReceived, change))
+        sb.append(formatFinancialSection(totalAmount, cashReceived, change, money))
         sb.appendLine(SEPARATOR)
+        return sb.toString()
+    }
 
-        // Footer
-        sb.appendEnd(design, ticketId, dateTime)
-
-        return sb.toString().trimEnd('\n')
+    /**
+     * The ticket of an order that changed after it was printed: same header and closing texts, with the
+     * products, the total and the payments of now. (spec 25, Req 2.4)
+     */
+    fun rewriteClientTicket(
+        text: String,
+        paymentStatus: String,
+        items: List<TicketLineItem>,
+        totalAmount: Double,
+        money: TicketMoney
+    ): String {
+        val lines = text.split('\n')
+        val first = lines.indexOf(SEPARATOR)
+        val last = lines.lastIndexOf(SEPARATOR)
+        // The status is always the line above the first separator.
+        if (first < 1 || last <= first) return text
+        val head = lines.take(first - 1) + paymentStatus + SEPARATOR
+        val body = clientBody(items, totalAmount, 0.0, 0.0, money).trimEnd('\n')
+        return (head + body + lines.drop(last + 1)).joinToString("\n")
     }
 
     /**
@@ -166,7 +216,8 @@ object TicketFormatter {
         customerName: String,
         paymentStatus: String,
         items: List<TicketLineItem>,
-        design: TicketDesign = TicketStyle().kitchen
+        design: TicketDesign = TicketStyle().kitchen,
+        service: Service? = null
     ): String {
         val sb = StringBuilder()
 
@@ -175,6 +226,7 @@ object TicketFormatter {
         sb.appendLine("Ticket: $ticketId")
         sb.appendLine(dateTime)
         sb.appendLine("Nombre: ${printable(customerName)}")
+        service?.let { sb.appendLine(it.printed) }
         sb.appendLine(paymentStatus)
         sb.appendLine(SEPARATOR)
 
@@ -223,7 +275,8 @@ object TicketFormatter {
         customerName: String,
         paymentStatus: String,
         items: List<TicketLineItem>,
-        design: TicketDesign = TicketStyle().kitchen
+        design: TicketDesign = TicketStyle().kitchen,
+        service: Service? = null
     ): InternalTicketSegments {
         val headerSb = StringBuilder()
 
@@ -232,6 +285,7 @@ object TicketFormatter {
         headerSb.appendLine("Ticket: $ticketId")
         headerSb.appendLine(dateTime)
         headerSb.appendLine("Nombre: ${printable(customerName)}")
+        service?.let { headerSb.appendLine(it.printed) }
         headerSb.appendLine(paymentStatus)
         headerSb.appendLine(SEPARATOR)
 
@@ -317,7 +371,8 @@ object TicketFormatter {
     private fun formatFinancialSection(
         totalAmount: Double,
         cashReceived: Double,
-        change: Double
+        change: Double,
+        money: TicketMoney
     ): String {
         val sb = StringBuilder()
 
@@ -335,6 +390,13 @@ object TicketFormatter {
             return label + " ".repeat(padding.coerceAtLeast(0)) + formattedAmount + "\n"
         }
 
+        // What was taken off goes first, so the prices above add up to the total. (spec 26, Req 1.6)
+        if (money.discount > 0) {
+            val amount = "-" + formatCurrency(money.discount)
+            val note = printable(money.discountNote).trim()
+            val label = if (note.isEmpty() || note == "Descuento") "Descuento:" else "Descuento (${note.take(30)}):"
+            sb.append(label.take(TICKET_WIDTH - amount.length - 1).padEnd(TICKET_WIDTH - amount.length) + amount + "\n")
+        }
         sb.append(formatLine("Subtotal (antes de IVA):", subtotal))
         sb.append(formatLine("IVA (16%):", iva))
         sb.append(formatLine("Total:", BigDecimal(totalAmount).setScale(2, RoundingMode.HALF_UP)))
@@ -344,6 +406,16 @@ object TicketFormatter {
             val changeBD = BigDecimal(change).setScale(2, RoundingMode.HALF_UP)
             sb.append(formatLine("Pago (Efectivo MXN):", cashBD))
             sb.append(formatLine("Cambio:", changeBD))
+        } else if (money.payments.isNotEmpty()) {
+            // Paid in parts. (spec 25, Req 1.4)
+            for (method in PaymentMethod.entries) {
+                val back = if (method == PaymentMethod.CASH) change else 0.0
+                val amount = money.payments.filter { it.method == method }.sumOf { it.amount } + back
+                val label = if (method == PaymentMethod.CASH) "Pago (Efectivo MXN):" else "Pago (${method.displayName}):"
+                if (cents(amount) > 0) sb.append(formatLine(label, BigDecimal(amount).setScale(2, RoundingMode.HALF_UP)))
+            }
+            if (change > 0) sb.append(formatLine("Cambio:", BigDecimal(change).setScale(2, RoundingMode.HALF_UP)))
+            if (money.owed > 0) sb.append(formatLine("Resta por pagar:", BigDecimal(money.owed).setScale(2, RoundingMode.HALF_UP)))
         }
 
         return sb.toString()

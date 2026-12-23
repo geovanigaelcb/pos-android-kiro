@@ -252,7 +252,8 @@ fun ProductModal(
                                     quantity = quantity,
                                     selectedCustomizations = selected,
                                     extraNotes = extraNotes,
-                                    totalPrice = totalPrice
+                                    totalPrice = totalPrice,
+                                    categoryId = product.categoryId
                                 )
                             )
                         },

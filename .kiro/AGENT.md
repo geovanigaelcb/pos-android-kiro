@@ -1,7 +1,7 @@
 # AGENT.md — PuntoDeVenta
 
 > **Mapa de contexto maestro.** Este archivo describe el estado **real** del proyecto (no el planificado).
-> Última actualización: 2026-12-22 · Rama: `master` · Specs indexadas: 26 · Specs completas: 25/26
+> Última actualización: 2026-12-22 · Rama: `master` · Specs indexadas: 29 · Specs completas: 28/29
 > **Reglas de trabajo:** ver [`CLAUDE.md`](../CLAUDE.md). Lo hecho sin spec propia está en §3, "Trabajo sin spec".
 > Estado local: soporte **multiimpresora LAN + discovery** implementado; **dashboard de estadísticas enterprise** con gráfica de ventas interactiva, indicadores de comparación vs periodo anterior, desglose por método de pago y exportación CSV — entregado y pushed a `main` y `master`.
 
@@ -29,7 +29,9 @@ Flujo funcional completo hoy:
    CSV** vía SAF) e Historial de Tickets con reimpresión del ticket cliente a todas las impresoras
    activas.
 7. **Productos** — CRUD de categorías/productos, alta con IA y notas rápidas.
-8. **Inventario** — existencias por producto, ingredientes, recetas y medidas propias con conversión.
+8. **Inventario** — existencias por producto, ingredientes, recetas y medidas propias con conversión; aviso
+   de "casi se acaba", extras que gastan y costos para la ganancia real.
+   **Por cobrar** — pedidos con abono o sin pagar: anotar pagos, agregar, quitar, descontar y cancelar.
 9. **Configuración** — impresoras (activación individual y discovery LAN), diseño de los tickets, tema y
    tamaño, copia de seguridad (**importar/exportar/modificar catálogo vía JSON**) y contraseña y permisos.
 
@@ -41,7 +43,7 @@ Flujo funcional completo hoy:
 | UI | Jetpack Compose (BOM `2026.02.01`) + Material 3 + `material-icons-extended` |
 | Build | Gradle KTS + **version catalog** (`libs.*`), AGP `9.2.1`, KSP `2.2.10-2.0.2` |
 | SDK | `minSdk 24` · `compileSdk 37` · `targetSdk 37` |
-| Persistencia | Room `2.7.1` (KSP) + DataStore Preferences `1.1.4` (tema e impresoras) + SharedPreferences solo para migración legacy de impresoras. **AppDatabase v7** con migraciones 4→5, 5→6 y 6→7. |
+| Persistencia | Room `2.7.1` (KSP) + DataStore Preferences `1.1.4` (tema e impresoras) + SharedPreferences solo para migración legacy de impresoras. **AppDatabase v8** con migraciones 4→5, 5→6, 6→7 y 7→8. |
 | Serialización | kotlinx-serialization-json `1.8.1` (catálogo y lista de impresoras) |
 | Lifecycle | lifecycle `2.11.0` (viewmodel-compose, runtime-compose), activity-compose `1.13.0` |
 | Arquitectura | MVVM + UDF, `StateFlow` / `collectAsStateWithLifecycle()` |
@@ -95,6 +97,8 @@ app/src/main/java/com/example/puntodeventa/
     ├── printer/                 # Pantalla/config multiimpresora: bottom sheet, formulario, switches,
     │                            #       discovery, ControlPanel, StatusPanel, ViewModel/UiState
     ├── inventory/               # InventoryScreen, InventoryViewModel, InventoryEditor (formulario e IA)
+    ├── debts/                   # Por cobrar: DebtsScreen, DebtsViewModel, DebtDetailDialog (pagos, descuento, cancelar)
+    ├── promotions/              # PromotionsDialog: promociones y aquí / para llevar
     ├── ai/                      # "Agregar con IA": AiAddDialog, AiAddViewModel
     ├── common/                  # Ventanas compartidas: AppDialog, ConfirmDialog, StepSection, OptionTile
     └── settings/                # SettingsScreen.kt (placeholder huérfano, sin ruta)
@@ -105,7 +109,7 @@ app/src/main/java/com/example/puntodeventa/
 
 ### 2.2 Base de datos (Room)
 
-`data/local/AppDatabase.kt` — `punto_de_venta_db`, **version = 7**, `exportSchema = false`,
+`data/local/AppDatabase.kt` — `punto_de_venta_db`, **version = 8**, `exportSchema = false`,
 singleton `@Volatile INSTANCE` + `synchronized` vía `getInstance(context)`.
 
 Jerarquía de entidades (todas las FK con `onDelete = CASCADE` e `Index` en la columna FK):
@@ -121,6 +125,10 @@ supplies (SupplyEntity)                  # id, name, unit, stock, productId? (ex
 └── product_supplies.supplyId + productId # amount: lo que gasta cada venta, en la unidad del insumo
 
 stock_units (StockUnitEntity)            # medidas del usuario: id, name, baseUnit?, amount
+promotions (PromotionEntity)             # descuentos automáticos por producto, categoría o día
+
+payments (PaymentEntity)                 # orderId, method, amount, timestamp: TODO el dinero cobrado sale de aquí
+order_item_supplies                      # lo que gastó cada línea vendida, para regresarlo al cancelar
 
 orders (OrderEntity)                     # id, timestamp, totalAmount, status:String,
 └── order_items.orderId                  # customerName?, clientTicketText?, internalTicketText?,
@@ -130,7 +138,8 @@ orders (OrderEntity)                     # id, timestamp, totalAmount, status:St
 - **DAOs (7):** `SupplyDao` (inventario), `MenuItemDao`, `CategoryDao`, `ProductDao`, `CustomizationGroupDao`,
   `CustomizationOptionDao`, `OrderDao`. No hay DAO propio para `order_items` /
   `order_item_customizations`: sus inserts viven en `OrderDao`.
-- **Migraciones:** `MIGRATION_4_5`, `MIGRATION_5_6` y `MIGRATION_6_7` (inventario: solo tablas nuevas).
+- **Migraciones:** `MIGRATION_4_5`, `MIGRATION_5_6`, `MIGRATION_6_7` (inventario: solo tablas nuevas) y
+  `MIGRATION_7_8` (pagos, promociones, descuentos, costos; crea un pago por cada venta ya cobrada).
   `fallbackToDestructiveMigrationFrom` cubre únicamente las versiones 1, 2 y 3.
 - **TypeConverters:** ninguno. `SelectionType` se serializa a mano (`value` / `fromValue`).
 - **FK enforcement:** `Callback.onOpen { PRAGMA foreign_keys = ON }`.
@@ -146,8 +155,8 @@ repositorios. Los ViewModels se obtienen en Composables con
 
 ### 2.4 Navegación
 
-`ui/navigation/NavDestination.kt` es una `sealed class` con 9 objetos:
-`Home`, `Pos` ("Vender"), `Tickets`, `Stats`, `Inventory`, `Products`, `Settings`, y dentro de Settings
+`ui/navigation/NavDestination.kt` es una `sealed class` con 10 objetos:
+`Home`, `Pos` ("Vender"), `Tickets`, `Debts` ("Por cobrar"), `Stats`, `Inventory`, `Products`, `Settings`, y dentro de Settings
 `Printer` y `Appearance`. Cada uno dice su `area` (lo que se puede cerrar con contraseña) y su `parent`
 (a dónde lleva "atrás"). Para cambiar de pantalla usa `goTo(...)` de `MainActivity`, que revisa el permiso.
 `MainActivity` mantiene `var currentDestination by rememberSaveable { mutableStateOf(NavDestination.Home) }` y
@@ -251,6 +260,9 @@ renumerar, mover ni borrar specs.**
 | 22 | `22_custom_units` | **5/5 ✅** | Medidas propias con conversión (1 Cubeta = 19 Litros) para comprar, contar y poner recetas. |
 | 23 | `23_admin_password` | **4/4 ✅** | El administrador elige qué partes piden contraseña (de fábrica `141592`). Vender siempre está libre. |
 | 24 | `24_clearer_screens` | **6/6 ✅** | Menú nuevo, Productos separado de Configuración, encabezados iguales, formulario plegable e Inventario en pestañas. |
+| 25 | `25_debts_and_payments` | **5/5 ✅** | Pago dividido y abonos (`payments`), pantalla Por cobrar con filtros, agregar/quitar productos y cancelar ventas. |
+| 26 | `26_promotions_and_service` | **4/4 ✅** | Promociones automáticas, descuento manual y comer aquí / llevar / domicilio opcional. |
+| 27 | `27_low_stock_extras_profit` | **4/4 ✅** | Aviso "casi se acaba", extras que gastan inventario, costos y ganancia real. |
 
 ### Trabajo sin spec (después de la 19)
 

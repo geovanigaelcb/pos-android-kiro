@@ -1,6 +1,8 @@
 package com.example.puntodeventa.ui.stats
 
+import com.example.puntodeventa.data.local.Debt
 import com.example.puntodeventa.data.local.OrderEntity
+import com.example.puntodeventa.data.model.ProfitSummary
 import com.example.puntodeventa.data.model.PaymentMethod
 import com.example.puntodeventa.data.model.ProductSaleSummary
 
@@ -44,7 +46,10 @@ data class StatsUiState(
     val recentOrders: List<OrderEntity> = emptyList(),
 
     /** Orders nobody has paid yet, from any date. */
-    val pendingOrders: List<OrderEntity> = emptyList(),
+    val pendingOrders: List<Debt> = emptyList(),
+
+    /** Of the orders already paid in the period. (spec 27, Req 3.3) */
+    val profit: ProfitSummary = ProfitSummary(),
 
     // ── Flags and transient messages ─────────────────────────────────────────
     val isLoading: Boolean = false,

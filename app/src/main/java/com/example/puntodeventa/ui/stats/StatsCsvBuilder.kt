@@ -59,6 +59,15 @@ object StatsCsvBuilder {
         )
         sb.appendLine()
 
+        if (state.profit.known) {
+            sb.appendRow("GANANCIA REAL")
+            sb.appendRow("Vendido", "Costo", "Ganancia", "Vendido sin costo anotado")
+            sb.appendRow(
+                money(state.profit.sold), money(state.profit.cost), money(state.profit.profit), money(state.profit.withoutCost)
+            )
+            sb.appendLine()
+        }
+
         // ── Revenue by tender type ────────────────────────────────────────────
         sb.appendRow("VENTAS POR METODO DE PAGO")
         sb.appendRow("Metodo", "Ingresos", "Ordenes", "Participacion %")

@@ -24,7 +24,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import com.example.puntodeventa.ui.debts.CancelSaleDialog
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,10 +51,14 @@ fun TicketHistoryScreen(
     onSaveStyle: (TicketStyle) -> Unit,
     onPrintSample: (TicketStyle) -> Unit,
     requestDesign: (() -> Unit) -> Unit = { it() },
+    requestCancel: (() -> Unit) -> Unit = { it() },
+    paidFor: suspend (String) -> Double = { 0.0 },
+    onCancelSale: (String, String) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     var viewing by remember { mutableStateOf<OrderEntity?>(null) }
+    var cancelling by remember { mutableStateOf<OrderEntity?>(null) }
     var editingStyle by remember { mutableStateOf(false) }
     var confirmRestart by remember { mutableStateOf(false) }
 
@@ -120,8 +126,22 @@ fun TicketHistoryScreen(
                 onReprintTicket(order)
                 viewing = null
             },
-            onDismiss = { viewing = null }
+            onDismiss = { viewing = null },
+            onCancelSale = {
+                requestCancel {
+                    cancelling = order
+                    viewing = null
+                }
+            }
         )
+    }
+
+    cancelling?.let { order ->
+        val paid by produceState(0.0, order.id) { value = paidFor(order.id) }
+        CancelSaleDialog(order, paid, { cancelling = null }) { reason ->
+            onCancelSale(order.id, reason)
+            cancelling = null
+        }
     }
 
     if (editingStyle) {

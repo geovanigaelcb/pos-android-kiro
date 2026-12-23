@@ -129,6 +129,23 @@ class TicketHistoryViewModel(
         }
     }
 
+    suspend fun paidFor(orderId: String): Double = orderRepository.paidFor(orderId)
+
+    /** The sale stays in the list, marked as cancelled. (spec 25, Req 3.1) */
+    fun cancelSale(orderId: String, reason: String) {
+        viewModelScope.launch {
+            try {
+                orderRepository.cancel(orderId, reason)
+                refresh()
+                _uiState.update { it.copy(message = "Venta cancelada") }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = "No se pudo cancelar: ${e.message}") }
+            }
+        }
+    }
+
     fun clearMessage() {
         _uiState.update { it.copy(message = null, errorMessage = null) }
     }

@@ -13,6 +13,9 @@ import com.example.puntodeventa.data.model.MenuItem
 import com.example.puntodeventa.data.model.InventoryDraft
 import com.example.puntodeventa.data.model.Product
 import com.example.puntodeventa.data.model.Pantry
+import com.example.puntodeventa.data.model.SupplyUse
+import com.example.puntodeventa.data.model.quantityText
+import com.example.puntodeventa.data.model.readableAmount
 import com.example.puntodeventa.data.repository.InventoryRepository
 import com.example.puntodeventa.data.repository.NewUnit
 import kotlinx.coroutines.flow.Flow
@@ -44,7 +47,10 @@ data class OptionDraft(
     val optionName: String = "",
     val extraPriceText: String = "",                     // raw text from the Decimal field
     val optionNameError: String? = null,
-    val optionPriceError: String? = null
+    val optionPriceError: String? = null,
+    /** The ingredient it spends, or null. (spec 27, Req 2.1) */
+    val use: SupplyUse? = null,
+    val useError: Boolean = false
 ) {
     /** Parsed price; 0.0 when field is blank or unparseable. */
     val extraPrice: Double get() = extraPriceText.toDoubleOrNull() ?: 0.0
@@ -66,6 +72,8 @@ data class NewProductUiState(
     val name: String = "",
     val description: String = "",
     val priceText: String = "",                  // raw Decimal field text
+    /** What it costs to buy or make; blank when it is not known. (spec 27, Req 3.1) */
+    val costText: String = "",
 
     // ── Emoji picker ──────────────────────────────────────────────────────────
     val emojiPickerExpanded: Boolean = false,
@@ -207,6 +215,8 @@ class NewProductViewModel(
         val sanitized = sanitizePriceInput(newText)
         _uiState.update { it.copy(priceText = sanitized, priceError = null) }
     }
+
+    fun updateCostText(newText: String) = _uiState.update { it.copy(costText = sanitizePriceInput(newText)) }
 
     // ── Menu dropdown ─────────────────────────────────────────────────────────
 
@@ -386,6 +396,18 @@ class NewProductViewModel(
         }
     }
 
+    /** What an option takes from the inventory; null for nothing. (spec 27, Req 2.1) */
+    fun updateOptionUse(groupIndex: Int, optionIndex: Int, use: SupplyUse?) {
+        _uiState.update { s ->
+            s.copy(groups = s.groups.mapIndexed { gi, g ->
+                if (gi != groupIndex) g
+                else g.copy(options = g.options.mapIndexed { oi, o ->
+                    if (oi == optionIndex) o.copy(use = use, useError = o.useError && use != null && use.amount == null) else o
+                })
+            })
+        }
+    }
+
     // ── Save & dismiss ────────────────────────────────────────────────────────
 
     /**
@@ -408,6 +430,7 @@ class NewProductViewModel(
                 name              = product.name,
                 description       = product.description,
                 priceText         = plainPrice(product.basePrice),
+                costText          = product.cost?.let(::plainPrice).orEmpty(),
                 selectedCategory  = matchingCategory,
                 isSaving          = false,
                 saveResult        = null,
@@ -427,8 +450,12 @@ class NewProductViewModel(
         optionsJob = viewModelScope.launch {
             runCatching {
                 val groups = database.customizationGroupDao().getGroupsByProductOnce(product.id)
+                val optionsOf = groups.associate { it.id to database.customizationOptionDao().getOptionsByGroupOnce(it.id) }
+                val supplies = if (optionsOf.values.flatten().any { it.supplyId != null }) {
+                    inventoryRepository.pantryOnce().supplies.associateBy { it.id }
+                } else emptyMap()
                 val groupDrafts = groups.map { group ->
-                    val options = database.customizationOptionDao().getOptionsByGroupOnce(group.id)
+                    val options = optionsOf.getValue(group.id)
                     GroupDraft(
                         draftId       = group.id,
                         groupName     = group.groupName,
@@ -438,7 +465,11 @@ class NewProductViewModel(
                             OptionDraft(
                                 draftId        = opt.id,
                                 optionName     = opt.optionName,
-                                extraPriceText = if (opt.extraPrice == 0.0) "" else plainPrice(opt.extraPrice)
+                                extraPriceText = if (opt.extraPrice == 0.0) "" else plainPrice(opt.extraPrice),
+                                use            = supplies[opt.supplyId]?.let { supply ->
+                                    val (amount, unit) = readableAmount(opt.supplyAmount, supply.unit)
+                                    SupplyUse(supply.name, supply.unit, quantityText(amount), unit, supply.id)
+                                }
                             )
                         }
                     )
@@ -493,7 +524,7 @@ class NewProductViewModel(
                     o.extraPrice > MAX_PRICE -> "El precio es demasiado alto"
                     else -> null
                 }
-                o.copy(optionNameError = nameErr, optionPriceError = priceErr)
+                o.copy(optionNameError = nameErr, optionPriceError = priceErr, useError = o.use != null && o.use.amount == null)
             }
             g.copy(options = updatedOpts)
         }
@@ -501,7 +532,7 @@ class NewProductViewModel(
         val hasErrors = s.inventory.error != null || nameError != null || categoryError != null || priceError != null ||
             groupErrors.any { it != null } ||
             groupsWithOptionErrors.any { g ->
-                g.options.any { it.optionNameError != null || it.optionPriceError != null }
+                g.options.any { it.optionNameError != null || it.optionPriceError != null || it.useError }
             }
 
         // Req 9.2: update all error fields simultaneously; do NOT start the transaction
@@ -544,6 +575,7 @@ class NewProductViewModel(
                                 name        = s.name.trim(),
                                 description = s.description.trim(),
                                 basePrice   = basePrice,
+                                cost        = s.costText.toDoubleOrNull(),
                                 isActive    = editIsActive,
                                 categoryId  = s.selectedCategory!!.id
                             )
@@ -566,7 +598,9 @@ class NewProductViewModel(
                                         id         = UUID.randomUUID().toString(),
                                         groupId    = groupId,
                                         optionName = option.optionName.trim(),
-                                        extraPrice = option.extraPrice
+                                        extraPrice = option.extraPrice,
+                                        supplyId   = option.use?.supplyId,
+                                        supplyAmount = option.use?.amount ?: 0.0
                                     )
                                 )
                             }
@@ -584,6 +618,7 @@ class NewProductViewModel(
                                 name        = s.name.trim(),
                                 description = s.description.trim(),
                                 basePrice   = basePrice,
+                                cost        = s.costText.toDoubleOrNull(),
                                 isActive    = true,
                                 categoryId  = s.selectedCategory!!.id
                             )
@@ -606,7 +641,9 @@ class NewProductViewModel(
                                         id         = UUID.randomUUID().toString(),
                                         groupId    = groupId,
                                         optionName = option.optionName.trim(),
-                                        extraPrice = option.extraPrice
+                                        extraPrice = option.extraPrice,
+                                        supplyId   = option.use?.supplyId,
+                                        supplyAmount = option.use?.amount ?: 0.0
                                     )
                                 )
                             }

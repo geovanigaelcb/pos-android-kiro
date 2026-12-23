@@ -72,7 +72,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.puntodeventa.data.model.ManualDiscount
+import com.example.puntodeventa.data.model.OrderPrice
 import com.example.puntodeventa.data.model.PaymentMethod
+import com.example.puntodeventa.data.model.Service
+import com.example.puntodeventa.data.model.cents
+import com.example.puntodeventa.ui.debts.DiscountDialog
+import androidx.compose.material3.TextButton
 import kotlin.math.abs
 
 private val BILL_COLORS = mapOf(
@@ -103,8 +109,32 @@ fun CheckoutPanel(
     onRemoveItem: (String) -> Unit,
     onEditItem: (CartItem) -> Unit,
     onChangeQuantity: (String, Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    price: OrderPrice = OrderPrice(),
+    services: List<Service> = emptyList(),
+    onServiceSelected: (Service) -> Unit = {},
+    onSplit: (Map<PaymentMethod, Double>) -> Unit = {},
+    onDiscount: (ManualDiscount?) -> Unit = {},
+    onSkipPromotion: (String) -> Unit = {},
+    /** Runs the action, after the password if discounts need it. */
+    requestDiscount: (() -> Unit) -> Unit = { it() }
 ) {
+    var splitting by remember { mutableStateOf(false) }
+    var discounting by remember { mutableStateOf(false) }
+    if (splitting) {
+        SplitDialog(cartTotal, checkoutState.split, { splitting = false }) {
+            onSplit(it)
+            splitting = false
+        }
+    }
+    if (discounting) {
+        val beforeDiscount = cents(cartTotal + price.manual)
+        DiscountDialog(beforeDiscount, checkoutState.discount != null, { discounting = false }) {
+            onDiscount(it)
+            discounting = false
+        }
+    }
+    val isSplit = checkoutState.split.isNotEmpty()
     val isCash = checkoutState.paymentMethod == PaymentMethod.CASH
     val paysNow = checkoutState.paymentStatus == PaymentStatus.PAGADO
     var typing by remember { mutableStateOf(false) }
@@ -135,6 +165,10 @@ fun CheckoutPanel(
                     onEditItem = onEditItem,
                     onChangeQuantity = onChangeQuantity,
                     onAddMore = onBack,
+                    price = price,
+                    onDiscount = { requestDiscount { discounting = true } },
+                    onRemoveDiscount = { onDiscount(null) },
+                    onSkipPromotion = onSkipPromotion,
                     modifier = Modifier.width(300.dp)
                 )
 
@@ -164,14 +198,31 @@ fun CheckoutPanel(
                         ),
                         modifier = Modifier.fillMaxWidth()
                     )
+                    // (spec 26, Req 2)
+                    if (services.isNotEmpty()) {
+                        val service = checkoutState.service?.takeIf { it in services } ?: services.first()
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            services.forEach { CategoryChip(it.label, it == service) { onServiceSelected(it) } }
+                        }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         PaymentMethod.entries.forEach { method ->
-                            MethodButton(method, method == checkoutState.paymentMethod, Modifier.weight(1f)) {
+                            MethodButton(method, if (isSplit) method in checkoutState.split else method == checkoutState.paymentMethod, Modifier.weight(1f)) {
                                 onPaymentMethodSelected(method)
                             }
                         }
                     }
-                    if (isCash && paysNow) {
+                    if (isSplit) {
+                        SplitSummary(
+                            cartTotal, checkoutState.split, checkoutState.customerName.isNotBlank(),
+                            onChange = { splitting = true }, onRemove = { onSplit(emptyMap()) }
+                        )
+                    } else OutlinedButton(
+                        onClick = { splitting = true },
+                        colors = onScreenColor(),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) { Text("Dividir el pago o dejar un abono", fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                    if (isSplit) Unit else if (isCash && paysNow) {
                         Text("Toca lo que te den", color = MaterialTheme.colorScheme.onBackground)
                         BILLS.chunked(3).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -218,13 +269,13 @@ fun CheckoutPanel(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        if (isCash && paysNow) {
+                        if (isCash && paysNow && !isSplit) {
                             CashStatus(cartTotal, checkoutState.cashReceived) {
                                 ReceivedPieces(checkoutState.denominationCounts, onDenominationRemoved)
                             }
                         }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (!isSplit) Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         PaymentStatus.entries.forEach { status ->
                             FilterChip(
                                 selected = status == checkoutState.paymentStatus,
@@ -257,6 +308,7 @@ fun CheckoutPanel(
                             when {
                                 checkoutState.isPrinting -> "Imprimiendo…"
                                 buttonText == "Reintentar" -> "Reintentar impresión"
+                                !paysNow && !isSplit -> "Guardar e imprimir"
                                 else -> "Cobrar e imprimir"
                             },
                             fontSize = 19.sp,
@@ -338,6 +390,10 @@ private fun OrderSummary(
     onEditItem: (CartItem) -> Unit,
     onChangeQuantity: (String, Int) -> Unit,
     onAddMore: () -> Unit,
+    price: OrderPrice,
+    onDiscount: () -> Unit,
+    onRemoveDiscount: () -> Unit,
+    onSkipPromotion: (String) -> Unit,
     modifier: Modifier
 ) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface, modifier = modifier.fillMaxSize()) {
@@ -364,11 +420,26 @@ private fun OrderSummary(
                 Spacer(Modifier.width(6.dp))
                 Text("Agregar otro producto", maxLines = 1)
             }
+            // (spec 26, Req 1.4)
+            price.promos.forEach { promo ->
+                DiscountRow(promo.promotion.name, promo.total, enabled) { onSkipPromotion(promo.promotion.id) }
+            }
+            if (price.manual > 0) DiscountRow("Descuento", price.manual, enabled, onRemoveDiscount)
+            TextButton(onClick = onDiscount, enabled = enabled, modifier = Modifier.fillMaxWidth()) { Text("Hacer un descuento") }
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Total", fontSize = 18.sp, modifier = Modifier.weight(1f))
                 Text(money(cartTotal), fontSize = 38.sp, fontWeight = FontWeight.ExtraBold)
             }
         }
+    }
+}
+
+@Composable
+private fun DiscountRow(name: String, amount: Double, enabled: Boolean, onRemove: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.weight(1f), fontSize = 14.sp, color = PayGreen, fontWeight = FontWeight.SemiBold)
+        Text("-${money(amount)}", color = PayGreen, fontWeight = FontWeight.Bold)
+        IconButton(onClick = onRemove, enabled = enabled) { Icon(Icons.Rounded.Close, contentDescription = "Quitar $name") }
     }
 }
 

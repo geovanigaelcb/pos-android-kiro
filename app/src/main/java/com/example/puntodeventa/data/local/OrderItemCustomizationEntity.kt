@@ -21,5 +21,6 @@ data class OrderItemCustomizationEntity(
     @PrimaryKey val id: String,               // UUID
     val orderItemId: String,                  // FK → order_items.id
     val optionName: String,                   // max 120 chars
-    val extraPrice: Double                    // min 0.00
+    val extraPrice: Double,                   // min 0.00
+    val optionId: String? = null              // the option it came from, since v8
 )

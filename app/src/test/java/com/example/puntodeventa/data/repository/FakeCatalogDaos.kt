@@ -58,6 +58,8 @@ class FakeCategoryDao : CategoryDao {
         rows.value = rows.value.filterNot { it.id == category.id } + category
     }
 
+    override fun getAll(): Flow<List<CategoryEntity>> = rows
+
     override fun getCategoriesByMenu(menuId: String): Flow<List<CategoryEntity>> =
         rows.map { all -> all.filter { it.associatedMenuId == menuId } }
 
@@ -113,6 +115,8 @@ class FakeProductDao : ProductDao {
 
     override suspend fun getProductsByCategoryOnce(categoryId: String): List<ProductEntity> =
         rows.value.filter { it.categoryId == categoryId }
+
+    override fun getAllActive(): Flow<List<ProductEntity>> = rows.map { all -> all.filter { it.isActive } }
 
     /** Mirrors `WHERE categoryId = :categoryId AND isActive = 1`. */
     override fun getActiveProductsByCategory(categoryId: String): Flow<List<ProductEntity>> =

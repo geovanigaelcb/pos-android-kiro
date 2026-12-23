@@ -15,9 +15,11 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -38,6 +40,8 @@ import com.example.puntodeventa.ui.common.ScreenHeader
 enum class Setting(val icon: ImageVector, val title: String, val detail: String, val area: Area?) {
     PRINTER(Icons.Rounded.Print, "Impresora", "Conectarla, elegir el papel e imprimir una prueba", Area.PRINTER),
     TICKETS(Icons.Rounded.Edit, "Diseño de los tickets", "Textos, tamaño de letra y símbolos", Area.TICKET_DESIGN),
+    PROMOTIONS(Icons.Rounded.LocalOffer, "Promociones", "2x1, porcentajes y pesos menos, por día o por producto", Area.SALES),
+    SERVICE(Icons.Rounded.Restaurant, "Aquí o para llevar", "Pregunta al cobrar si es para comer aquí, llevar o a domicilio", Area.SALES),
     APPEARANCE(Icons.Rounded.Palette, "Apariencia", "Colores y tamaño de la app", Area.APPEARANCE),
     BACKUP(Icons.Rounded.Save, "Copia de seguridad", "Guardar o recuperar tus productos", Area.BACKUP),
     PERMISSIONS(Icons.Rounded.Lock, "Contraseña y permisos", "Elige a qué pueden entrar los empleados", null)

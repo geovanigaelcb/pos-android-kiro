@@ -74,10 +74,14 @@ class CatalogJsonRepository(
                             groupName = group.groupName,
                             selectionType = group.selectionType,
                             options = options.map { option ->
+                                val supply = option.supplyId?.let { inventory?.nameOf(it) }
                                 CustomizationOptionDto(
                                     id = option.id,
                                     optionName = option.optionName,
-                                    extraPrice = option.extraPrice
+                                    extraPrice = option.extraPrice,
+                                    supply = if (inventory == null) null else supply?.first.orEmpty(),
+                                    supplyUnit = supply?.second.orEmpty(),
+                                    supplyAmount = if (supply == null) 0.0 else option.supplyAmount
                                 )
                             }
                         )
@@ -92,8 +96,9 @@ class CatalogJsonRepository(
                         isActive = product.isActive,
                         customizationGroups = groupDtos,
                         inventory = uses?.let { all ->
-                            all[product.id].orEmpty().map { InventoryUseDto(it.name, it.unit, it.amount, it.stock, it.own) }
-                        }
+                            all[product.id].orEmpty().map { InventoryUseDto(it.name, it.unit, it.amount, it.stock, it.own, it.minStock, it.cost) }
+                        },
+                        cost = product.cost
                     )
                 }
 
@@ -160,6 +165,8 @@ class CatalogJsonRepository(
         try {
             database.withTransaction {
                 val before = inventory?.snapshot().orEmpty()
+                val optionsBefore = inventory?.optionUses().orEmpty()
+                val costsBefore = inventory?.productCosts().orEmpty()
                 inventory?.restoreUnits(export.catalog.units.map { StockUnitEntity(it.id, it.name, it.base, it.amount) })
                 // Delete in child-to-parent order to respect FK constraints
                 optionDao.deleteAll()
@@ -197,7 +204,8 @@ class CatalogJsonRepository(
                                     description = prodDto.description,
                                     basePrice = prodDto.basePrice,
                                     isActive = prodDto.isActive,
-                                    categoryId = catDto.id
+                                    categoryId = catDto.id,
+                                    cost = prodDto.cost ?: costsBefore[prodDto.id]
                                 )
                             )
 
@@ -214,12 +222,18 @@ class CatalogJsonRepository(
                                 )
 
                                 for (optDto in groupDto.options) {
+                                    // An old copy says nothing about it, so the option keeps what it had. (spec 27, Req 2.2)
+                                    val old = optionsBefore[optDto.id].takeIf { optDto.supply == null }
+                                    val supplyId = optDto.supply?.takeIf { it.isNotBlank() }
+                                        ?.let { inventory?.supplyNamed(it, optDto.supplyUnit) } ?: old?.supplyId
                                     optionDao.insert(
                                         CustomizationOptionEntity(
                                             id = optDto.id,
                                             groupId = groupDto.id,
                                             optionName = optDto.optionName,
-                                            extraPrice = optDto.extraPrice
+                                            extraPrice = optDto.extraPrice,
+                                            supplyId = supplyId,
+                                            supplyAmount = if (old != null) old.supplyAmount else if (supplyId == null) 0.0 else optDto.supplyAmount
                                         )
                                     )
                                 }
@@ -247,8 +261,11 @@ class CatalogJsonRepository(
         fun usesToRestore(product: ProductDto, before: List<UseRow>): List<UseRow> {
             val saved = product.inventory ?: return before
             return saved.map { dto ->
-                val stock = if (dto.own) before.firstOrNull { it.own && it.unit == dto.unit }?.stock else null
-                UseRow(product.id, "", dto.name, dto.unit, stock ?: dto.stock, dto.own, dto.amount)
+                val now = if (dto.own) before.firstOrNull { it.own && it.unit == dto.unit } else null
+                UseRow(
+                    product.id, "", dto.name, dto.unit, now?.stock ?: dto.stock, dto.own, dto.amount,
+                    dto.minStock ?: now?.minStock, dto.cost ?: now?.cost
+                )
             }
         }
     }
@@ -317,6 +334,12 @@ class CatalogJsonRepository(
                         )
                     }
 
+                    if (prod.customizationGroups.flatMap { it.options }.any {
+                            !it.supply.isNullOrBlank() && (it.supplyUnit !in unitIds || it.supplyAmount <= 0)
+                        } || (prod.cost ?: 0.0) < 0
+                    ) {
+                        return Result.failure(IllegalArgumentException("Costo o extra inválido en producto '${prod.name}'"))
+                    }
                     val uses = prod.inventory.orEmpty()
                     if (uses.any { use -> use.amount <= 0 || use.unit !in unitIds || (!use.own && use.name.isBlank()) } ||
                         uses.count { it.own } > 1 || uses.distinctBy { it.own to it.name.trim().lowercase() }.size < uses.size

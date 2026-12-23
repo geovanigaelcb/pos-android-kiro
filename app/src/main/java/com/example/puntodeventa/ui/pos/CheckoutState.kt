@@ -1,9 +1,11 @@
 package com.example.puntodeventa.ui.pos
 
+import com.example.puntodeventa.data.model.ManualDiscount
 import com.example.puntodeventa.data.model.PaymentMethod
 import com.example.puntodeventa.data.model.STATUS_NOT_PAID
 import com.example.puntodeventa.data.model.STATUS_PAID
 import com.example.puntodeventa.data.model.STATUS_PAY_LATER
+import com.example.puntodeventa.data.model.Service
 
 data class CheckoutState(
     val customerName: String = "",
@@ -14,7 +16,14 @@ data class CheckoutState(
     val cashReceived: Double = 0.0,
     val customAmounts: List<Double> = emptyList(), // tracking custom amount entries
     val printAttempts: Int = 0,
-    val isPrinting: Boolean = false
+    val isPrinting: Boolean = false,
+    /** What came in with each method when it is paid in parts; empty for a normal payment. (spec 25, Req 1) */
+    val split: Map<PaymentMethod, Double> = emptyMap(),
+    /** Null until the cashier changes it: the first one the business uses. (spec 26, Req 2) */
+    val service: Service? = null,
+    val discount: ManualDiscount? = null,
+    /** Promotions taken out of this order. (spec 26, Req 1.4) */
+    val skippedPromos: Set<String> = emptySet()
 )
 
 enum class PaymentStatus(val displayText: String) {

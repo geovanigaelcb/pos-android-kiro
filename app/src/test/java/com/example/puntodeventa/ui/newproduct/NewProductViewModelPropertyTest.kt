@@ -43,6 +43,7 @@ private class FakeMenuItemDao : MenuItemDao {
 }
 
 private class FakeCategoryDao : CategoryDao {
+        override fun getAll() = kotlinx.coroutines.flow.flowOf(emptyList<com.example.puntodeventa.data.local.CategoryEntity>())
     override fun getCategoriesByMenu(menuId: String): Flow<List<CategoryEntity>> = flowOf(emptyList())
     override suspend fun getCategoriesByMenuOnce(menuId: String): List<CategoryEntity> = emptyList()
     override suspend fun insert(category: CategoryEntity) { /* no-op */ }
@@ -51,6 +52,7 @@ private class FakeCategoryDao : CategoryDao {
 }
 
 private class FakeProductDao : ProductDao {
+        override fun getAllActive() = kotlinx.coroutines.flow.flowOf(emptyList<com.example.puntodeventa.data.local.ProductEntity>())
     override suspend fun insert(product: ProductEntity) { /* no-op */ }
     override fun getProductsByCategory(categoryId: String): Flow<List<ProductEntity>> = flowOf(emptyList())
     override suspend fun getProductsByCategoryOnce(categoryId: String): List<ProductEntity> = emptyList()

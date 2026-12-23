@@ -17,9 +17,11 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.LockOpen
+import androidx.compose.material.icons.filled.RequestQuote
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.ShowChart
+import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
@@ -44,6 +46,7 @@ private val railItems = listOf(
     RailItem(NavDestination.Home,      Icons.Default.Home),
     RailItem(NavDestination.Pos,       Icons.Default.ShoppingCart),
     RailItem(NavDestination.Tickets,   Icons.Default.ConfirmationNumber),
+    RailItem(NavDestination.Debts,     Icons.Default.RequestQuote),
     RailItem(NavDestination.Stats,     Icons.Default.ShowChart),
     RailItem(NavDestination.Inventory, Icons.Default.Inventory2),
     RailItem(NavDestination.Products,  Icons.Default.Fastfood),
@@ -60,7 +63,9 @@ fun AppNavRail(
     onDestinationSelected: (NavDestination) -> Unit,
     modifier: Modifier = Modifier,
     isLocked: (NavDestination) -> Boolean = { false },
-    onLock: (() -> Unit)? = null
+    onLock: (() -> Unit)? = null,
+    /** How many things of a screen need attention. */
+    counts: Map<NavDestination, Int> = emptyMap()
 ) {
     val surfaceColor = MaterialTheme.colorScheme.surface
     // The screens inside Settings keep it marked.
@@ -78,16 +83,17 @@ fun AppNavRail(
                     icon = item.icon,
                     label = item.destination.label,
                     selected = shown == item.destination,
-                    locked = isLocked(item.destination)
+                    locked = isLocked(item.destination),
+                    count = counts[item.destination] ?: 0
                 ) { onDestinationSelected(item.destination) }
             }
-            if (onLock != null) RailButton(Icons.Default.LockOpen, "Bloquear", selected = false, locked = false, onClick = onLock)
+            if (onLock != null) RailButton(Icons.Default.LockOpen, "Bloquear", selected = false, locked = false, count = 0, onClick = onLock)
         }
     }
 }
 
 @Composable
-private fun RailButton(icon: ImageVector, label: String, selected: Boolean, locked: Boolean, onClick: () -> Unit) {
+private fun RailButton(icon: ImageVector, label: String, selected: Boolean, locked: Boolean, count: Int, onClick: () -> Unit) {
     val color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface
     NavigationRailItem(
         selected = selected,
@@ -95,6 +101,9 @@ private fun RailButton(icon: ImageVector, label: String, selected: Boolean, lock
         icon = {
             Box {
                 Icon(icon, contentDescription = label, tint = color, modifier = Modifier.size(30.dp))
+                if (count > 0) {
+                    Badge(Modifier.align(Alignment.TopStart).offset(x = (-14).dp, y = (-4).dp)) { Text("$count") }
+                }
                 if (locked) {
                     Icon(
                         Icons.Default.Lock,

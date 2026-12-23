@@ -3,11 +3,15 @@ package com.example.puntodeventa.data.local
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Update
+import androidx.room.Delete
 import com.example.puntodeventa.data.model.OrderTotalPoint
 import com.example.puntodeventa.data.model.PaymentMethodRevenue
 import com.example.puntodeventa.data.model.PeriodSummary
 import com.example.puntodeventa.data.model.ProductSaleSummary
-import com.example.puntodeventa.data.model.STATUS_PAID
+import com.example.puntodeventa.data.model.NOT_SOLD_SQL
+import com.example.puntodeventa.data.model.ProfitSummary
+import com.example.puntodeventa.data.model.STATUS_CANCELLED
 import com.example.puntodeventa.data.model.UNPAID_SQL
 
 @Dao
@@ -47,10 +51,10 @@ interface OrderDao {
     @Query("""
         SELECT oi.productName AS productName,
                COALESCE(SUM(oi.quantity), 0) AS totalQuantity,
-               COALESCE(SUM(oi.totalPrice), 0.0) AS totalRevenue
+               COALESCE(SUM(oi.totalPrice - oi.discount), 0.0) AS totalRevenue
         FROM order_items oi
         INNER JOIN orders o ON oi.orderId = o.id
-        WHERE o.timestamp >= :start AND o.timestamp <= :end
+        WHERE o.timestamp >= :start AND o.timestamp <= :end AND o.status != '$STATUS_CANCELLED'
         GROUP BY oi.productName
         ORDER BY totalQuantity DESC
     """)
@@ -65,11 +69,59 @@ interface OrderDao {
     suspend fun getOrdersByTimeRange(start: Long, end: Long): List<OrderEntity>
 
     /** Every order still owed, whatever its date, oldest debt last. */
-    @Query("SELECT * FROM orders WHERE status IN $UNPAID_SQL ORDER BY timestamp DESC")
-    fun getPendingOrdersFlow(): kotlinx.coroutines.flow.Flow<List<OrderEntity>>
+    @Query("""
+        SELECT o.*, COALESCE((SELECT SUM(p.amount) FROM payments p WHERE p.orderId = o.id), 0.0) AS paid
+        FROM orders o WHERE o.status IN $UNPAID_SQL ORDER BY o.timestamp DESC, o.id ASC
+    """)
+    fun getPendingOrdersFlow(): kotlinx.coroutines.flow.Flow<List<Debt>>
 
-    @Query("UPDATE orders SET status = '$STATUS_PAID', paymentMethod = :paymentMethod WHERE id = :orderId")
-    suspend fun markPaid(orderId: String, paymentMethod: String)
+    // ── Payments and changes to an order already saved (spec 25) ──────────────
+
+    @Insert
+    suspend fun insertPayments(payments: List<PaymentEntity>)
+
+    @Query("SELECT * FROM payments WHERE orderId = :orderId ORDER BY timestamp ASC, id ASC")
+    fun paymentsFlow(orderId: String): kotlinx.coroutines.flow.Flow<List<PaymentEntity>>
+
+    @Query("SELECT * FROM payments WHERE orderId = :orderId ORDER BY timestamp ASC, id ASC")
+    suspend fun paymentsOnce(orderId: String): List<PaymentEntity>
+
+    @Query("SELECT * FROM order_items WHERE orderId = :orderId ORDER BY rowid ASC")
+    fun itemsFlow(orderId: String): kotlinx.coroutines.flow.Flow<List<OrderItemEntity>>
+
+    @Query("SELECT * FROM order_items WHERE orderId = :orderId ORDER BY rowid ASC")
+    suspend fun itemsOnce(orderId: String): List<OrderItemEntity>
+
+    @Query("""
+        SELECT c.* FROM order_item_customizations c INNER JOIN order_items i ON i.id = c.orderItemId
+        WHERE i.orderId = :orderId ORDER BY c.rowid ASC
+    """)
+    fun customizationsFlow(orderId: String): kotlinx.coroutines.flow.Flow<List<OrderItemCustomizationEntity>>
+
+    @Query("""
+        SELECT c.* FROM order_item_customizations c INNER JOIN order_items i ON i.id = c.orderItemId
+        WHERE i.orderId = :orderId ORDER BY c.rowid ASC
+    """)
+    suspend fun customizationsOnce(orderId: String): List<OrderItemCustomizationEntity>
+
+    @Update
+    suspend fun updateOrder(order: OrderEntity)
+
+    @Update
+    suspend fun updateItem(item: OrderItemEntity)
+
+    @Delete
+    suspend fun deleteItem(item: OrderItemEntity)
+
+    /** What was earned with the sales already paid; a line without a cost is told apart. (spec 27, Req 3.3) */
+    @Query("""
+        SELECT COALESCE(SUM(CASE WHEN i.cost IS NOT NULL THEN i.totalPrice - i.discount END), 0.0) AS sold,
+               COALESCE(SUM(i.cost * i.quantity), 0.0) AS cost,
+               COALESCE(SUM(CASE WHEN i.cost IS NULL THEN i.totalPrice - i.discount END), 0.0) AS withoutCost
+        FROM order_items i INNER JOIN orders o ON o.id = i.orderId
+        WHERE o.timestamp >= :start AND o.timestamp <= :end AND o.status NOT IN $NOT_SOLD_SQL
+    """)
+    fun getProfitFlow(start: Long, end: Long): kotlinx.coroutines.flow.Flow<ProfitSummary>
 
     // ── Enterprise dashboard (v2) ─────────────────────────────────────────────
 
@@ -78,11 +130,11 @@ interface OrderDao {
      * Collected twice per dashboard emission: selected period + previous comparison period.
      */
     @Query("""
-        SELECT COALESCE(SUM(totalAmount), 0.0) AS totalRevenue,
-               COUNT(*)                        AS orderCount,
-               COUNT(DISTINCT customerName)    AS customerCount
-        FROM orders
-        WHERE timestamp >= :start AND timestamp <= :end AND status NOT IN $UNPAID_SQL
+        SELECT COALESCE(SUM(p.amount), 0.0)     AS totalRevenue,
+               COUNT(DISTINCT p.orderId)       AS orderCount,
+               COUNT(DISTINCT o.customerName)  AS customerCount
+        FROM payments p INNER JOIN orders o ON o.id = p.orderId
+        WHERE p.timestamp >= :start AND p.timestamp <= :end AND o.status != '$STATUS_CANCELLED'
     """)
     fun getPeriodSummaryFlow(start: Long, end: Long): kotlinx.coroutines.flow.Flow<PeriodSummary>
 
@@ -91,13 +143,13 @@ interface OrderDao {
      * `paymentMethod ASC` is the stable tie-breaker so equal revenues never reorder between emissions.
      */
     @Query("""
-        SELECT paymentMethod                   AS paymentMethod,
-               COALESCE(SUM(totalAmount), 0.0) AS totalRevenue,
-               COUNT(*)                        AS orderCount
-        FROM orders
-        WHERE timestamp >= :start AND timestamp <= :end AND status NOT IN $UNPAID_SQL
-        GROUP BY paymentMethod
-        ORDER BY totalRevenue DESC, paymentMethod ASC
+        SELECT p.method                        AS paymentMethod,
+               COALESCE(SUM(p.amount), 0.0)    AS totalRevenue,
+               COUNT(DISTINCT p.orderId)       AS orderCount
+        FROM payments p INNER JOIN orders o ON o.id = p.orderId
+        WHERE p.timestamp >= :start AND p.timestamp <= :end AND o.status != '$STATUS_CANCELLED'
+        GROUP BY p.method
+        ORDER BY totalRevenue DESC, p.method ASC
     """)
     fun getPaymentMethodBreakdownFlow(
         start: Long,
@@ -109,10 +161,10 @@ interface OrderDao {
      * Bucketing into hours/days/months is done by `SalesTrendCalculator`, not by SQL.
      */
     @Query("""
-        SELECT timestamp AS timestamp, totalAmount AS amount
-        FROM orders
-        WHERE timestamp >= :start AND timestamp <= :end AND status NOT IN $UNPAID_SQL
-        ORDER BY timestamp ASC
+        SELECT p.timestamp AS timestamp, p.amount AS amount
+        FROM payments p INNER JOIN orders o ON o.id = p.orderId
+        WHERE p.timestamp >= :start AND p.timestamp <= :end AND o.status != '$STATUS_CANCELLED'
+        ORDER BY p.timestamp ASC
     """)
     fun getOrderTotalsFlow(start: Long, end: Long): kotlinx.coroutines.flow.Flow<List<OrderTotalPoint>>
 }

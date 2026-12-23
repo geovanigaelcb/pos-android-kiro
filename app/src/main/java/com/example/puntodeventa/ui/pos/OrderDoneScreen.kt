@@ -18,7 +18,7 @@ import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -46,16 +46,24 @@ fun OrderDoneScreen(order: CompletedOrder, onReprint: () -> Unit, onNewOrder: ()
         )
         Text(
             if (order.change > 0) "Entrega de cambio" else "Total",
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onBackground,
             modifier = Modifier.padding(top = 12.dp)
         )
         Text(
             money(if (order.change > 0) order.change else order.total),
             fontSize = 100.sp,
             fontWeight = FontWeight.ExtraBold,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.onBackground
         )
         if (order.change > 0) ChangePicture(order.change)
+        if (order.owed > 0) {
+            Text(
+                "Le faltan ${money(order.owed)}. Lo encuentras en «Por cobrar»",
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+        }
         Surface(
             shape = RoundedCornerShape(50),
             color = MaterialTheme.colorScheme.surface,
@@ -68,7 +76,7 @@ fun OrderDoneScreen(order: CompletedOrder, onReprint: () -> Unit, onNewOrder: ()
             }
         }
         Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            OutlinedButton(onClick = onReprint, modifier = Modifier.width(260.dp).height(72.dp)) {
+            FilledTonalButton(onClick = onReprint, modifier = Modifier.width(260.dp).height(72.dp)) {
                 Icon(Icons.Rounded.Print, contentDescription = null)
                 Spacer(Modifier.width(10.dp))
                 Text("Reimprimir", fontSize = 18.sp)

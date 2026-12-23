@@ -32,6 +32,7 @@ class AccessViewModel(
     val state: StateFlow<AccessState> = _state.asStateFlow()
 
     private var pending: (() -> Unit)? = null
+    private var once = false
     private var failures = 0
     private var waitUntil = 0L
     private var leftAt: Long? = null
@@ -39,12 +40,17 @@ class AccessViewModel(
     fun request(area: Area, action: () -> Unit) =
         if (_state.value.allows(area)) action() else ask(area.label, action)
 
+    /** For one action in the middle of selling: the password does it and opens nothing else. (spec 25, Req 3.3) */
+    fun requestOnce(area: Area, action: () -> Unit) =
+        if (_state.value.allows(area)) action() else ask(area.label, action, onlyOnce = true)
+
     /** The permissions themselves always need the password, whatever is locked. (Req 1.4) */
     fun requestAdmin(action: () -> Unit) =
         if (_state.value.unlocked) action() else ask("Contraseña y permisos", action)
 
-    private fun ask(label: String, action: () -> Unit) {
+    private fun ask(label: String, action: () -> Unit, onlyOnce: Boolean = false) {
         pending = action
+        once = onlyOnce
         _state.update { it.copy(askingFor = label, error = null) }
     }
 
@@ -74,7 +80,7 @@ class AccessViewModel(
         failures = 0
         val action = pending
         pending = null
-        _state.update { it.copy(unlocked = true, askingFor = null, error = null) }
+        _state.update { it.copy(unlocked = it.unlocked || !once, askingFor = null, error = null) }
         action?.invoke()
     }
 

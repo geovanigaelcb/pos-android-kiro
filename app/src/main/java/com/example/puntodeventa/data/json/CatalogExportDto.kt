@@ -50,7 +50,8 @@ data class ProductDto(
     val isActive: Boolean,
     val customizationGroups: List<CustomizationGroupDto>,
     /** Missing in copies saved before the inventory; empty when the product does not have one. */
-    val inventory: List<InventoryUseDto>? = null
+    val inventory: List<InventoryUseDto>? = null,
+    val cost: Double? = null
 )
 
 /** One supply the product spends; [own] is the stock of the product itself, which has no name. */
@@ -60,7 +61,9 @@ data class InventoryUseDto(
     val unit: String,
     val amount: Double,
     val stock: Double = 0.0,
-    val own: Boolean = false
+    val own: Boolean = false,
+    val minStock: Double? = null,
+    val cost: Double? = null
 )
 
 @Serializable
@@ -75,5 +78,9 @@ data class CustomizationGroupDto(
 data class CustomizationOptionDto(
     val id: String,
     val optionName: String,
-    val extraPrice: Double
+    val extraPrice: Double,
+    /** The ingredient it spends; empty for none, missing in copies saved before there was one. */
+    val supply: String? = null,
+    val supplyUnit: String = "",
+    val supplyAmount: Double = 0.0
 )

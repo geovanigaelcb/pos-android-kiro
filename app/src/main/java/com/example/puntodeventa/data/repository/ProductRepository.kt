@@ -31,6 +31,15 @@ class ProductRepository(
             entities.map { it.toDomain() }
         }
 
+    /** Every active product of every menu. */
+    fun getAllActive(): Flow<List<Product>> = productDao.getAllActive().map { list -> list.map { it.toDomain() } }
+
+    /** The option groups of a product and the options of each one. */
+    suspend fun optionsOf(productId: String): Pair<List<CustomizationGroupEntity>, Map<String, List<CustomizationOptionEntity>>> {
+        val groups = groupDao.getGroupsByProductOnce(productId)
+        return groups to groups.associate { it.id to optionDao.getOptionsByGroupOnce(it.id) }
+    }
+
     suspend fun insert(product: Product) {
         productDao.insert(product.toEntity())
     }
@@ -99,7 +108,8 @@ class ProductRepository(
             description = description,
             basePrice   = basePrice,
             isActive    = isActive,
-            categoryId  = categoryId
+            categoryId  = categoryId,
+            cost        = cost
         )
 
     private fun Product.toEntity(): ProductEntity =
@@ -110,6 +120,7 @@ class ProductRepository(
             description = description,
             basePrice   = basePrice,
             isActive    = isActive,
-            categoryId  = categoryId
+            categoryId  = categoryId,
+            cost        = cost
         )
 }

@@ -68,7 +68,8 @@ fun CartPanel(
     onChangeQuantity: (String, Int) -> Unit,
     onToggleDivider: () -> Unit,
     onCheckout: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    discount: Double = 0.0
 ) {
     val count = cartItems.filterNot { it.isDivider }.sumOf { it.quantity }
     Column(
@@ -109,6 +110,9 @@ fun CartPanel(
                 Spacer(Modifier.width(8.dp))
                 Text("Separar pedido (otra persona)")
             }
+        }
+        if (discount > 0) {
+            Text("Descuento: -${money(discount)}", color = PayGreen, fontWeight = FontWeight.Bold)
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("$count producto(s)", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))

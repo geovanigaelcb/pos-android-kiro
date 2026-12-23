@@ -26,10 +26,11 @@ object StatsFormatters {
     /**
      * Formats a monetary amount with "$" prefix, comma thousands separator,
      * and exactly 2 decimal places.
-     * Examples: "$1,234.56", "$0.00"
+     * Examples: "$1,234.56", "$0.00", "-$3.54"
      */
     fun formatCurrency(amount: Double): String {
-        return "$${currencyFormat.format(amount)}"
+        val digits = "$" + currencyFormat.format(kotlin.math.abs(amount))
+        return if (amount < 0) "-$digits" else digits
     }
 
     /**

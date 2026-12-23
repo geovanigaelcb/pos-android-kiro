@@ -10,6 +10,9 @@ interface CategoryDao {
     @Upsert
     suspend fun insert(category: CategoryEntity)
 
+    @Query("SELECT * FROM categories ORDER BY name COLLATE NOCASE ASC, id ASC")
+    fun getAll(): Flow<List<CategoryEntity>>
+
     @Query("SELECT * FROM categories WHERE associatedMenuId = :menuId")
     fun getCategoriesByMenu(menuId: String): Flow<List<CategoryEntity>>
 
