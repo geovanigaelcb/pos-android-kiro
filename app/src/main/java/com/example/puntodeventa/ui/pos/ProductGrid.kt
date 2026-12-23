@@ -44,7 +44,8 @@ fun ProductGrid(
     products: List<Product>,
     onProductTapped: (Product) -> Unit,
     modifier: Modifier = Modifier,
-    cartQuantities: Map<String, Int> = emptyMap()
+    cartQuantities: Map<String, Int> = emptyMap(),
+    stockLeft: Map<String, Int> = emptyMap()
 ) {
     if (products.isEmpty()) {
         Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -64,14 +65,15 @@ fun ProductGrid(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(products, key = { it.id }) { product ->
-                ProductCard(product, cartQuantities[product.id] ?: 0) { onProductTapped(product) }
+                val inCart = cartQuantities[product.id] ?: 0
+                ProductCard(product, inCart, stockLeft[product.id]?.minus(inCart)) { onProductTapped(product) }
             }
         }
     }
 }
 
 @Composable
-private fun ProductCard(product: Product, inCart: Int, onClick: () -> Unit) {
+private fun ProductCard(product: Product, inCart: Int, left: Int?, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
@@ -97,6 +99,15 @@ private fun ProductCard(product: Product, inCart: Int, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f).padding(top = 4.dp)
                 )
+                // Only a warning: it can still be sold. (spec 21, Req 2.2, 2.3)
+                if (left != null) {
+                    Text(
+                        text = if (left > 0) "Quedan $left" else "Agotado",
+                        color = if (left > 0) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                        fontSize = 13.sp,
+                        fontWeight = if (left > 0) FontWeight.Normal else FontWeight.Bold
+                    )
+                }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = String.format(Locale.US, "$%.2f", product.basePrice),

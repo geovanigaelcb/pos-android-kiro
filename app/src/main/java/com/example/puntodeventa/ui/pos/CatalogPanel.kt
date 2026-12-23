@@ -56,7 +56,8 @@ fun CatalogPanel(
     onProductTapped: (Product) -> Unit,
     onMenuSelected: (String) -> Unit,
     onQueryChange: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    stockLeft: Map<String, Int> = emptyMap()
 ) {
     var showTop by remember { mutableStateOf(false) }
     val top = topProductNames.mapNotNull { name -> allProducts.firstOrNull { it.name == name } }.take(TOP_SELLERS)
@@ -128,6 +129,7 @@ fun CatalogPanel(
             products = if (showTop && searchQuery.isBlank()) top else products,
             onProductTapped = onProductTapped,
             cartQuantities = cartQuantities,
+            stockLeft = stockLeft,
             modifier = Modifier.weight(1f)
         )
     }

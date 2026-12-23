@@ -1,7 +1,8 @@
 # AGENT.md — PuntoDeVenta
 
 > **Mapa de contexto maestro.** Este archivo describe el estado **real** del proyecto (no el planificado).
-> Última actualización: 2026-07-30 · Rama: `main` · Specs indexadas: 21 · Specs completas: 21/21
+> Última actualización: 2026-12-22 · Rama: `master` · Specs indexadas: 23 · Specs completas: 22/23
+> **Reglas de trabajo:** ver [`CLAUDE.md`](../CLAUDE.md). Lo hecho sin spec propia está en §3, "Trabajo sin spec".
 > Estado local: soporte **multiimpresora LAN + discovery** implementado; **dashboard de estadísticas enterprise** con gráfica de ventas interactiva, indicadores de comparación vs periodo anterior, desglose por método de pago y exportación CSV — entregado y pushed a `main` y `master`.
 
 ---
@@ -38,7 +39,7 @@ Flujo funcional completo hoy:
 | UI | Jetpack Compose (BOM `2026.02.01`) + Material 3 + `material-icons-extended` |
 | Build | Gradle KTS + **version catalog** (`libs.*`), AGP `9.2.1`, KSP `2.2.10-2.0.2` |
 | SDK | `minSdk 24` · `compileSdk 37` · `targetSdk 37` |
-| Persistencia | Room `2.7.1` (KSP) + DataStore Preferences `1.1.4` (tema e impresoras) + SharedPreferences solo para migración legacy de impresoras. **AppDatabase v5** con `Migration(4,5)` para `orders.paymentMethod`. |
+| Persistencia | Room `2.7.1` (KSP) + DataStore Preferences `1.1.4` (tema e impresoras) + SharedPreferences solo para migración legacy de impresoras. **AppDatabase v7** con migraciones 4→5, 5→6 y 6→7. |
 | Serialización | kotlinx-serialization-json `1.8.1` (catálogo y lista de impresoras) |
 | Lifecycle | lifecycle `2.11.0` (viewmodel-compose, runtime-compose), activity-compose `1.13.0` |
 | Arquitectura | MVVM + UDF, `StateFlow` / `collectAsStateWithLifecycle()` |
@@ -59,7 +60,7 @@ app/src/main/java/com/example/puntodeventa/
 ├── MainActivity.kt              # Único Activity: DI manual + navegación por estado
 ├── data/
 │   ├── local/                   # Room: AppDatabase, DatabaseSeeder, SeedCallback(muerto),
-│   │                            #       SelectionType, 8 *Entity, 6 *Dao
+│   │                            #       SelectionType, 10 *Entity, 7 *Dao
 │   ├── json/                    # DTOs @Serializable para import/export de catálogo JSON
 │   ├── model/                   # Modelos de dominio/proyección: MenuItem, Category, Product,
 │   │                            #       ProductSaleSummary, PrinterConfig (8 campos),
@@ -91,6 +92,9 @@ app/src/main/java/com/example/puntodeventa/
     │                            #       TicketHistoryUiState, TicketCard, TicketHistoryTopBar
     ├── printer/                 # Pantalla/config multiimpresora: bottom sheet, formulario, switches,
     │                            #       discovery, ControlPanel, StatusPanel, ViewModel/UiState
+    ├── inventory/               # InventoryScreen, InventoryViewModel, InventoryEditor (formulario e IA)
+    ├── ai/                      # "Agregar con IA": AiAddDialog, AiAddViewModel
+    ├── common/                  # Ventanas compartidas: AppDialog, ConfirmDialog, StepSection, OptionTile
     └── settings/                # SettingsScreen.kt (placeholder huérfano, sin ruta)
 ```
 
@@ -99,7 +103,7 @@ app/src/main/java/com/example/puntodeventa/
 
 ### 2.2 Base de datos (Room)
 
-`data/local/AppDatabase.kt` — `punto_de_venta_db`, **version = 5**, `exportSchema = false`,
+`data/local/AppDatabase.kt` — `punto_de_venta_db`, **version = 7**, `exportSchema = false`,
 singleton `@Volatile INSTANCE` + `synchronized` vía `getInstance(context)`.
 
 Jerarquía de entidades (todas las FK con `onDelete = CASCADE` e `Index` en la columna FK):
@@ -111,16 +115,19 @@ menu_items (MenuItemEntity)
         └── customization_groups.productId
             └── customization_options.groupId
 
+supplies (SupplyEntity)                  # id, name, unit, stock, productId? (existencias propias de un producto)
+└── product_supplies.supplyId + productId # amount: lo que gasta cada venta, en la unidad del insumo
+
 orders (OrderEntity)                     # id, timestamp, totalAmount, status:String,
 └── order_items.orderId                  # customerName?, clientTicketText?, internalTicketText?,
     └── order_item_customizations.orderItemId # paymentMethod (NOT NULL DEFAULT 'EFECTIVO')
 ```
 
-- **DAOs (6):** `MenuItemDao`, `CategoryDao`, `ProductDao`, `CustomizationGroupDao`,
+- **DAOs (7):** `SupplyDao` (inventario), `MenuItemDao`, `CategoryDao`, `ProductDao`, `CustomizationGroupDao`,
   `CustomizationOptionDao`, `OrderDao`. No hay DAO propio para `order_items` /
   `order_item_customizations`: sus inserts viven en `OrderDao`.
-- **Migraciones:** una explícita: `Migration(4, 5)` → `ALTER TABLE orders ADD COLUMN paymentMethod
-  TEXT NOT NULL DEFAULT 'EFECTIVO'`. `fallbackToDestructiveMigration` existe como last-resort.
+- **Migraciones:** `MIGRATION_4_5`, `MIGRATION_5_6` y `MIGRATION_6_7` (inventario: solo tablas nuevas).
+  `fallbackToDestructiveMigrationFrom` cubre únicamente las versiones 1, 2 y 3.
 - **TypeConverters:** ninguno. `SelectionType` se serializa a mano (`value` / `fromValue`).
 - **FK enforcement:** `Callback.onOpen { PRAGMA foreign_keys = ON }`.
 - **Seeder:** `DatabaseSeeder.seedIfEmpty(db)` con IDs deterministas
@@ -135,8 +142,8 @@ repositorios. Los ViewModels se obtienen en Composables con
 
 ### 2.4 Navegación
 
-`ui/navigation/NavDestination.kt` es una `sealed class` con 7 objetos:
-`Home`, `Pos`, `Stats`, `Settings`, `Tickets`, `Printer`, `Appearance`.
+`ui/navigation/NavDestination.kt` es una `sealed class` con 8 objetos:
+`Home`, `Pos`, `Stats`, `Inventory`, `Settings`, `Tickets`, `Printer`, `Appearance`.
 `MainActivity` mantiene `var currentDestination by remember { mutableStateOf(NavDestination.Home) }` y
 un `when` que renderiza la pantalla. `AppNavRail` es el rail izquierdo persistente.
 Los `route` existen pero **no se usan** (no hay `NavHost`, ni back stack, ni deep links).
@@ -230,6 +237,37 @@ renumerar, mover ni borrar specs.**
 | 18 | `18_theme_engine` | **25/25 ✅** | Motor de temas dinámico: enum `AppTheme` (**ampliado a 9 temas**: 4 originales + 5 premium `MIDNIGHT_SLATE`/`CHARCOAL_AMBER`/`ROSE_QUARTZ`/`EMERALD_TEAL`/`ROYAL_PLUM`), persistencia en Preferences DataStore con fallback a `DEFAULT_GREEN`, `ThemeViewModel` reactivo, `ThemeSelectorScreen` en cuadrícula adaptable y migración completa de todos los componentes a `MaterialTheme.colorScheme`. 6 claros + 3 oscuros, contraste WCAG ≥ 4.5:1. Sin reinicio de app. |
 | 19 | `19_json_management` | **10/10 ✅** | Gestión de catálogo vía JSON: exportar a archivo (SAF `CreateDocument`), importar desde archivo (SAF `OpenDocument` con validación y replace-all transaccional), y editor JSON in-app con `TextField` monospace. DTOs con `kotlinx.serialization`, `CatalogJsonRepository` para la lógica y diálogos de confirmación. |
 
+| 20 | `20_ticket_signs` | **✅** | Símbolos de cantidad, opciones y notas en la comanda y en el ticket del cliente, y espacio antes del total en la comanda. |
+| 21 | `21_inventory` | **10/11 🟡** | Inventario opcional por producto o por receta: descuenta al vender, avisa "Agotado" sin impedir la venta, pantalla propia, IA y respaldo JSON. |
+
+### Trabajo sin spec (después de la 19)
+
+Se hizo antes de retomar las specs. El detalle está en cada commit (`git show <commit>`).
+
+| Commit | Fecha | Qué |
+|---|---|---|
+| `74dd659` | 2026-12-12 | feat: ask the AI to change drafts and existing products |
+| `382fe1c` | 2026-12-12 | fix: find printers on more ranges, retry printing, empty initial catalog and AI deletions |
+| `65e2e67` | 2026-12-12 | feat: redesign order taking and checkout |
+| `c7a04f6` | 2026-12-12 | feat: move customer name field to the top of the payment screen |
+| `1319836` | 2026-12-12 | feat: let the business write its own quick notes |
+| `35059e4` | 2026-12-12 | feat: write quick notes per section or per product |
+| `76c2296` | 2026-12-12 | feat: redesign the configuration screen |
+| `595f688` | 2026-12-12 | feat: redesign the windows inside configuration |
+| `aef0b7d` | 2026-12-12 | feat: show every bill received and delete order lines directly |
+| `680d1c3` | 2026-12-13 | feat: type the amount received |
+| `bed7f97` | 2026-12-13 | feat: redesign statistics and collect unpaid orders |
+| `ea4d951` | 2026-12-13 | feat: redesign tickets, printer and appearance screens |
+| `317d824` | 2026-12-13 | fix: harden checkout, cart, reports and 58 mm printing |
+| `479d8b5` | 2026-12-13 | feat: larger kitchen ticket |
+| `56d153e` | 2026-12-13 | fix: prevent catalog data loss and harden checkout recovery |
+| `dcad4e5` | 2026-12-13 | feat: add fortune phrases to the client ticket |
+| `e0fb1e4` | 2026-12-13 | feat: edit categories with emoji and add an app size setting |
+| `712bacf` | 2026-12-13 | feat: adjustable size and texts for both tickets |
+| `7267cef` | 2026-12-13 | feat: payment totals, full order list and editable checkout |
+| `3672fd6` | 2026-12-13 | feat: set up the client and kitchen tickets separately |
+| `a7b6f54` | 2026-12-19 | feat: kitchen ticket signs and spacing, scrollable stats with all best sellers |
+
 ### Specs con nombre (previas a la numeración)
 
 | Spec | Tareas | Propósito |
@@ -238,11 +276,6 @@ renumerar, mover ni borrar specs.**
 | `pos-main-screen` | **38/38 ✅** | Pantalla POS de dos paneles (catálogo 70 % / carrito 30 %), tabs de categoría con pestaña TODO, `ProductModal` con cantidad, personalizaciones y notas, y esquema de órdenes (`OrderEntity`, `OrderItemEntity`, `OrderItemCustomizationEntity`) con `AppDatabase` v3 y cascadas. |
 | `printer-audit-and-ticket-format` | **28/28 ✅** | Dos entregables: auditoría documentada del flujo de impresión (hoy mantenida en **`.kiro/steering/printer_architecture.md`**) y corrección del ticket de cliente para incluir efectivo/cambio y las `extraNotes` bajo cada producto. |
 | `statistics-dashboard` | **29/29 ✅** | Dashboard "Estadísticas" sobre el historial de órdenes: `ProductSaleSummary` como proyección sin `@Entity`, queries agregadas por rango (`SUM`, `COUNT`, `COUNT DISTINCT customerName`, top 50 productos) y `Time_Filter` de cuatro opciones. |
-
-> **Estado fuera del índice de specs:** la evolución reciente a multiimpresora y discovery LAN está
-> implementada en el código local, pero no existe una carpeta/spec numerada nueva para ella. Por eso
-> se conservan sin cambios los conteos **21 specs indexadas / 21 completas**; no atribuir este trabajo
-> a las specs históricas 08 o 12 ni inventar una spec hasta que exista su carpeta.
 
 ### Lectura del estado
 
@@ -278,9 +311,11 @@ renumerar, mover ni borrar specs.**
   Entity → modelo de `data/model`.
 - IDs de dominio: `String` con `UUID.randomUUID().toString()`. En el seeder, IDs **deterministas**
   con `UUID.nameUUIDFromBytes`.
-- Si añades una entidad o cambias el esquema: **sube `version` en `AppDatabase`**. Hoy hay
-  `fallbackToDestructiveMigration`, así que cualquier bump **borra los datos del dispositivo**.
-  Avisa de esto antes de hacerlo.
+- Si añades una entidad o cambias el esquema: **sube `version` en `AppDatabase` y escribe su
+  `Migration`**. La base tiene ventas reales: nunca se borra para migrar. Pruébala con una copia de la
+  base real en la app `.demo`.
+- Los productos se guardan con `@Upsert`: `REPLACE` borraría la fila y, en cascada, sus opciones e inventario.
+- Las existencias no viven en `products`: esa fila se reescribe completa al editar y las pisaría.
 
 ### 4.3 Capa de presentación
 

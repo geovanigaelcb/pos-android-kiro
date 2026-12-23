@@ -20,6 +20,10 @@ import java.util.UUID
 /** Saves reviewed AI drafts into a menu: inserts new products and updates the ones the user approved. */
 class AiCatalogSaver(private val database: AppDatabase) {
 
+    private val inventory = InventoryRepository(database)
+
+    suspend fun supplies() = inventory.optionsOnce()
+
     suspend fun categoryNames(menuId: String): List<String> =
         database.categoryDao().getCategoriesByMenuOnce(menuId).map { it.name }
 
@@ -40,7 +44,8 @@ class AiCatalogSaver(private val database: AppDatabase) {
                     DraftProduct(
                         include = true, alreadyExists = false, category = category.name, emoji = product.emoji,
                         name = product.name, description = product.description,
-                        price = priceText(product.basePrice), groups = groups, active = product.isActive
+                        price = priceText(product.basePrice), groups = groups, active = product.isActive,
+                        inventory = inventory.load(product.id)
                     )
                 )
             }
@@ -77,6 +82,7 @@ class AiCatalogSaver(private val database: AppDatabase) {
                     )
                 )
                 insertGroups(productId, draft.groups)
+                inventory.save(productId, draft.inventory)
             } else {
                 // Only products of this menu can be changed, and only if something really differs.
                 val old = current.firstOrNull { it.id == draft.existingId } ?: continue
@@ -98,6 +104,7 @@ class AiCatalogSaver(private val database: AppDatabase) {
                 database.customizationGroupDao().getGroupsByProductOnce(old.id)
                     .forEach { database.customizationGroupDao().deleteById(it.id) }
                 insertGroups(old.id, draft.groups)
+                inventory.save(old.id, draft.inventory)
             }
             saved++
         }

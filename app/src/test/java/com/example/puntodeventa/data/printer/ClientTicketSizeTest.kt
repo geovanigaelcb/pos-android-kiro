@@ -1,5 +1,7 @@
 package com.example.puntodeventa.data.printer
 
+import com.example.puntodeventa.data.model.TicketDesign
+import com.example.puntodeventa.data.model.TicketSize
 import com.example.puntodeventa.ui.pos.TicketFormatter
 import com.example.puntodeventa.ui.pos.TicketLineItem
 import io.kotest.core.spec.style.StringSpec
@@ -46,6 +48,37 @@ class ClientTicketSizeTest : StringSpec({
         lines shouldContain "2 x Torta de Bistec"
         lines shouldContain "$120.00".padStart(24)
         lines shouldContain "Total:" + "$12620.00".padStart(18)
+    }
+
+    // ── Symbols (spec 20, Req 2) ────────────────────────────────────────────
+
+    fun plain(design: TicketDesign, paper: Int = 80) =
+        EscPosPrinterLan.clientTicket(ticket, paper, design).toString(CP850).split('\n').map { it.replace(COMMANDS, "") }
+
+    "the client ticket prints the chosen symbols, in big and in small letters" {
+        val design = TicketDesign(quantitySymbol = "/", optionSymbol = ">", noteSymbol = "##")
+        val big = plain(design)
+        big shouldContain "2 / Torta de Bistec"
+        big shouldContain "  > Sin cebolla"
+        big.any { it.startsWith("  ## sin picante") } shouldBe true
+
+        for ((paper, columns) in listOf(80 to 48, 58 to 32)) {
+            val small = plain(design.copy(bodySize = TicketSize.NORMAL), paper)
+            small shouldContain "      > Sin cebolla"
+            small.any { it.startsWith("      ## Nota: sin picante") } shouldBe true
+            small.filter { it.length > columns }.shouldBeEmpty()
+        }
+    }
+
+    "without a quantity symbol only the number is left, and options never lose theirs" {
+        val lines = plain(TicketDesign(quantitySymbol = "", optionSymbol = "", noteSymbol = ""))
+        lines shouldContain "2 Torta de Bistec"
+        lines shouldContain "  - Sin cebolla"
+    }
+
+    "small letters with the usual symbols print the stored text as it is" {
+        plain(TicketDesign(bodySize = TicketSize.NORMAL)).drop(1).dropLastWhile { it.isEmpty() } shouldBe
+            ticket.split('\n').drop(1)
     }
 
     "a text that is not a sale prints as before" {

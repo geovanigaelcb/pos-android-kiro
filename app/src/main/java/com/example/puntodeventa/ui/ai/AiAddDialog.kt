@@ -63,6 +63,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.puntodeventa.data.ai.DraftGroup
 import com.example.puntodeventa.data.ai.DraftOption
 import com.example.puntodeventa.data.ai.DraftProduct
+import com.example.puntodeventa.data.model.SupplyOption
+import com.example.puntodeventa.ui.inventory.InventoryEditor
 import com.example.puntodeventa.data.ai.describeChanges
 import com.example.puntodeventa.data.ai.parsePrice
 import java.io.File
@@ -117,6 +119,7 @@ fun AiAddDialog(viewModel: AiAddViewModel, menuId: String) {
                     !state.hasKey || state.editingKey -> KeyForm(viewModel::saveKey)
                     state.drafts.isNotEmpty() -> Review(
                         drafts = state.drafts,
+                        supplies = state.supplies,
                         busy = state.isBusy,
                         followUp = state.followUp,
                         onFollowUpChange = viewModel::setFollowUp,
@@ -215,6 +218,7 @@ private fun KeyForm(onSave: (String) -> Unit) {
 @Composable
 private fun Review(
     drafts: List<DraftProduct>,
+    supplies: List<SupplyOption>,
     busy: Boolean,
     followUp: String,
     onFollowUpChange: (String) -> Unit,
@@ -242,7 +246,7 @@ private fun Review(
     Column(Modifier.fillMaxSize()) {
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(drafts) { index, draft ->
-                ProductReview(draft) { if (!busy) onChange(index, it) }
+                ProductReview(draft, supplies) { if (!busy) onChange(index, it) }
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -265,7 +269,7 @@ private fun Review(
 }
 
 @Composable
-private fun ProductReview(draft: DraftProduct, onChange: (DraftProduct) -> Unit) {
+private fun ProductReview(draft: DraftProduct, supplies: List<SupplyOption>, onChange: (DraftProduct) -> Unit) {
     if (draft.delete) {
         Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp)) {
             Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -343,6 +347,9 @@ private fun ProductReview(draft: DraftProduct, onChange: (DraftProduct) -> Unit)
             TextButton(onClick = {
                 onChange(draft.copy(groups = draft.groups + DraftGroup("Extras", true, listOf(DraftOption("", "")))))
             }) { Text("Agregar grupo de extras") }
+
+            Text("Inventario", style = MaterialTheme.typography.titleSmall)
+            InventoryEditor(draft.inventory, supplies, { onChange(draft.copy(inventory = it)) }, showError = true)
         }
     }
 }

@@ -7,7 +7,10 @@ import com.example.puntodeventa.data.json.CategoryDto
 import com.example.puntodeventa.data.json.CustomizationGroupDto
 import com.example.puntodeventa.data.json.CustomizationOptionDto
 import com.example.puntodeventa.data.json.MenuItemDto
+import com.example.puntodeventa.data.json.InventoryUseDto
 import com.example.puntodeventa.data.json.ProductDto
+import com.example.puntodeventa.data.local.UseRow
+import com.example.puntodeventa.data.model.StockUnit
 import com.example.puntodeventa.data.local.AppDatabase
 import com.example.puntodeventa.data.local.CategoryDao
 import com.example.puntodeventa.data.local.CategoryEntity
@@ -33,7 +36,8 @@ class CatalogJsonRepository(
     private val categoryDao: CategoryDao,
     private val productDao: ProductDao,
     private val groupDao: CustomizationGroupDao,
-    private val optionDao: CustomizationOptionDao
+    private val optionDao: CustomizationOptionDao,
+    private val inventory: InventoryRepository? = null
 ) {
 
     private val json = Json {
@@ -49,6 +53,7 @@ class CatalogJsonRepository(
      */
     suspend fun exportCatalogToJson(): String {
         val menuItems = menuItemDao.getAllMenuItemsOnce()
+        val uses = inventory?.snapshot()
 
         val menuItemDtos = menuItems.map { menu ->
             val categories = categoryDao.getCategoriesByMenuOnce(menu.id)
@@ -83,7 +88,10 @@ class CatalogJsonRepository(
                         description = product.description,
                         basePrice = product.basePrice,
                         isActive = product.isActive,
-                        customizationGroups = groupDtos
+                        customizationGroups = groupDtos,
+                        inventory = uses?.let { all ->
+                            all[product.id].orEmpty().map { InventoryUseDto(it.name, it.unit, it.amount, it.stock, it.own) }
+                        }
                     )
                 }
 
@@ -146,6 +154,7 @@ class CatalogJsonRepository(
         // 4. Execute replace-all transaction
         try {
             database.withTransaction {
+                val before = inventory?.snapshot().orEmpty()
                 // Delete in child-to-parent order to respect FK constraints
                 optionDao.deleteAll()
                 groupDao.deleteAll()
@@ -186,6 +195,8 @@ class CatalogJsonRepository(
                                 )
                             )
 
+                            inventory?.restore(prodDto.id, usesToRestore(prodDto, before[prodDto.id].orEmpty()))
+
                             for (groupDto in prodDto.customizationGroups) {
                                 groupDao.insertInternal(
                                     CustomizationGroupEntity(
@@ -220,8 +231,20 @@ class CatalogJsonRepository(
         return Result.success(productCount)
     }
 
-    private companion object {
+    internal companion object {
         const val MAX_PRICE = 999_999.99
+
+        /**
+         * An old copy says nothing about the inventory, so the product keeps the one it had. What there is
+         * today is worth more than what the copy counted. (spec 21, Req 5.3)
+         */
+        fun usesToRestore(product: ProductDto, before: List<UseRow>): List<UseRow> {
+            val saved = product.inventory ?: return before
+            return saved.map { dto ->
+                val stock = if (dto.own) before.firstOrNull { it.own && it.unit == dto.unit }?.stock else null
+                UseRow(product.id, "", dto.name, dto.unit, stock ?: dto.stock, dto.own, dto.amount)
+            }
+        }
     }
 
     // ── Validation ────────────────────────────────────────────────────────────
@@ -280,6 +303,13 @@ class CatalogJsonRepository(
                         return Result.failure(
                             IllegalArgumentException("basePrice negativo en producto '${prod.name}': ${prod.basePrice}")
                         )
+                    }
+
+                    val uses = prod.inventory.orEmpty()
+                    if (uses.any { use -> use.amount <= 0 || StockUnit.entries.none { it.name == use.unit } || (!use.own && use.name.isBlank()) } ||
+                        uses.count { it.own } > 1 || uses.distinctBy { it.own to it.name.trim().lowercase() }.size < uses.size
+                    ) {
+                        return Result.failure(IllegalArgumentException("Inventario inválido en producto '${prod.name}'"))
                     }
 
                     if (prod.basePrice > MAX_PRICE) {

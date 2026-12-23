@@ -47,7 +47,7 @@ fun AddMenuCard(
             )
             Spacer(Modifier.height(12.dp))
             Text(
-                text       = "NOMBRE....",
+                text       = "NUEVO MENÚ",
                 color      = MaterialTheme.colorScheme.onPrimaryContainer,
                 fontWeight = FontWeight.Bold,
                 fontSize   = 14.sp

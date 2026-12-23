@@ -13,6 +13,7 @@ import com.example.puntodeventa.data.printer.EscPosPrinterLan
 import com.example.puntodeventa.data.model.TicketStyle
 import com.example.puntodeventa.data.repository.CartDraftRepository
 import com.example.puntodeventa.data.repository.CategoryRepository
+import com.example.puntodeventa.data.repository.InventoryRepository
 import com.example.puntodeventa.data.repository.OrderRepository
 import com.example.puntodeventa.data.repository.PrinterPreferencesRepository
 import com.example.puntodeventa.data.repository.ProductRepository
@@ -81,7 +82,8 @@ class PosViewModel(
     private val printerPreferencesRepository: PrinterPreferencesRepository? = null,
     private val ticketNumbers: TicketNumberRepository? = null,
     private val cartDraft: CartDraftRepository? = null,
-    private val ticketStyles: TicketStyleRepository? = null
+    private val ticketStyles: TicketStyleRepository? = null,
+    inventory: InventoryRepository? = null
 ) : ViewModel() {
 
     // ── Internal mutable state ────────────────────────────────────────────────
@@ -202,6 +204,10 @@ class PosViewModel(
         }
         .onEach { list -> list.forEach { knownProducts[it.id] = it } }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    /** Units left of each product that has an inventory, without counting this order. (spec 21, Req 2.2) */
+    val stockLeft: StateFlow<Map<String, Int>> = (inventory?.left() ?: flowOf(emptyMap()))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private val _completedOrder = MutableStateFlow<CompletedOrder?>(null)
     val completedOrder: StateFlow<CompletedOrder?> = _completedOrder
@@ -927,13 +933,14 @@ class PosViewModel(
         private val printerPreferencesRepository: PrinterPreferencesRepository? = null,
         private val ticketNumbers: TicketNumberRepository? = null,
         private val cartDraft: CartDraftRepository? = null,
-        private val ticketStyles: TicketStyleRepository? = null
+        private val ticketStyles: TicketStyleRepository? = null,
+        private val inventory: InventoryRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             PosViewModel(
                 categoryRepository, productRepository, orderRepository, menuId,
-                printerPreferencesRepository, ticketNumbers, cartDraft, ticketStyles
+                printerPreferencesRepository, ticketNumbers, cartDraft, ticketStyles, inventory
             ) as T
     }
 }

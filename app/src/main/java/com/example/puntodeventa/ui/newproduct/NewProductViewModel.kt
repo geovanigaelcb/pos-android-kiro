@@ -10,7 +10,11 @@ import com.example.puntodeventa.data.local.CustomizationOptionEntity
 import com.example.puntodeventa.data.local.SelectionType
 import com.example.puntodeventa.data.model.Category
 import com.example.puntodeventa.data.model.MenuItem
+import com.example.puntodeventa.data.model.InventoryDraft
 import com.example.puntodeventa.data.model.Product
+import com.example.puntodeventa.data.model.SupplyOption
+import com.example.puntodeventa.data.repository.InventoryRepository
+import kotlinx.coroutines.flow.Flow
 import com.example.puntodeventa.data.repository.CategoryRepository
 import com.example.puntodeventa.data.repository.MenuRepository
 import com.example.puntodeventa.data.repository.ProductRepository
@@ -79,6 +83,10 @@ data class NewProductUiState(
     // ── Customization groups ──────────────────────────────────────────────────
     val groups: List<GroupDraft> = emptyList(),
 
+    // Inventory (spec 21, Req 1)
+    val inventory: InventoryDraft = InventoryDraft(),
+    val inventoryError: Boolean = false,
+
     // ── Validation errors ─────────────────────────────────────────────────────
     val nameError: String? = null,
     val categoryError: String? = null,
@@ -102,7 +110,8 @@ class NewProductViewModel(
     private val productRepository: ProductRepository,
     private val categoryRepository: CategoryRepository,
     private val menuRepository: MenuRepository,
-    private val database: AppDatabase
+    private val database: AppDatabase,
+    private val inventoryRepository: InventoryRepository = InventoryRepository(database)
 ) : ViewModel() {
 
     // ── Internal mutable state ────────────────────────────────────────────────
@@ -117,6 +126,12 @@ class NewProductViewModel(
     /** Category to select once its menu finishes loading. */
     private var pendingCategoryId: String? = null
     private var editIsActive = true
+
+    /** Supplies a recipe can use. */
+    val supplies: Flow<List<SupplyOption>> get() = inventoryRepository.options()
+
+    fun updateInventory(draft: InventoryDraft) =
+        _uiState.update { it.copy(inventory = draft, inventoryError = it.inventoryError && draft.error != null) }
 
     /** Opens the form on the menu and category the user is looking at. */
     fun prepareFor(menuId: String, categoryId: String?) {
@@ -392,6 +407,8 @@ class NewProductViewModel(
                 isSaving          = false,
                 saveResult        = null,
                 groups            = emptyList(),
+                inventory         = InventoryDraft(),
+                inventoryError    = false,
                 isLoadingOptions  = true,
                 error             = null,
                 nameError         = null,
@@ -421,7 +438,8 @@ class NewProductViewModel(
                         }
                     )
                 }
-                _uiState.update { it.copy(groups = groupDrafts, isLoadingOptions = false) }
+                val inventory = inventoryRepository.load(product.id)
+                _uiState.update { it.copy(groups = groupDrafts, inventory = inventory, isLoadingOptions = false) }
             }.onFailure { e ->
                 if (e is CancellationException) throw e
                 _uiState.update { it.copy(error = "No se pudieron leer las opciones, ciérralo y vuelve a abrirlo: ${e.message}") }
@@ -475,7 +493,7 @@ class NewProductViewModel(
             g.copy(options = updatedOpts)
         }
 
-        val hasErrors = nameError != null || categoryError != null || priceError != null ||
+        val hasErrors = s.inventory.error != null || nameError != null || categoryError != null || priceError != null ||
             groupErrors.any { it != null } ||
             groupsWithOptionErrors.any { g ->
                 g.options.any { it.optionNameError != null || it.optionPriceError != null }
@@ -487,7 +505,9 @@ class NewProductViewModel(
                 nameError     = nameError,
                 categoryError = categoryError,
                 priceError    = priceError,
-                groups        = groupsWithOptionErrors
+                groups        = groupsWithOptionErrors,
+                inventoryError = s.inventory.error != null,
+                error         = "Revisa lo marcado en rojo"
             ) }
             return
         }
@@ -546,6 +566,7 @@ class NewProductViewModel(
                                 )
                             }
                         }
+                        inventoryRepository.save(editProductId, s.inventory)
                     } else {
                         // ── Create path: generate a new UUID for productId ────────────────
                         val productId = UUID.randomUUID().toString()
@@ -585,6 +606,7 @@ class NewProductViewModel(
                                 )
                             }
                         }
+                        inventoryRepository.save(productId, s.inventory)
                     }
                 }
                 // Req 9.4: transaction succeeded

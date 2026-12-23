@@ -68,9 +68,9 @@ internal fun ActionTiles(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("ActionBarRow"),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        ActionTile(Icons.Rounded.Add, "Nuevo Producto", "Escríbelo tú", Modifier.weight(1f), true, onClick = onNewProduct)
+        ActionTile(Icons.Rounded.Add, "Nuevo producto", "Escríbelo tú", Modifier.weight(1f), true, onClick = onNewProduct)
         ActionTile(Icons.Rounded.AutoAwesome, "Agregar con IA", "Con texto o fotos", Modifier.weight(1f), onClick = onAddWithAi)
-        ActionTile(Icons.Rounded.EditNote, "Notas rápidas", "Por sección o producto", Modifier.weight(1f), onClick = onQuickNotes)
+        ActionTile(Icons.Rounded.EditNote, "Notas rápidas", "Por categoría o producto", Modifier.weight(1f), onClick = onQuickNotes)
         ActionTile(
             Icons.Rounded.Save,
             "Respaldo",
@@ -90,9 +90,9 @@ internal fun ActionTiles(
                 backupOpen = false
                 action()
             }
-            OptionTile(Icons.Rounded.Upload, "Guardar copia", "Crea un archivo con todos tus productos (Exportar JSON)", { pick(onExport) })
-            OptionTile(Icons.Rounded.Restore, "Recuperar copia", "Carga un archivo guardado y reemplaza el catálogo (Importar JSON)", { pick(onImport) })
-            OptionTile(Icons.Rounded.Code, "Editar a mano", "Para usuarios avanzados (Modificar JSON)", { pick(onEditJson) })
+            OptionTile(Icons.Rounded.Upload, "Guardar copia", "Crea un archivo con todos tus productos", { pick(onExport) })
+            OptionTile(Icons.Rounded.Restore, "Recuperar copia", "Carga un archivo guardado y reemplaza el catálogo", { pick(onImport) })
+            OptionTile(Icons.Rounded.Code, "Editar a mano", "Para usuarios avanzados", { pick(onEditJson) })
         }
     }
 }
@@ -144,7 +144,7 @@ internal fun SectionBar(
     OutlinedTextField(
         value = searchQuery,
         onValueChange = { if (it.length <= 100) onQueryChange(it) },
-        placeholder = { Text("Buscar Producto") },
+        placeholder = { Text("Buscar producto") },
         leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
         trailingIcon = {
             if (searchQuery.isNotEmpty()) {
@@ -188,7 +188,7 @@ internal fun SectionBar(
             }
             TextButton(onClick = onDeleteSection) {
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                Text("Borrar sección", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 6.dp))
+                Text("Borrar categoría", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 6.dp))
             }
         }
     }

@@ -77,6 +77,8 @@ class OrderRepository(
             orderDao.insertOrder(enrichedOrder)
             orderDao.insertOrderItems(items)
             orderDao.insertOrderItemCustomizations(customizations)
+            // With the sale or not at all. (spec 21, Req 2.1)
+            items.forEach { database.supplyDao().spend(it.productId, it.quantity) }
         }
     }
 }

@@ -43,7 +43,19 @@ data class ProductDto(
     val description: String,
     val basePrice: Double,
     val isActive: Boolean,
-    val customizationGroups: List<CustomizationGroupDto>
+    val customizationGroups: List<CustomizationGroupDto>,
+    /** Missing in copies saved before the inventory; empty when the product does not have one. */
+    val inventory: List<InventoryUseDto>? = null
+)
+
+/** One supply the product spends; [own] is the stock of the product itself, which has no name. */
+@Serializable
+data class InventoryUseDto(
+    val name: String = "",
+    val unit: String,
+    val amount: Double,
+    val stock: Double = 0.0,
+    val own: Boolean = false
 )
 
 @Serializable

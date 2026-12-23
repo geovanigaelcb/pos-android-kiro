@@ -58,6 +58,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -149,6 +150,14 @@ fun CheckoutPanel(
                         leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = MaterialTheme.colorScheme.onBackground,
+                            unfocusedTextColor = MaterialTheme.colorScheme.onBackground,
+                            focusedLabelColor = MaterialTheme.colorScheme.onBackground,
+                            unfocusedLabelColor = MaterialTheme.colorScheme.onBackground,
+                            focusedLeadingIconColor = MaterialTheme.colorScheme.onBackground,
+                            unfocusedLeadingIconColor = MaterialTheme.colorScheme.onBackground
+                        ),
                         keyboardOptions = KeyboardOptions(
                             capitalization = KeyboardCapitalization.Words,
                             imeAction = ImeAction.Done
@@ -163,7 +172,7 @@ fun CheckoutPanel(
                         }
                     }
                     if (isCash && paysNow) {
-                        Text("Toca lo que te den", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("Toca lo que te den", color = MaterialTheme.colorScheme.onBackground)
                         BILLS.chunked(3).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 row.forEach { value ->
@@ -179,14 +188,14 @@ fun CheckoutPanel(
                             }
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            OutlinedButton(onClick = onExactCash, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.weight(1f).height(52.dp)) {
+                            OutlinedButton(onClick = onExactCash, colors = onScreenColor(), contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.weight(1f).height(52.dp)) {
                                 Text("Exacto ${money(cartTotal)}", fontSize = 16.sp, fontWeight = FontWeight.Bold)
                             }
-                            OutlinedButton(onClick = onClearCashReceived, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.weight(1f).height(52.dp)) {
+                            OutlinedButton(onClick = onClearCashReceived, colors = onScreenColor(), contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.weight(1f).height(52.dp)) {
                                 Text("Borrar y volver a contar", fontSize = 16.sp)
                             }
                         }
-                        OutlinedButton(onClick = { typing = true }, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+                        OutlinedButton(onClick = { typing = true }, colors = onScreenColor(), modifier = Modifier.fillMaxWidth().height(52.dp)) {
                             Icon(Icons.Rounded.Keyboard, contentDescription = null)
                             Spacer(Modifier.width(10.dp))
                             Text("Escribir la cantidad que te dio", fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -220,7 +229,14 @@ fun CheckoutPanel(
                             FilterChip(
                                 selected = status == checkoutState.paymentStatus,
                                 onClick = { onPaymentStatusSelected(status) },
-                                label = { Text(status.displayText, fontSize = 13.sp) }
+                                label = {
+                                    Text(
+                                        status.displayText,
+                                        fontSize = 13.sp,
+                                        color = if (status == checkoutState.paymentStatus) Color.Unspecified
+                                        else MaterialTheme.colorScheme.onBackground
+                                    )
+                                }
                             )
                         }
                     }
@@ -419,6 +435,10 @@ private fun CountBadge(count: Int, modifier: Modifier) {
     }
 }
 
+/** These buttons sit on the screen color, where the usual gray letters can hardly be read. */
+@Composable
+private fun onScreenColor() = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onBackground)
+
 @Composable
 private fun CashStatus(total: Double, received: Double, receivedDetail: @Composable () -> Unit) {
     val difference = Math.round((received - total) * 100) / 100.0
@@ -427,7 +447,7 @@ private fun CashStatus(total: Double, received: Double, receivedDetail: @Composa
         difference > 0 -> "Cambio" to PayGreen
         else -> "Pago exacto" to PayGreen
     }
-    Text("Recibido", color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Recibido", color = MaterialTheme.colorScheme.onBackground)
     Text(money(received), fontSize = 40.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onBackground)
     receivedDetail()
     Surface(shape = RoundedCornerShape(20.dp), color = color, contentColor = Color.White, modifier = Modifier.fillMaxWidth()) {
@@ -447,7 +467,7 @@ private fun ReceivedPieces(counts: Map<Int, Int>, onRemove: (Int) -> Unit) {
     Text(
         "Te dio (toca uno para quitarlo)",
         fontSize = 13.sp,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+        color = MaterialTheme.colorScheme.onBackground
     )
     pieces.chunked(3).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {

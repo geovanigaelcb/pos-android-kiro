@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import com.example.puntodeventa.ui.common.DialogHeader
 import com.example.puntodeventa.ui.common.StepSection
+import com.example.puntodeventa.ui.inventory.InventoryEditor
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
@@ -164,7 +165,7 @@ private fun NewProductFormContent(
 
         DialogHeader(
             icon         = if (uiState.isEditMode) Icons.Default.Edit else Icons.Default.Add,
-            title        = if (uiState.isEditMode) "Editar Producto" else "Nuevo Producto",
+            title        = if (uiState.isEditMode) "Editar producto" else "Nuevo producto",
             subtitle     = "Llena los pasos y toca el botón de abajo",
             onClose      = { if (!uiState.isSaving) onDismiss() },
             closeEnabled = !uiState.isSaving
@@ -228,7 +229,7 @@ private fun NewProductFormContent(
 
         Spacer(Modifier.height(12.dp))
 
-        StepSection(number = 2, title = "¿Dónde se muestra?", hint = "La sección es el botón donde lo encontrarás al vender") {
+        StepSection(number = 2, title = "¿Dónde se muestra?", hint = "La categoría es el botón donde lo encontrarás al vender") {
 
         // ── Menu dropdown (Req 4.6, 4.7) ────────────────────────────────
         MenuDropdown(
@@ -292,6 +293,19 @@ private fun NewProductFormContent(
         ) {
             Text("+ Agregar grupo de opciones", color = MaterialTheme.colorScheme.primary)
         }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // (spec 21, Req 1)
+        StepSection(number = 4, title = "Inventario", hint = "Opcional: lleva la cuenta de cuántos te quedan") {
+            val supplies by remember(viewModel) { viewModel.supplies }.collectAsStateWithLifecycle(emptyList())
+            InventoryEditor(
+                draft = uiState.inventory,
+                supplies = supplies,
+                onChange = viewModel::updateInventory,
+                showError = uiState.inventoryError
+            )
         }
 
         Spacer(Modifier.height(16.dp))

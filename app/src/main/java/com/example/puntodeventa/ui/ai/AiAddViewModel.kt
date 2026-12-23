@@ -12,6 +12,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.puntodeventa.data.ai.AiKeyStore
 import com.example.puntodeventa.data.ai.DraftProduct
+import com.example.puntodeventa.data.model.SupplyOption
 import com.example.puntodeventa.data.ai.GeminiClient
 import com.example.puntodeventa.data.ai.applyChanges
 import com.example.puntodeventa.data.ai.promptProducts
@@ -39,6 +40,7 @@ data class AiAddUiState(
     val isBusy: Boolean = false,
     val error: String? = null,
     val drafts: List<DraftProduct> = emptyList(),
+    val supplies: List<SupplyOption> = emptyList(),
     val followUp: String = "",
     val savedCount: Int? = null
 )
@@ -99,16 +101,18 @@ class AiAddViewModel(
             try {
                 val encoded = withContext(Dispatchers.IO) { images() }
                 val existing = saver.existingProducts(menuId)
+                val supplies = saver.supplies()
                 val changes = client.extractProducts(
                     keyStore.get(), request, encoded, saver.categoryNames(menuId),
-                    promptProducts(state.drafts, existing)
+                    promptProducts(state.drafts, existing), supplies
                 )
-                val drafts = applyChanges(state.drafts, existing, changes)
+                val drafts = applyChanges(state.drafts, existing, changes, supplies)
                 // Edits typed while waiting would be overwritten, so the screen blocks them.
                 _uiState.update {
                     it.copy(
                         isBusy = false,
                         drafts = drafts,
+                        supplies = supplies,
                         followUp = "",
                         error = if (drafts == state.drafts) "La IA no propuso cambios. Intenta decirlo de otra forma" else null
                     )

@@ -28,7 +28,10 @@ import com.example.puntodeventa.data.repository.CartDraftRepository
 import com.example.puntodeventa.data.repository.CategoryRepository
 import com.example.puntodeventa.data.repository.CatalogJsonRepository
 import com.example.puntodeventa.data.repository.MenuRepository
+import com.example.puntodeventa.data.repository.InventoryRepository
 import com.example.puntodeventa.data.repository.OrderRepository
+import com.example.puntodeventa.ui.inventory.InventoryScreen
+import com.example.puntodeventa.ui.inventory.InventoryViewModel
 import com.example.puntodeventa.data.repository.PrinterPreferencesRepository
 import com.example.puntodeventa.data.repository.ProductRepository
 import com.example.puntodeventa.data.repository.TicketNumberRepository
@@ -91,6 +94,7 @@ class MainActivity : ComponentActivity() {
         )
         val printerPrefsRepo = PrinterPreferencesRepository(this)
         val orderRepo = OrderRepository(db.orderDao(), db)
+        val inventoryRepo = InventoryRepository(db)
         val ticketNumbers = TicketNumberRepository(getSharedPreferences("ticket_numbers", MODE_PRIVATE))
         val ticketStyles = TicketStyleRepository(getSharedPreferences("ticket_style", MODE_PRIVATE))
         val cartDraft = CartDraftRepository(getSharedPreferences("cart_draft", MODE_PRIVATE))
@@ -102,7 +106,8 @@ class MainActivity : ComponentActivity() {
             categoryDao = db.categoryDao(),
             productDao  = db.productDao(),
             groupDao    = db.customizationGroupDao(),
-            optionDao   = db.customizationOptionDao()
+            optionDao   = db.customizationOptionDao(),
+            inventory   = inventoryRepo
         )
 
         setContent {
@@ -177,7 +182,8 @@ class MainActivity : ComponentActivity() {
                                     printerPreferencesRepository = printerPrefsRepo,
                                     ticketNumbers = ticketNumbers,
                                     cartDraft = cartDraft,
-                                    ticketStyles = ticketStyles
+                                    ticketStyles = ticketStyles,
+                                    inventory = inventoryRepo
                                 )
                             )
 
@@ -199,6 +205,9 @@ class MainActivity : ComponentActivity() {
                                 menuItems              = homeUiState.menuItems
                             )
                         }
+                        NavDestination.Inventory -> InventoryScreen(
+                            viewModel = viewModel(factory = InventoryViewModel.Factory(inventoryRepo))
+                        )
                         NavDestination.Settings -> ConfigurationScreen(
                             viewModel = viewModel(
                                 key = "config-$activeMenuId",

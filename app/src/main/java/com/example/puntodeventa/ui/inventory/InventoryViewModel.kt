@@ -1,0 +1,50 @@
+package com.example.puntodeventa.ui.inventory
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewModelScope
+import com.example.puntodeventa.data.local.SupplyRow
+import com.example.puntodeventa.data.model.StockUnit
+import com.example.puntodeventa.data.repository.InventoryRepository
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+class InventoryViewModel(private val inventory: InventoryRepository) : ViewModel() {
+
+    /** Null until it is read for the first time. */
+    val rows: StateFlow<List<SupplyRow>?> =
+        inventory.rows().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _error = MutableStateFlow<String?>(null)
+    val error: StateFlow<String?> = _error.asStateFlow()
+
+    fun clearError() { _error.value = null }
+
+    fun add(id: String, amount: Double) = run { inventory.add(id, amount) }
+    fun count(id: String, stock: Double) = run { inventory.setStock(id, stock) }
+    fun create(name: String, unit: StockUnit, stock: Double) = run { inventory.create(name, unit, stock) }
+    fun rename(id: String, name: String) = run { inventory.rename(id, name) }
+    fun delete(id: String) = run { inventory.delete(id) }
+
+    private fun run(action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _error.value = e.message ?: "No se pudo guardar"
+            }
+        }
+    }
+
+    class Factory(private val inventory: InventoryRepository) : ViewModelProvider.Factory {
+        @Suppress("UNCHECKED_CAST")
+        override fun <T : ViewModel> create(modelClass: Class<T>): T = InventoryViewModel(inventory) as T
+    }
+}

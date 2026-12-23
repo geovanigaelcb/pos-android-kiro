@@ -10,6 +10,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ConfirmationNumber
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Print
 import androidx.compose.material.icons.filled.Settings
@@ -38,6 +39,7 @@ private val railItems = listOf(
     RailItem(NavDestination.Home,       Icons.Default.Home),
     RailItem(NavDestination.Pos,        Icons.Default.ShoppingCart),
     RailItem(NavDestination.Stats,      Icons.Default.ShowChart),
+    RailItem(NavDestination.Inventory,  Icons.Default.Inventory2),
     RailItem(NavDestination.Settings,   Icons.Default.Settings),
     RailItem(NavDestination.Tickets,    Icons.Default.ConfirmationNumber),
     RailItem(NavDestination.Printer,    Icons.Default.Print),

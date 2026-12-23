@@ -17,9 +17,11 @@ import com.example.puntodeventa.data.model.PAYMENT_METHOD_CASH_STORAGE_VALUE
         CustomizationOptionEntity::class,   // version 2 — new
         OrderEntity::class,                 // version 3 — new
         OrderItemEntity::class,             // version 3 — new
-        OrderItemCustomizationEntity::class // version 3 — new
+        OrderItemCustomizationEntity::class, // version 3 — new
+        SupplyEntity::class,                // version 7 — new
+        ProductSupplyEntity::class          // version 7 — new
     ],
-    version = 6,
+    version = 7,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -35,6 +37,9 @@ abstract class AppDatabase : RoomDatabase() {
 
     // ── Version 3 accessors (new) ─────────────────────────────────────────────
     abstract fun orderDao(): OrderDao
+
+    // ── Version 7 accessors (new) ─────────────────────────────────────────────
+    abstract fun supplyDao(): SupplyDao
 
     companion object {
         @Volatile
@@ -70,6 +75,25 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v6 → v7: inventory. Only new tables, so nothing that already exists is touched. (spec 21, Req 5.1) */
+        val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS supplies (id TEXT NOT NULL, name TEXT NOT NULL, unit TEXT NOT NULL, " +
+                        "stock REAL NOT NULL, productId TEXT, PRIMARY KEY(id), " +
+                        "FOREIGN KEY(productId) REFERENCES products(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_supplies_productId ON supplies (productId)")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS product_supplies (productId TEXT NOT NULL, supplyId TEXT NOT NULL, " +
+                        "amount REAL NOT NULL, PRIMARY KEY(productId, supplyId), " +
+                        "FOREIGN KEY(productId) REFERENCES products(id) ON UPDATE NO ACTION ON DELETE CASCADE, " +
+                        "FOREIGN KEY(supplyId) REFERENCES supplies(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_product_supplies_supplyId ON product_supplies (supplyId)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             val existing = INSTANCE
             if (existing != null) return existing
@@ -84,7 +108,7 @@ abstract class AppDatabase : RoomDatabase() {
                         AppDatabase::class.java,
                         "punto_de_venta_db"
                     )
-                        .addMigrations(MIGRATION_4_5, MIGRATION_5_6) // preserves order history on upgrade
+                        .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7) // preserves order history on upgrade
                         // Only the very old, pre-sales schemas may be rebuilt. A later version without a
                         // migration fails loudly instead of erasing the order history.
                         .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3)

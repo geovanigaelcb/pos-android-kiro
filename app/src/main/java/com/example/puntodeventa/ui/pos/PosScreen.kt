@@ -61,6 +61,7 @@ fun PosScreen(
     // ── Edit mode: resolve the product for the editing cart item ──────────────
     val allProducts by viewModel.allProducts.collectAsStateWithLifecycle()
     val completedOrder by viewModel.completedOrder.collectAsStateWithLifecycle()
+    val stockLeft by viewModel.stockLeft.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val quickNotesRepository = remember { QuickNotesRepository(context) }
     val allQuickNotes by quickNotesRepository.notes.collectAsStateWithLifecycle(emptyList())
@@ -178,6 +179,7 @@ fun PosScreen(
                         products = uiState.products,
                         allProducts = allProducts,
                         topProductNames = topProductNames,
+                        stockLeft = stockLeft,
                         cartQuantities = uiState.cartItems.filterNot { it.isDivider }
                             .groupBy { it.productId }
                             .mapValues { entry -> entry.value.sumOf { it.quantity } },

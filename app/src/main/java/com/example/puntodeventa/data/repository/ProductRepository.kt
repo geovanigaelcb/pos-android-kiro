@@ -85,6 +85,7 @@ class ProductRepository(
                     )
                 }
             }
+            InventoryRepository(database).copy(original.id, newProductId)
         }
     }
 

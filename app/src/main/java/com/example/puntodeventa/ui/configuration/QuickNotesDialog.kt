@@ -49,7 +49,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 
-private const val WHOLE_SECTION = "Toda la sección"
+private const val WHOLE_SECTION = "Toda la categoría"
 
 /** Where quick notes are written for a whole section or for one product. */
 @Composable
@@ -99,7 +99,7 @@ internal fun QuickNotesDialog(
             Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            StepSection(number = 1, title = "¿De qué sección?") {
+            StepSection(number = 1, title = "¿De qué categoría?") {
                 ChoiceRow(categories.map { it.label }, categories.indexOfFirst { it.id == category?.id }) { index ->
                     category = categories[index]
                     product = null
@@ -139,7 +139,7 @@ internal fun QuickNotesDialog(
                 }
                 if (notes.isEmpty()) {
                     Text(
-                        "Todavía no hay notas para ${product?.name ?: "esta sección"}.",
+                        "Todavía no hay notas para ${product?.name ?: "esta categoría"}.",
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
@@ -174,7 +174,7 @@ internal fun QuickNotesDialog(
                     else allNotes.filter { it.targetId == category?.id }.map { it.text }
                 if (inherited.isNotEmpty()) {
                     Text(
-                        "También salen las de la sección: ${inherited.joinToString(" · ")}",
+                        "También salen las de la categoría: ${inherited.joinToString(" · ")}",
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = 13.sp
                     )

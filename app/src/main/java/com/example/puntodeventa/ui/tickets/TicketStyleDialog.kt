@@ -114,19 +114,21 @@ private fun DesignForm(design: TicketDesign, kitchen: Boolean, onChange: (Ticket
 
     SectionTitle(if (kitchen) "Productos" else "Productos y total")
     SizeChooser(design.bodySize) { onChange(design.copy(bodySize = it)) }
-    if (kitchen) {
-        Text("Símbolos (hasta 3, sin números). Ej: x  *  -  /  >  #")
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            SymbolField("Cantidad", design.quantitySymbol, Modifier.weight(1f)) {
-                onChange(design.copy(quantitySymbol = it))
-            }
-            SymbolField("Opciones", design.optionSymbol, Modifier.weight(1f)) {
-                onChange(design.copy(optionSymbol = it))
-            }
-            SymbolField("Notas", design.noteSymbol, Modifier.weight(1f)) {
-                onChange(design.copy(noteSymbol = it))
-            }
+    Text("Símbolos (hasta 3, sin números). Ej: x  *  -  /  >  #")
+    // In small letters the client ticket is a table, with the quantity in its own column.
+    val quantityInColumn = !kitchen && design.bodySize == TicketSize.NORMAL
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (!quantityInColumn) SymbolField("Cantidad", design.quantitySymbol, Modifier.weight(1f)) {
+            onChange(design.copy(quantitySymbol = it))
         }
+        SymbolField("Opciones", design.optionSymbol, Modifier.weight(1f)) {
+            onChange(design.copy(optionSymbol = it))
+        }
+        SymbolField("Notas", design.noteSymbol, Modifier.weight(1f)) {
+            onChange(design.copy(noteSymbol = it))
+        }
+    }
+    if (kitchen) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             ShowSwitch("Espacio antes del total", design.spaceBeforeTotal) {
                 onChange(design.copy(spaceBeforeTotal = it))

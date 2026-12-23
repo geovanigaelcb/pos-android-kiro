@@ -1,5 +1,6 @@
 package com.example.puntodeventa.data.ai
 
+import com.example.puntodeventa.data.model.SupplyOption
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -31,8 +32,23 @@ data class AiProduct(
     /** True to delete the product, or the whole category when there is no ref nor name. */
     val delete: Boolean? = null,
     /** False hides the product from the sales screen. */
-    val active: Boolean? = null
+    val active: Boolean? = null,
+    /** Null leaves the inventory as it is. (spec 21, Req 4) */
+    val inventory: AiInventory? = null
 )
+
+/** [mode] is "none", "product" or "recipe". */
+@Serializable
+data class AiInventory(
+    val mode: String = "",
+    val unit: String? = null,
+    val stock: Double? = null,
+    val perSale: Double? = null,
+    val supplies: List<AiSupply>? = null
+)
+
+@Serializable
+data class AiSupply(val name: String = "", val unit: String = "", val amount: Double? = null)
 
 @Serializable
 data class AiGroup(
@@ -54,7 +70,7 @@ object AiCatalogProtocol {
         agregas productos nuevos y modificas o eliminas los de la lista "Productos actuales". Responde SOLO con JSON:
         {"products":[{"ref":"","category":"","emoji":"","name":"","description":"","price":null,
         "groups":[{"name":"","selectionType":"single_option","options":[{"name":"","extraPrice":null}]}],
-        "delete":false,"active":null}]}
+        "delete":false,"active":null,"inventory":null}]}
         Reglas:
         - Devuelve SOLO los productos nuevos o los que cambian. Los demás no los incluyas.
         - Para cambiar un producto usa su "ref" y devuelve su estado final COMPLETO: nombre, precio,
@@ -71,13 +87,20 @@ object AiCatalogProtocol {
         - groups: ingredientes, sabores, tamaños o extras que el cliente puede elegir. Si no hay, [].
         - selectionType: "single_option" (elegir uno) o "multiple_checkboxes" (elegir varios).
         - Usa una de las categorías existentes cuando corresponda.
+        - inventory: null si el usuario no habla de inventario, existencias ni recetas (así no cambia). Si lo pide:
+          {"mode":"product","unit":"pieza","stock":24,"perSale":1} cuando se cuenta el producto tal cual (refrescos);
+          {"mode":"recipe","supplies":[{"name":"Carne","unit":"g","amount":100}]} cuando cada venta gasta insumos;
+          {"mode":"none"} para dejar de llevarlo. En una receta devuelve siempre todos sus insumos.
+          Unidades: pieza, kg, g, L, ml, paquete, caja, bolsa. Usa el nombre exacto de los "Insumos existentes"
+          cuando sea el mismo. No inventes existencias ni cantidades: si no se dicen, usa null.
     """.trimIndent()
 
     fun requestBody(
         userText: String,
         jpegBase64: List<String>,
         existingCategories: List<String>,
-        currentProducts: List<AiProduct> = emptyList()
+        currentProducts: List<AiProduct> = emptyList(),
+        supplies: List<SupplyOption> = emptyList()
     ): String =
         buildJsonObject {
             putJsonArray("contents") {
@@ -87,6 +110,9 @@ object AiCatalogProtocol {
                         addJsonObject { put("text", PROMPT) }
                         addJsonObject {
                             put("text", "Categorías existentes: ${existingCategories.joinToString().ifBlank { "ninguna" }}")
+                        }
+                        if (supplies.isNotEmpty()) addJsonObject {
+                            put("text", "Insumos existentes: ${supplies.joinToString { "${it.name} (${it.unit.short})" }}")
                         }
                         if (currentProducts.isNotEmpty()) addJsonObject {
                             val list = json.encodeToString(AiResponse.serializer(), AiResponse(currentProducts))

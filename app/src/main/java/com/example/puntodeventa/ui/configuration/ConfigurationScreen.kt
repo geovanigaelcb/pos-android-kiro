@@ -266,8 +266,8 @@ fun ConfigurationScreen(
 private fun DeleteCategoryDialog(name: String, productCount: Int, onConfirm: () -> Unit, onDismiss: () -> Unit) {
     ConfirmDialog(
         icon = Icons.Default.Delete,
-        title = "¿Borrar la sección $name?",
-        message = "Se borrarán para siempre la sección y sus $productCount producto(s).",
+        title = "¿Borrar la categoría $name?",
+        message = "Se borrarán para siempre la categoría y sus $productCount producto(s).",
         confirmText = "Sí, borrar",
         onConfirm = onConfirm,
         onDismiss = onDismiss,
@@ -280,7 +280,7 @@ private fun ImportConfirmDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     ConfirmDialog(
         icon = Icons.Rounded.Restore,
         title = "¿Reemplazar todo el catálogo?",
-        message = "Se cambiarán TODAS las secciones, productos y extras por los de la copia. " +
+        message = "Se cambiarán TODAS las categorías, productos y extras por los de la copia. " +
             "Las ventas ya hechas no se tocan.",
         confirmText = "Sí, reemplazar",
         onConfirm = onConfirm,

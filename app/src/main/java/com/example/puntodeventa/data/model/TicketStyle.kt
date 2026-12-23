@@ -26,11 +26,11 @@ data class TicketDesign(
     val endSize: TicketSize = TicketSize.NORMAL,
     /** Kitchen only: an empty line between the last dish and the total. */
     val spaceBeforeTotal: Boolean = false,
-    /** Kitchen only: what goes between the quantity and the dish ("2 x Taco"). */
+    /** What goes between the quantity and the dish ("2 x Taco"). */
     val quantitySymbol: String = "x",
-    /** Kitchen only: what goes before each option of a dish. */
+    /** What goes before each option of a dish. */
     val optionSymbol: String = "-",
-    /** Kitchen only: what goes before the notes of a dish. */
+    /** What goes before the notes of a dish. */
     val noteSymbol: String = "*"
 )
 

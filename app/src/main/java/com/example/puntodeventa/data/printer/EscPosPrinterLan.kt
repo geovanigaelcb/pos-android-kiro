@@ -4,6 +4,7 @@ import com.example.puntodeventa.data.model.PrinterConfig
 import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.model.TicketSize
 import com.example.puntodeventa.data.model.TicketStyle
+import com.example.puntodeventa.ui.pos.TicketFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
@@ -342,6 +343,12 @@ object EscPosPrinterLan {
         val end = lines.indexOfFirst { it.startsWith("Subtotal") } - 1
         if (titles < 0 || end <= titles) return styled(fitToPaper(text, paperSize))
 
+        // The stored text always has "-" and "*"; the chosen signs go in now, so any order can be
+        // reprinted with them. (spec 20, Req 2.3)
+        val quantitySymbol = TicketStyle.symbol(TicketFormatter.printable(design.quantitySymbol)).let { if (it.isEmpty()) "" else "$it " }
+        val optionSymbol = TicketStyle.symbol(TicketFormatter.printable(design.optionSymbol)).ifEmpty { "-" }
+        val noteSymbol = TicketStyle.symbol(TicketFormatter.printable(design.noteSymbol)).ifEmpty { "*" }
+
         val columns = columnsOf(paperSize)
         val width = columns / size.widthFactor
         // The closing texts come after the last separator.
@@ -353,7 +360,8 @@ object EscPosPrinterLan {
             out.write('\n'.code)
         }
         if (size == TicketSize.NORMAL) {
-            normal(lines.take(bottom).joinToString("\n"))
+            val body = lines.subList(titles, end).flatMap { withSymbols(it, optionSymbol, noteSymbol) }
+            normal((lines.take(titles) + body + lines.subList(end, bottom)).joinToString("\n"))
             return out.toByteArray() + ending
         }
         normal(lines.take(titles).joinToString("\n"))
@@ -368,7 +376,7 @@ object EscPosPrinterLan {
                     if (!first) out.write('\n'.code)
                     first = false
                     val (quantity, name, amount) = dish.destructured
-                    out.write(sized(withAmount(itemRows("$quantity x $name", width), amount, width), size))
+                    out.write(sized(withAmount(itemRows("$quantity $quantitySymbol$name", width), amount, width), size))
                 }
                 line.startsWith(NOTE_PREFIX) -> {
                     // The stored note is cut every 35 characters, even inside a word: join it again.
@@ -376,9 +384,10 @@ object EscPosPrinterLan {
                     while (index < end && lines[index].startsWith(NOTE_MARGIN)) {
                         note += lines[index++].removePrefix(NOTE_MARGIN)
                     }
-                    out.write(sized(itemRows("* ${note.trim()}", width), size))
+                    out.write(sized(itemRows("$noteSymbol ${note.trim()}", width), size))
                 }
-                line.trimStart().startsWith("- ") -> out.write(sized(itemRows(line.trim(), width), size))
+                line.trimStart().startsWith("- ") -> 
+                    out.write(sized(itemRows(optionSymbol + line.trim().drop(1), width), size))
                 else -> {
                     normal(line)
                     first = true
@@ -396,6 +405,17 @@ object EscPosPrinterLan {
             }
         }
         return out.toByteArray() + ending
+    }
+
+    /** An option or note of the 48-column text with its sign changed; any other line stays the same. */
+    private fun withSymbols(line: String, option: String, note: String): List<String> {
+        val body = line.trimStart()
+        val changed = when {
+            line.startsWith(NOTE_PREFIX) -> note + body.drop(1)
+            line.startsWith(OPTION_PREFIX) -> option + body.drop(1)
+            else -> return listOf(line)
+        }
+        return wrap(changed, WIDE - OPTION_MARGIN.length).map { OPTION_MARGIN + it }
     }
 
     /**
@@ -440,7 +460,9 @@ object EscPosPrinterLan {
         return text.split('\n').flatMap { narrow(it.removeSuffix("\r")) }.joinToString("\n")
     }
 
-    private const val NOTE_PREFIX = "      * Nota: "
+    private const val OPTION_MARGIN = "      "
+    private const val OPTION_PREFIX = "$OPTION_MARGIN- "
+    private const val NOTE_PREFIX = "$OPTION_MARGIN* Nota: "
     private val NOTE_MARGIN = " ".repeat(13)
     private val DISH_LINE = Regex("^(\\d+) +(\\S.*?) +(\\$\\S+)$")
     private val BIG_AMOUNT = Regex("^(Total:|Pago .*:|Cambio:) +(\\$\\S+)$")
