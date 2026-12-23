@@ -19,6 +19,7 @@ import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material.icons.rounded.Receipt
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Icon
@@ -39,6 +40,7 @@ import com.example.puntodeventa.ui.common.ScreenHeader
 /** [area] is null for the permissions, which always ask. */
 enum class Setting(val icon: ImageVector, val title: String, val detail: String, val area: Area?) {
     PRINTER(Icons.Rounded.Print, "Impresora", "Conectarla, elegir el papel e imprimir una prueba", Area.PRINTER),
+    PRINTING(Icons.Rounded.Receipt, "Imprimir al cobrar", "Con o sin ticket, y qué hacer si la impresora no responde", Area.PRINTER),
     TICKETS(Icons.Rounded.Edit, "Diseño de los tickets", "Textos, tamaño de letra y símbolos", Area.TICKET_DESIGN),
     PROMOTIONS(Icons.Rounded.LocalOffer, "Promociones", "2x1, porcentajes y pesos menos, por día o por producto", Area.SALES),
     SERVICE(Icons.Rounded.Restaurant, "Aquí o para llevar", "Pregunta al cobrar si es para comer aquí, llevar o a domicilio", Area.SALES),

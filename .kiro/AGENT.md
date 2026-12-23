@@ -1,7 +1,7 @@
 # AGENT.md — PuntoDeVenta
 
 > **Mapa de contexto maestro.** Este archivo describe el estado **real** del proyecto (no el planificado).
-> Última actualización: 2026-12-22 · Rama: `master` · Specs indexadas: 29 · Specs completas: 28/29
+> Última actualización: 2026-12-22 · Rama: `master` · Specs indexadas: 30 · Specs completas: 29/30
 > **Reglas de trabajo:** ver [`CLAUDE.md`](../CLAUDE.md). Lo hecho sin spec propia está en §3, "Trabajo sin spec".
 > Estado local: soporte **multiimpresora LAN + discovery** implementado; **dashboard de estadísticas enterprise** con gráfica de ventas interactiva, indicadores de comparación vs periodo anterior, desglose por método de pago y exportación CSV — entregado y pushed a `main` y `master`.
 
@@ -21,7 +21,8 @@ Flujo funcional completo hoy:
    teclado de denominaciones, asistente de cambio y modal de confirmación.
 4. **Impresión** — genera ticket cliente + interno y los envía secuencialmente por **ESC/POS/TCP** a
    todas las impresoras LAN activas, respetando puerto, papel 58/80 mm y autocorte por destino; los
-   reintentos omiten impresoras ya exitosas y la orden solo se guarda cuando todas terminan.
+   reintentos omiten impresoras ya exitosas. De fábrica la orden solo se guarda cuando todas terminan; en
+   Configuración → Imprimir al cobrar se puede cobrar sin ticket o seguir si la impresora falla (spec 28).
 5. **Persistencia** — la orden se guarda en Room con el texto exacto de ambos tickets.
 6. **Consulta** — pantallas de Estadísticas (**gráfica de tendencia de ventas** con granularidad
    adaptativa hora/día/mes, **indicadores % vs periodo anterior** en cada métrica, **desglose de
@@ -187,7 +188,7 @@ Una parte nueva que deba poder cerrarse se agrega al enum `Area` y se abre con `
   Solo detecta puertos TCP abiertos: **no garantiza ESC/POS ni que el host sea una impresora**.
   `ACCESS_LOCAL_NETWORK` se solicita en runtime desde API 37; el manifest también declara
   `INTERNET` y `ACCESS_NETWORK_STATE`.
-- Complete Order obtiene únicamente impresoras activas y bloquea si no hay ninguna. Imprime
+- Complete Order obtiene únicamente impresoras activas y, salvo que `PrintOptions` permita cobrar sin ticket, bloquea si no hay ninguna. Imprime
   secuencialmente a cada activa; `printOrder()` abre una conexión por impresora para sus dos tickets
   (cliente + interno), usando `port`, `paperSize` (80 = 48 columnas; 58 = 32), `autoCut` y `protocol`.
   Los IDs exitosos se conservan durante el checkout para que un reintento procese solo las fallidas.
@@ -263,6 +264,7 @@ renumerar, mover ni borrar specs.**
 | 25 | `25_debts_and_payments` | **5/5 ✅** | Pago dividido y abonos (`payments`), pantalla Por cobrar con filtros, agregar/quitar productos y cancelar ventas. |
 | 26 | `26_promotions_and_service` | **4/4 ✅** | Promociones automáticas, descuento manual y comer aquí / llevar / domicilio opcional. |
 | 27 | `27_low_stock_extras_profit` | **4/4 ✅** | Aviso "casi se acaba", extras que gastan inventario, costos y ganancia real. |
+| 28 | `28_print_options` | **4/4 ✅** | Con o sin ticket, qué tickets salen y qué hacer si la impresora no responde (`SaleOptionsRepository.printing`). |
 
 ### Trabajo sin spec (después de la 19)
 

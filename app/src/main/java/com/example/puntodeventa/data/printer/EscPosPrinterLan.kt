@@ -28,6 +28,8 @@ object EscPosPrinterLan {
     private const val DEFAULT_PAPER_SIZE = 80
     private const val CONNECT_TIMEOUT_MS = 4_000
     private const val CONNECT_ATTEMPTS = 3
+    private const val QUICK_TIMEOUT_MS = 2_000
+    private const val QUICK_ATTEMPTS = 2
     private const val RETRY_DELAY_MS = 700L
     private const val CLOSE_GRACE_MS = 300L
     private val printMutex = Mutex()
@@ -118,7 +120,7 @@ object EscPosPrinterLan {
 
     /**
      * Prints the client and internal tickets through exactly one connection to [printer].
-     * [style] says how each one looks.
+     * [style] says how each one looks. [quick] gives up soon if the printer is not there. (spec 28, Req 2.3)
      */
     suspend fun printOrder(
         printer: PrinterConfig,
@@ -126,12 +128,15 @@ object EscPosPrinterLan {
         internalHeader: String,
         internalItems: String,
         internalFooter: String,
-        style: TicketStyle = TicketStyle()
+        style: TicketStyle = TicketStyle(),
+        client: Boolean = true,
+        kitchen: Boolean = true,
+        quick: Boolean = false
     ) {
         requireEscPos(printer)
-        withPrinter(printer.ipAddress, printer.port) { output ->
-            writeClientTicket(output, clientTicketText, printer.paperSize, printer.autoCut, style.client)
-            writeInternalTicket(
+        withPrinter(printer.ipAddress, printer.port, quick) { output ->
+            if (client) writeClientTicket(output, clientTicketText, printer.paperSize, printer.autoCut, style.client)
+            if (kitchen) writeInternalTicket(
                 output,
                 kitchenTicket(internalHeader, internalItems, internalFooter, printer.paperSize, style.kitchen),
                 printer.autoCut
@@ -167,6 +172,7 @@ object EscPosPrinterLan {
     private suspend fun withPrinter(
         ipAddress: String,
         port: Int,
+        quick: Boolean = false,
         block: (OutputStream) -> Unit
     ) {
         require(ipAddress.isNotBlank()) { "La dirección IP de la impresora está vacía" }
@@ -175,7 +181,7 @@ object EscPosPrinterLan {
         printMutex.withLock {
             val start = System.nanoTime()
             try {
-                withTimeout(overallTimeoutMs) { send(ipAddress, port, block) }
+                withTimeout(overallTimeoutMs) { send(ipAddress, port, quick, block) }
             } catch (e: Exception) {
                 val expired = System.nanoTime() - start >= overallTimeoutMs * 1_000_000
                 if (expired) throw IOException("la impresora dejó de responder", e)
@@ -184,9 +190,9 @@ object EscPosPrinterLan {
         }
     }
 
-    private suspend fun send(ipAddress: String, port: Int, block: (OutputStream) -> Unit) =
+    private suspend fun send(ipAddress: String, port: Int, quick: Boolean, block: (OutputStream) -> Unit) =
         withContext(Dispatchers.IO) {
-            val socket = connectWithRetry(ipAddress, port)
+            val socket = connectWithRetry(ipAddress, port, quick)
             // A blocked write ignores cancellation; closing the socket is what frees it.
             val guard = launch {
                 try { awaitCancellation() } finally { runCatching { socket.close() } }
@@ -209,16 +215,20 @@ object EscPosPrinterLan {
      * A printer that is asleep or still busy often refuses the first connection. Only the
      * connection is retried: nothing has been sent yet, so a ticket can never print twice.
      */
-    private suspend fun connectWithRetry(ipAddress: String, port: Int): Socket {
+    private suspend fun connectWithRetry(ipAddress: String, port: Int, quick: Boolean): Socket {
+        val timeout = if (quick) QUICK_TIMEOUT_MS else CONNECT_TIMEOUT_MS
+        val attempts = if (quick) QUICK_ATTEMPTS else CONNECT_ATTEMPTS
         var attempt = 1
         while (true) {
             val socket = Socket()
             try {
-                socket.connect(InetSocketAddress(ipAddress, port), CONNECT_TIMEOUT_MS)
+                socket.connect(InetSocketAddress(ipAddress, port), timeout)
                 return socket
             } catch (e: IOException) {
                 runCatching { socket.close() }
-                if (attempt++ >= CONNECT_ATTEMPTS) throw e
+                if (attempt++ >= attempts) {
+                    throw IOException("no se encontró la impresora. Revisa que esté encendida y en la misma red", e)
+                }
                 delay(RETRY_DELAY_MS)
             }
         }

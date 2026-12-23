@@ -27,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.puntodeventa.data.model.TicketResult
 
 /** Confirmation after a sale: change to hand back, reprint and start the next order. */
 @Composable
@@ -70,16 +71,31 @@ fun OrderDoneScreen(order: CompletedOrder, onReprint: () -> Unit, onNewOrder: ()
             modifier = Modifier.padding(top = 20.dp)
         ) {
             Row(Modifier.padding(horizontal = 24.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Rounded.Print, contentDescription = null, tint = PayGreen)
+                val failed = order.ticket == TicketResult.FAILED
+                Icon(Icons.Rounded.Print, contentDescription = null, tint = if (failed) MaterialTheme.colorScheme.error else PayGreen)
                 Spacer(Modifier.width(10.dp))
-                Text("Ticket impreso")
+                Text(
+                    when (order.ticket) {
+                        TicketResult.PRINTED -> "Ticket impreso"
+                        TicketResult.NONE -> "Sin ticket: quedó guardado en Tickets"
+                        TicketResult.FAILED -> "No salió el ticket: revisa la impresora"
+                    },
+                    color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+                )
             }
         }
         Row(Modifier.padding(top = 28.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             FilledTonalButton(onClick = onReprint, modifier = Modifier.width(260.dp).height(72.dp)) {
                 Icon(Icons.Rounded.Print, contentDescription = null)
                 Spacer(Modifier.width(10.dp))
-                Text("Reimprimir", fontSize = 18.sp)
+                Text(
+                    when (order.ticket) {
+                        TicketResult.PRINTED -> "Reimprimir"
+                        TicketResult.NONE -> "Imprimir ticket"
+                        TicketResult.FAILED -> "Intentar otra vez"
+                    },
+                    fontSize = 18.sp
+                )
             }
             Button(onClick = onNewOrder, modifier = Modifier.width(300.dp).height(72.dp)) {
                 Icon(Icons.Rounded.Add, contentDescription = null)

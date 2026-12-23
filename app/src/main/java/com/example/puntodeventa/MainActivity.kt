@@ -65,6 +65,7 @@ import com.example.puntodeventa.ui.debts.DebtsViewModel
 import com.example.puntodeventa.ui.promotions.PromoTarget
 import com.example.puntodeventa.ui.promotions.PromotionsDialog
 import com.example.puntodeventa.ui.promotions.ServiceDialog
+import com.example.puntodeventa.ui.settings.PrintOptionsDialog
 import kotlinx.coroutines.flow.map
 import com.example.puntodeventa.ui.stats.StatsScreen
 import com.example.puntodeventa.ui.stats.StatsViewModel
@@ -272,7 +273,7 @@ class MainActivity : ComponentActivity() {
                         }
                         NavDestination.Debts -> DebtsScreen(
                             viewModel = viewModel(
-                                factory = DebtsViewModel.Factory(orderRepo, printerPrefsRepo, ticketStyles, productRepo)
+                                factory = DebtsViewModel.Factory(orderRepo, printerPrefsRepo, ticketStyles, productRepo, saleOptions)
                             ),
                             requestCancel = { access.requestOnce(Area.CANCEL, it) }
                         )
@@ -322,6 +323,9 @@ class MainActivity : ComponentActivity() {
                                             productRepo.getAllActive().map { list -> list.map { PromoTarget(it.id, it.name) } }
                                         }
                                     ) { open = null }
+                                }
+                                Setting.PRINTING -> if (accessState.allows(Area.PRINTER)) {
+                                    PrintOptionsDialog(saleOptions) { open = null }
                                 }
                                 Setting.SERVICE -> if (accessState.allows(Area.SALES)) {
                                     ServiceDialog(saleOptions) { open = null }

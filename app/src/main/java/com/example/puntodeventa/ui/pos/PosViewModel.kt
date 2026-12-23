@@ -13,7 +13,11 @@ import com.example.puntodeventa.data.model.ManualDiscount
 import com.example.puntodeventa.data.model.OrderPrice
 import com.example.puntodeventa.data.model.PriceLine
 import com.example.puntodeventa.data.model.Promotion
+import com.example.puntodeventa.data.model.IfPrinterFails
+import com.example.puntodeventa.data.model.PrintOptions
+import com.example.puntodeventa.data.model.PrinterConfig
 import com.example.puntodeventa.data.model.Service
+import com.example.puntodeventa.data.model.TicketResult
 import com.example.puntodeventa.data.model.priceOf
 import com.example.puntodeventa.data.model.settle
 import com.example.puntodeventa.data.repository.SaleOptionsRepository
@@ -63,7 +67,8 @@ data class CompletedOrder(
     val paid: Boolean,
     val clientTicketText: String,
     /** What is left to pay after a part payment. */
-    val owed: Double = 0.0
+    val owed: Double = 0.0,
+    val ticket: TicketResult = TicketResult.PRINTED
 )
 
 data class PosUiState(
@@ -238,15 +243,35 @@ class PosViewModel(
 
     private var isReprinting = false
 
+    /** Prints what did not come out of the last sale, without repeating what did. (spec 28, Req 2.3) */
+    private var printPending: (suspend () -> Unit)? = null
+
+    val printOptions: PrintOptions get() = saleOptions?.printing ?: PrintOptions()
+
+    private val _printProblem = MutableStateFlow<String?>(null)
+    /** Why the ticket did not come out, while the cashier decides what to do. (spec 28, Req 2.2) */
+    val printProblem: StateFlow<String?> = _printProblem
+
+    fun dismissPrintProblem() { _printProblem.value = null }
+
+    private fun activePrinters(): List<PrinterConfig> =
+        printerPreferencesRepository?.getPrinters().orEmpty().filter { it.isActive }
+
     fun reprintCompletedOrder() {
         val order = _completedOrder.value ?: return
         if (isReprinting) return
         isReprinting = true
         viewModelScope.launch {
             try {
-                printerPreferencesRepository?.getPrinters().orEmpty().filter { it.isActive }.forEach {
-                    EscPosPrinterLan.printTicket(it.ipAddress, order.clientTicketText, it.port, it.paperSize, it.autoCut, ticketStyle().client)
+                val pending = printPending
+                if (order.ticket == TicketResult.FAILED && pending != null) {
+                    pending()
+                } else {
+                    activePrinters().ifEmpty { error(NO_PRINTERS) }.forEach {
+                        EscPosPrinterLan.printTicket(it.ipAddress, order.clientTicketText, it.port, it.paperSize, it.autoCut, ticketStyle().client)
+                    }
                 }
+                if (_completedOrder.value == order) _completedOrder.value = order.copy(ticket = TicketResult.PRINTED)
             } catch (e: Exception) {
                 _error.value = "Error de impresión: ${e.message}"
             } finally {
@@ -720,18 +745,19 @@ class PosViewModel(
      * 7. On persistence success, resets POS state for next customer
      * 8. On persistence failure, retains state and shows error
      */
-    fun confirmPayment() {
+    fun confirmPayment(withTicket: Boolean = true) {
         // Guard: one sale at a time, with at least one product and enough money (Req 8.8)
         if (isSelling || _cartItems.value.all { it.isDivider } || !isCompletarOrdenEnabled()) return
 
         // Step 1: Set printing state before anything can suspend, so a second tap finds it.
         _checkoutState.value = _checkoutState.value.copy(isPrinting = true)
         _confirmButtonText.value = "Imprimiendo Ticket"
+        _printProblem.value = null
 
         viewModelScope.launch {
             try {
                 // Once the ticket is on its way the sale is finished even if the screen goes away.
-                withContext(NonCancellable) { printAndSave() }
+                withContext(NonCancellable) { printAndSave(withTicket) }
             } catch (e: Exception) {
                 _checkoutState.value = _checkoutState.value.copy(isPrinting = false)
                 _confirmButtonText.value = "Confirmar Pago"
@@ -740,16 +766,15 @@ class PosViewModel(
         }
     }
 
-    private suspend fun printAndSave() {
+    private suspend fun printAndSave(withTicket: Boolean) {
+        val options = printOptions
+        val prints = withTicket && options.prints
         // Step 2: Resolve the active printer destinations for this attempt.
-        val activePrinters = printerPreferencesRepository
-            ?.getPrinters()
-            .orEmpty()
-            .filter { it.isActive }
+        val activePrinters = if (prints) activePrinters() else emptyList()
 
-        // Step 3: At least one active printer is required before persisting an order.
-        if (activePrinters.isEmpty()) {
-            _error.value = "No hay impresoras activas configuradas"
+        // Step 3: Unless the sale may go without a ticket, there has to be a printer.
+        if (prints && activePrinters.isEmpty() && options.ifFails != IfPrinterFails.SKIP) {
+            if (options.ifFails == IfPrinterFails.ASK) _printProblem.value = NO_PRINTERS else _error.value = NO_PRINTERS
             _checkoutState.value = _checkoutState.value.copy(isPrinting = false)
             _confirmButtonText.value = "Confirmar Pago"
             return
@@ -844,22 +869,31 @@ class PosViewModel(
 
         // Step 5: Send the complete order only to active destinations. A retry skips
         // printers that already succeeded, avoiding duplicate tickets after partial failure.
-        try {
-            activePrinters
-                .filterNot { it.id in printedPrinterIds }
-                .forEach { printer ->
-                    EscPosPrinterLan.printOrder(
-                        printer = printer,
-                        clientTicketText = clientTicketText,
-                        internalHeader = segments.header,
-                        internalItems = segments.items,
-                        internalFooter = segments.footer,
-                        style = style
-                    )
-                    printedPrinterIds += printer.id
-                }
-        } catch (e: Exception) {
-            // Print failed
+        suspend fun send(printer: PrinterConfig, quick: Boolean) = EscPosPrinterLan.printOrder(
+            printer = printer,
+            clientTicketText = clientTicketText,
+            internalHeader = segments.header,
+            internalItems = segments.items,
+            internalFooter = segments.footer,
+            style = style,
+            client = options.client,
+            kitchen = options.kitchen,
+            quick = quick
+        )
+
+        val skips = options.ifFails == IfPrinterFails.SKIP
+        var problem: Exception? = null
+        for (printer in activePrinters.filterNot { it.id in printedPrinterIds }) {
+            try {
+                send(printer, quick = skips)
+                printedPrinterIds += printer.id
+            } catch (e: Exception) {
+                problem = e
+                if (!skips) break
+            }
+        }
+        val failure = problem
+        if (failure != null && !skips) {
             val currentState = _checkoutState.value
             val newAttempts = currentState.printAttempts + 1
             _checkoutState.value = currentState.copy(
@@ -867,18 +901,28 @@ class PosViewModel(
                 isPrinting = false
             )
 
-            if (newAttempts >= 3) {
+            if (options.ifFails == IfPrinterFails.ASK) {
+                _printProblem.value = failure.message ?: "La impresora no respondió"
+                _confirmButtonText.value = "Reintentar"
+            } else if (newAttempts >= 3) {
                 _error.value = "No se pudo imprimir después de 3 intentos"
                 _confirmButtonText.value = "Confirmar Pago"
             } else {
-                val errorMsg = e.message ?: "Error desconocido"
+                val errorMsg = failure.message ?: "Error desconocido"
                 _error.value = "Error de impresión: $errorMsg"
                 _confirmButtonText.value = "Reintentar"
             }
             return
         }
 
-        // Step 6: Print success — persist order with tickets (Req 12.1-12.4)
+        val ticket = when {
+            !prints -> TicketResult.NONE
+            failure != null || activePrinters.isEmpty() -> TicketResult.FAILED
+            else -> TicketResult.PRINTED
+        }
+        val alreadyPrinted = printedPrinterIds.toMutableSet()
+
+        // Step 6: Printed, or allowed to go without — persist order with tickets (Req 12.1-12.4)
         try {
             val orderEntity = OrderEntity(
                 id = orderId,
@@ -938,8 +982,17 @@ class PosViewModel(
                 change = change,
                 paid = status == PaymentStatus.PAGADO,
                 clientTicketText = clientTicketText,
-                owed = split?.owed ?: 0.0
+                owed = split?.owed ?: 0.0,
+                ticket = ticket
             )
+            printPending = if (ticket != TicketResult.FAILED) null else {
+                {
+                    activePrinters().ifEmpty { error(NO_PRINTERS) }.filterNot { it.id in alreadyPrinted }.forEach {
+                        send(it, quick = false)
+                        alreadyPrinted += it.id
+                    }
+                }
+            }
             resetPosState()
         } catch (e: Exception) {
             // Step 8: Persistence failure — retain state, show error (Req 12.5)
@@ -963,6 +1016,10 @@ class PosViewModel(
         _isCheckoutVisible.value = false
         _isConfirmationModalVisible.value = false
         _confirmButtonText.value = "Confirmar Pago"
+    }
+
+    private companion object {
+        const val NO_PRINTERS = "No hay impresoras activas configuradas"
     }
 
     /** Persists the current cart as an order and clears the cart on success. No-op if cart is empty. */

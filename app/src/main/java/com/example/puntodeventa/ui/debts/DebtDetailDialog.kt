@@ -299,7 +299,7 @@ internal fun CancelSaleDialog(order: OrderEntity, paid: Double, onDismiss: () ->
 private fun AddProductDialog(viewModel: DebtsViewModel, onDismiss: () -> Unit, onAdd: (CartItem, Boolean) -> Unit) {
     val products by remember { viewModel.catalog }.collectAsStateWithLifecycle(emptyList())
     var search by remember { mutableStateOf("") }
-    var kitchen by remember { mutableStateOf(true) }
+    var kitchen by remember { mutableStateOf(viewModel.tellsKitchen) }
     var chosen by remember { mutableStateOf<Product?>(null) }
     var options by remember {
         mutableStateOf<Pair<List<CustomizationGroupEntity>, Map<String, List<CustomizationOptionEntity>>>?>(null)

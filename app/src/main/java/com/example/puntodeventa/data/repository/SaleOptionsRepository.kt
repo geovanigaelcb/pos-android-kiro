@@ -1,16 +1,39 @@
 package com.example.puntodeventa.data.repository
 
 import android.content.SharedPreferences
+import com.example.puntodeventa.data.model.IfPrinterFails
+import com.example.puntodeventa.data.model.PrintOptions
 import com.example.puntodeventa.data.model.Service
+import com.example.puntodeventa.data.model.WhenCharging
 
-/** Which of "comer aquí / para llevar / a domicilio" are asked at checkout; none by default. (spec 26, Req 2) */
+/** How this business charges. */
 class SaleOptionsRepository(private val prefs: SharedPreferences) {
 
+    /** Which of "comer aquí / para llevar / a domicilio" are asked at checkout; none by default. (spec 26, Req 2) */
     var services: List<Service>
         get() = prefs.getStringSet(SERVICES, null).orEmpty().let { names -> Service.entries.filter { it.name in names } }
         set(value) = prefs.edit().putStringSet(SERVICES, value.map { it.name }.toSet()).apply()
 
+    /** With or without ticket, and what to do if it does not come out. (spec 28) */
+    var printing: PrintOptions
+        get() = PrintOptions(
+            whenCharging = WhenCharging.entries.firstOrNull { it.name == prefs.getString(WHEN, null) } ?: WhenCharging.PRINT,
+            client = prefs.getBoolean(CLIENT, true),
+            kitchen = prefs.getBoolean(KITCHEN, true),
+            ifFails = IfPrinterFails.entries.firstOrNull { it.name == prefs.getString(IF_FAILS, null) } ?: IfPrinterFails.WAIT
+        )
+        set(value) = prefs.edit()
+            .putString(WHEN, value.whenCharging.name)
+            .putBoolean(CLIENT, value.client)
+            .putBoolean(KITCHEN, value.kitchen)
+            .putString(IF_FAILS, value.ifFails.name)
+            .apply()
+
     companion object {
+        private const val WHEN = "print_when"
+        private const val CLIENT = "print_client"
+        private const val KITCHEN = "print_kitchen"
+        private const val IF_FAILS = "print_if_fails"
         const val PREFS_NAME = "sale_options"
         private const val SERVICES = "services"
     }

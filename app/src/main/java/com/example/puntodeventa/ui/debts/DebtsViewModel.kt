@@ -20,6 +20,7 @@ import com.example.puntodeventa.data.repository.OrderChange
 import com.example.puntodeventa.data.repository.OrderRepository
 import com.example.puntodeventa.data.repository.PrinterPreferencesRepository
 import com.example.puntodeventa.data.repository.ProductRepository
+import com.example.puntodeventa.data.repository.SaleOptionsRepository
 import com.example.puntodeventa.data.repository.TicketStyleRepository
 import com.example.puntodeventa.ui.pos.CartItem
 import com.example.puntodeventa.ui.pos.TicketFormatter
@@ -97,8 +98,12 @@ class DebtsViewModel(
     private val orders: OrderRepository,
     private val printers: PrinterPreferencesRepository,
     private val styles: TicketStyleRepository,
-    private val products: ProductRepository
+    private val products: ProductRepository,
+    private val saleOptions: SaleOptionsRepository? = null
 ) : ViewModel() {
+
+    /** Whether this business prints kitchen tickets. (spec 28, Req 3.1) */
+    val tellsKitchen: Boolean get() = saleOptions?.printing?.printsKitchen ?: true
 
     /** Null until it is read for the first time. */
     val debts: StateFlow<List<Debt>?> =
@@ -237,10 +242,12 @@ class DebtsViewModel(
         private val orders: OrderRepository,
         private val printers: PrinterPreferencesRepository,
         private val styles: TicketStyleRepository,
-        private val products: ProductRepository
+        private val products: ProductRepository,
+        private val saleOptions: SaleOptionsRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
-        override fun <T : ViewModel> create(modelClass: Class<T>): T = DebtsViewModel(orders, printers, styles, products) as T
+        override fun <T : ViewModel> create(modelClass: Class<T>): T =
+            DebtsViewModel(orders, printers, styles, products, saleOptions) as T
     }
 
     companion object {

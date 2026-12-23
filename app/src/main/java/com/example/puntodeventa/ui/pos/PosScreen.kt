@@ -7,11 +7,19 @@ import com.example.puntodeventa.data.repository.QuickNotesRepository
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Print
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import com.example.puntodeventa.ui.common.AppDialog
+import com.example.puntodeventa.ui.common.DialogHeader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -62,6 +70,7 @@ fun PosScreen(
     // ── Edit mode: resolve the product for the editing cart item ──────────────
     val allProducts by viewModel.allProducts.collectAsStateWithLifecycle()
     val completedOrder by viewModel.completedOrder.collectAsStateWithLifecycle()
+    val printProblem by viewModel.printProblem.collectAsStateWithLifecycle()
     val stockLeft by viewModel.stockLeft.collectAsStateWithLifecycle()
     val lowStock by viewModel.lowStock.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -127,6 +136,16 @@ fun PosScreen(
         if (completedOrder != null) viewModel.dismissCompletedOrder() else viewModel.hideCheckout()
     }
 
+    // (spec 28, Req 2.2)
+    printProblem?.let { problem ->
+        AppDialog(onDismiss = viewModel::dismissPrintProblem, wide = 520, dismissOnOutside = false) {
+            DialogHeader(Icons.Rounded.Print, "No salió el ticket", problem.replaceFirstChar { it.uppercase() }, viewModel::dismissPrintProblem)
+            Text("La venta todavía no se guarda. ¿Qué hacemos?")
+            Button({ viewModel.confirmPayment() }, Modifier.fillMaxWidth()) { Text("Intentar otra vez") }
+            OutlinedButton({ viewModel.confirmPayment(withTicket = false) }, Modifier.fillMaxWidth()) { Text("Seguir sin ticket") }
+        }
+    }
+
     // ── Layout ────────────────────────────────────────────────────────────────
     Scaffold(
         snackbarHost = {
@@ -168,7 +187,9 @@ fun PosScreen(
                         viewModel.addCustomAmount(it.toString())
                     },
                     onClearCashReceived = viewModel::clearCashReceived,
-                    onConfirm = viewModel::confirmPayment,
+                    onConfirm = { viewModel.confirmPayment() },
+                    printing = viewModel.printOptions,
+                    onConfirmWithoutTicket = { viewModel.confirmPayment(withTicket = false) },
                     onBack = viewModel::hideCheckout,
                     onRemoveItem = viewModel::removeFromCart,
                     onEditItem = viewModel::editLine,

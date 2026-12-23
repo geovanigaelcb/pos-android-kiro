@@ -46,7 +46,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CreditCard
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material3.Button
@@ -75,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import com.example.puntodeventa.data.model.ManualDiscount
 import com.example.puntodeventa.data.model.OrderPrice
 import com.example.puntodeventa.data.model.PaymentMethod
+import com.example.puntodeventa.data.model.PrintOptions
 import com.example.puntodeventa.data.model.Service
 import com.example.puntodeventa.data.model.cents
 import com.example.puntodeventa.ui.debts.DiscountDialog
@@ -117,7 +120,9 @@ fun CheckoutPanel(
     onDiscount: (ManualDiscount?) -> Unit = {},
     onSkipPromotion: (String) -> Unit = {},
     /** Runs the action, after the password if discounts need it. */
-    requestDiscount: (() -> Unit) -> Unit = { it() }
+    requestDiscount: (() -> Unit) -> Unit = { it() },
+    printing: PrintOptions = PrintOptions(),
+    onConfirmWithoutTicket: () -> Unit = {}
 ) {
     var splitting by remember { mutableStateOf(false) }
     var discounting by remember { mutableStateOf(false) }
@@ -291,6 +296,16 @@ fun CheckoutPanel(
                             )
                         }
                     }
+                    val action = if (!paysNow && !isSplit) "Guardar" else "Cobrar"
+                    // (spec 28, Req 1.2)
+                    if (printing.asks) {
+                        FilledTonalButton(
+                            onClick = onConfirmWithoutTicket,
+                            enabled = isCompletarEnabled && !checkoutState.isPrinting,
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth().height(56.dp)
+                        ) { Text("$action sin ticket", fontSize = 17.sp, fontWeight = FontWeight.Bold) }
+                    }
                     Button(
                         onClick = onConfirm,
                         enabled = isCompletarEnabled && !checkoutState.isPrinting,
@@ -301,15 +316,15 @@ fun CheckoutPanel(
                         if (checkoutState.isPrinting) {
                             CircularProgressIndicator(Modifier.size(24.dp), color = Color.White)
                         } else {
-                            Icon(Icons.Rounded.Print, contentDescription = null)
+                            Icon(if (printing.prints) Icons.Rounded.Print else Icons.Rounded.Check, contentDescription = null)
                         }
                         Spacer(Modifier.width(10.dp))
                         Text(
                             when {
-                                checkoutState.isPrinting -> "Imprimiendo…"
+                                checkoutState.isPrinting -> if (printing.prints) "Imprimiendo…" else "Guardando…"
+                                !printing.prints -> action
                                 buttonText == "Reintentar" -> "Reintentar impresión"
-                                !paysNow && !isSplit -> "Guardar e imprimir"
-                                else -> "Cobrar e imprimir"
+                                else -> "$action e imprimir"
                             },
                             fontSize = 19.sp,
                             fontWeight = FontWeight.Bold
