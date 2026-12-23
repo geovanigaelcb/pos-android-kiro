@@ -26,7 +26,7 @@ import com.example.puntodeventa.data.model.UNPAID_SQL
         OrderItemSupplyEntity::class,       // version 8 — new
         PromotionEntity::class              // version 8 — new
     ],
-    version = 8,
+    version = 9,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -149,6 +149,31 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * v8 → v9: products sold by parts and payments of a single product. (spec 30)
+         * SQLite cannot turn `quantity` into a decimal, so the lines are copied to a new table with the same rowid,
+         * which is the order they are shown in.
+         */
+        val MIGRATION_8_9 = object : Migration(8, 9) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // With it on, dropping the old table would take the options of every sale with it.
+                db.query("PRAGMA foreign_keys").use { check(!it.moveToFirst() || it.getInt(0) == 0) { "foreign_keys encendido" } }
+                db.execSQL("ALTER TABLE products ADD COLUMN sellsParts INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE payments ADD COLUMN concept TEXT")
+                db.execSQL(
+                    "CREATE TABLE order_items_new (id TEXT NOT NULL, orderId TEXT NOT NULL, productId TEXT NOT NULL, " +
+                        "productName TEXT NOT NULL, quantity REAL NOT NULL, basePrice REAL NOT NULL, totalPrice REAL NOT NULL, " +
+                        "extraNotes TEXT, discount REAL NOT NULL DEFAULT 0, cost REAL, paid REAL NOT NULL DEFAULT 0, " +
+                        "PRIMARY KEY(id), FOREIGN KEY(orderId) REFERENCES orders(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                val columns = "id, orderId, productId, productName, quantity, basePrice, totalPrice, extraNotes, discount, cost"
+                db.execSQL("INSERT INTO order_items_new (rowid, $columns) SELECT rowid, $columns FROM order_items")
+                db.execSQL("DROP TABLE order_items")
+                db.execSQL("ALTER TABLE order_items_new RENAME TO order_items")
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_order_items_orderId ON order_items (orderId)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             val existing = INSTANCE
             if (existing != null) return existing
@@ -163,7 +188,7 @@ abstract class AppDatabase : RoomDatabase() {
                         AppDatabase::class.java,
                         "punto_de_venta_db"
                     )
-                        .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8) // preserves order history on upgrade
+                        .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9) // preserves order history on upgrade
                         // Only the very old, pre-sales schemas may be rebuilt. A later version without a
                         // migration fails loudly instead of erasing the order history.
                         .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3)

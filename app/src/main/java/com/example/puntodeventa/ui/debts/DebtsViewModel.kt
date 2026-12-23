@@ -3,8 +3,6 @@ package com.example.puntodeventa.ui.debts
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
-import com.example.puntodeventa.data.local.CustomizationGroupEntity
-import com.example.puntodeventa.data.local.CustomizationOptionEntity
 import com.example.puntodeventa.data.local.Debt
 import com.example.puntodeventa.data.local.OrderEntity
 import com.example.puntodeventa.data.local.OrderItemCustomizationEntity
@@ -12,14 +10,11 @@ import com.example.puntodeventa.data.local.OrderItemEntity
 import com.example.puntodeventa.data.local.PaymentEntity
 import com.example.puntodeventa.data.model.PaymentMethod
 import com.example.puntodeventa.data.model.PrinterConfig
-import com.example.puntodeventa.data.model.Product
 import com.example.puntodeventa.data.model.Service
-import com.example.puntodeventa.data.model.TicketStyle
 import com.example.puntodeventa.data.printer.EscPosPrinterLan
 import com.example.puntodeventa.data.repository.OrderChange
 import com.example.puntodeventa.data.repository.OrderRepository
 import com.example.puntodeventa.data.repository.PrinterPreferencesRepository
-import com.example.puntodeventa.data.repository.ProductRepository
 import com.example.puntodeventa.data.repository.SaleOptionsRepository
 import com.example.puntodeventa.data.repository.TicketStyleRepository
 import com.example.puntodeventa.ui.pos.CartItem
@@ -36,7 +31,6 @@ import java.util.Locale
 import java.util.UUID
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -98,7 +92,6 @@ class DebtsViewModel(
     private val orders: OrderRepository,
     private val printers: PrinterPreferencesRepository,
     private val styles: TicketStyleRepository,
-    private val products: ProductRepository,
     private val saleOptions: SaleOptionsRepository? = null
 ) : ViewModel() {
 
@@ -127,8 +120,6 @@ class DebtsViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    val catalog: Flow<List<Product>> get() = products.getAllActive()
-
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
@@ -144,7 +135,14 @@ class DebtsViewModel(
         if (change.owed > 0) "Abono anotado. Le faltan ${money(change.owed)}" else "Listo: ya terminó de pagar"
     }
 
-    fun setQuantity(orderId: String, itemId: String, quantity: Int) = change { told(orders.setQuantity(orderId, itemId, quantity)) }
+    /** (spec 30, Req 2) */
+    fun payItem(orderId: String, item: OrderItemEntity, method: PaymentMethod, amount: Double) = change {
+        val change = orders.payItem(orderId, item.id, method, amount)
+        if (change.owed > 0) "Anotado: ${money(amount)} de ${item.productName}. Le faltan ${money(change.owed)}"
+        else "Listo: ya terminó de pagar"
+    }
+
+    fun setQuantity(orderId: String, itemId: String, quantity: Double) = change { told(orders.setQuantity(orderId, itemId, quantity)) }
 
     fun addDiscount(orderId: String, extra: Double?) = change {
         val change = orders.addDiscount(orderId, extra)
@@ -156,19 +154,24 @@ class DebtsViewModel(
         "Venta cancelada"
     }
 
-    /** Adds the product and, if asked, tells only the kitchen about it. (Req 2.4) */
-    fun addItem(order: OrderEntity, line: CartItem, tellKitchen: Boolean) = change {
-        val item = OrderItemEntity(
-            id = UUID.randomUUID().toString(), orderId = order.id, productId = line.productId, productName = line.productName,
-            quantity = line.quantity, basePrice = line.basePrice, totalPrice = line.totalPrice,
-            extraNotes = line.extraNotes.ifBlank { null }
-        )
-        val change = orders.addItem(order.id, item, line.selectedCustomizations.map {
-            OrderItemCustomizationEntity(UUID.randomUUID().toString(), item.id, it.optionName, it.extraPrice, it.optionId)
+    /** Adds the products and, if asked, tells only the kitchen about them; [onSaved] runs once they are in. (spec 30, Req 3) */
+    fun addItems(order: OrderEntity, lines: List<CartItem>, tellKitchen: Boolean, onSaved: () -> Unit) = change {
+        val added = lines.filterNot { it.isDivider }.map { line ->
+            line to OrderItemEntity(
+                id = UUID.randomUUID().toString(), orderId = order.id, productId = line.productId, productName = line.productName,
+                quantity = line.quantity, basePrice = line.basePrice, totalPrice = line.totalPrice,
+                extraNotes = line.extraNotes.ifBlank { null }
+            )
+        }
+        val change = orders.addItems(order.id, added.map { it.second }, added.flatMap { (line, item) ->
+            line.selectedCustomizations.map {
+                OrderItemCustomizationEntity(UUID.randomUUID().toString(), item.id, it.optionName, it.extraPrice, it.optionId)
+            }
         })
+        onSaved()
         if (tellKitchen) {
             try {
-                printKitchen(order, line)
+                printKitchen(order, lines)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -185,19 +188,19 @@ class DebtsViewModel(
         "Ticket enviado a la impresora"
     }
 
-    private suspend fun printKitchen(order: OrderEntity, line: CartItem) {
+    private suspend fun printKitchen(order: OrderEntity, lines: List<CartItem>) {
         val design = styles.load().kitchen
         val ticket = TicketFormatter.formatInternalTicketSegmented(
             ticketId = ticketNumberOf(order).orEmpty(),
             dateTime = SimpleDateFormat("dd/MM/yyyy HH:mm:ss", Locale.getDefault()).format(Date()),
             customerName = order.customerName.orEmpty(),
             paymentStatus = EscPosPrinterLan.ADDED,
-            items = listOf(
+            items = lines.map { line ->
                 TicketLineItem(
                     line.quantity, line.productName, line.totalPrice,
-                    line.selectedCustomizations.map { it.optionName }, line.extraNotes
+                    line.selectedCustomizations.map { it.optionName }, line.extraNotes, line.isDivider
                 )
-            ),
+            },
             design = design,
             service = Service.entries.firstOrNull { it.name == order.service }
         )
@@ -235,19 +238,15 @@ class DebtsViewModel(
         }
     }
 
-    suspend fun optionsOf(productId: String): Pair<List<CustomizationGroupEntity>, Map<String, List<CustomizationOptionEntity>>> =
-        products.optionsOf(productId)
-
     class Factory(
         private val orders: OrderRepository,
         private val printers: PrinterPreferencesRepository,
         private val styles: TicketStyleRepository,
-        private val products: ProductRepository,
         private val saleOptions: SaleOptionsRepository? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
-            DebtsViewModel(orders, printers, styles, products, saleOptions) as T
+            DebtsViewModel(orders, printers, styles, saleOptions) as T
     }
 
     companion object {

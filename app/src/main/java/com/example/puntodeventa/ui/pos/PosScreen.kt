@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.ui.platform.LocalContext
 import com.example.puntodeventa.data.repository.QuickNotesRepository
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,7 +58,8 @@ fun PosScreen(
     topProductNames: List<String> = emptyList(),
     onMenuChange: (String) -> Unit = {},
     requestDiscount: (() -> Unit) -> Unit = { it() },
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    adding: AddingTo? = null
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val editingCartItem by viewModel.editingCartItem.collectAsStateWithLifecycle()
@@ -136,6 +138,8 @@ fun PosScreen(
         if (completedOrder != null) viewModel.dismissCompletedOrder() else viewModel.hideCheckout()
     }
 
+    BackHandler(enabled = adding != null) { adding?.onClose?.invoke() }
+
     // (spec 28, Req 2.2)
     printProblem?.let { problem ->
         AppDialog(onDismiss = viewModel::dismissPrintProblem, wide = 520, dismissOnOutside = false) {
@@ -202,7 +206,9 @@ fun PosScreen(
                     onSkipPromotion = viewModel::skipPromotion,
                     requestDiscount = requestDiscount
                 )
-                else -> Row(Modifier.fillMaxSize()) {
+                else -> Column(Modifier.fillMaxSize()) {
+                    adding?.let { AddingHeader(it) }
+                    Row(Modifier.weight(1f)) {
                     CatalogPanel(
                         categories = uiState.categories,
                         selectedCategory = uiState.selectedCategory,
@@ -230,10 +236,14 @@ fun PosScreen(
                         onEditItem = viewModel::editLine,
                         onChangeQuantity = viewModel::changeQuantity,
                         onToggleDivider = viewModel::toggleDivider,
-                        onCheckout = viewModel::showCheckout,
+                        onCheckout = {
+                            if (adding == null) viewModel.showCheckout() else adding.onDone(uiState.cartItems)
+                        },
                         discount = uiState.price.discount,
+                        adding = adding,
                         modifier = Modifier.weight(0.32f)
                     )
+                    }
                 }
             }
         }

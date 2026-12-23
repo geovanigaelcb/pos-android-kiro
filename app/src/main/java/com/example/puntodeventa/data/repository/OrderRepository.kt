@@ -23,6 +23,7 @@ import com.example.puntodeventa.data.model.cents
 import com.example.puntodeventa.data.model.isOwed
 import com.example.puntodeventa.data.model.share
 import com.example.puntodeventa.ui.pos.TicketFormatter
+import com.example.puntodeventa.ui.pos.calculateItemTotal
 import com.example.puntodeventa.ui.pos.TicketLineItem
 import com.example.puntodeventa.ui.pos.TicketMoney
 import java.util.UUID
@@ -125,28 +126,44 @@ class OrderRepository(
             order.copy(paymentMethod = method.storageValue)
         }
 
-    /** One more product for an order already made. (Req 2.4) */
-    suspend fun addItem(orderId: String, item: OrderItemEntity, customizations: List<OrderItemCustomizationEntity>): OrderChange =
+    /** Pays one product of the order, whole or a part. (spec 30, Req 2) */
+    suspend fun payItem(orderId: String, itemId: String, method: PaymentMethod, amount: Double): OrderChange =
         change(orderId) { order ->
-            orderDao.insertOrderItems(listOf(item))
+            val item = orderDao.itemsOnce(orderId).first { it.id == itemId }
+            val value = cents(amount)
+            val owed = item.owed(cents(order.totalAmount - paidFor(orderId)))
+            check(value > 0 && value <= owed) { "El pago no puede ser mayor a lo que falta de ${item.productName}" }
+            val payment = Payment(method, value).toEntity(orderId, System.currentTimeMillis())
+            orderDao.insertPayments(listOf(payment.copy(concept = item.productName)))
+            orderDao.updateItem(item.copy(paid = cents(item.paid + value)))
+            order.copy(paymentMethod = method.storageValue)
+        }
+
+    /** More products for an order already made. (Req 2.4) */
+    suspend fun addItems(orderId: String, items: List<OrderItemEntity>, customizations: List<OrderItemCustomizationEntity>): OrderChange =
+        change(orderId) { order ->
+            orderDao.insertOrderItems(items)
             orderDao.insertOrderItemCustomizations(customizations)
-            takeSupplies(item, customizations)
+            items.forEach { item -> takeSupplies(item, customizations.filter { it.orderItemId == item.id }) }
             order
         }
 
     /** Zero takes the line out; what it had spent goes back to the inventory. (Req 2.4) */
-    suspend fun setQuantity(orderId: String, itemId: String, quantity: Int): OrderChange = change(orderId) { order ->
+    suspend fun setQuantity(orderId: String, itemId: String, quantity: Double): OrderChange = change(orderId) { order ->
         val items = orderDao.itemsOnce(orderId)
         val item = items.first { it.id == itemId }
         check(quantity > 0 || items.size > 1) { "Es lo único del pedido: mejor cancela la venta" }
         val taken = database.supplyDao().takenBy(itemId)
-        val ratio = quantity.toDouble() / item.quantity
+        val ratio = quantity / item.quantity
         taken.forEach { database.supplyDao().add(it.supplyId, it.amount * (1 - ratio)) }
         if (quantity <= 0) {
             orderDao.deleteItem(item)
         } else {
+            // From the price and not from the old total: three times a rounded third is not a whole one.
+            val extras = orderDao.customizationsOnce(orderId).filter { it.orderItemId == itemId }.map { it.extraPrice }
+            val total = calculateItemTotal(item.basePrice, extras, quantity)
             orderDao.updateItem(
-                item.copy(quantity = quantity, totalPrice = cents(item.totalPrice * ratio), discount = cents(item.discount * ratio))
+                item.copy(quantity = quantity, totalPrice = total, discount = cents(item.discount * ratio).coerceAtMost(total))
             )
             database.supplyDao().forgetTaken(itemId)
             database.supplyDao().insertTaken(taken.map { it.copy(amount = it.amount * ratio) })
@@ -197,6 +214,7 @@ class OrderRepository(
             check(isOwed(order.status)) { "Ese pedido ya no está pendiente" }
             val edited = edit(order)
             val items = orderDao.itemsOnce(orderId)
+            items.forEach { item -> item.withPaidInRange().let { if (it != item) orderDao.updateItem(it) } }
             val discount = cents(items.sumOf { it.discount })
             val total = cents(items.sumOf { it.totalPrice } - discount)
             // Paid more than it costs now: the rest is given back in cash. (Req 2.6)

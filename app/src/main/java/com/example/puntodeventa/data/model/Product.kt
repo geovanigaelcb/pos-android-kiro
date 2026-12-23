@@ -9,5 +9,7 @@ data class Product(
     val isActive: Boolean,
     val categoryId: String,
     /** What one costs the business; null when it was not told. (spec 27, Req 3.1) */
-    val cost: Double? = null
+    val cost: Double? = null,
+    /** Half of one, or any other part, can be sold. (spec 30, Req 1.1) */
+    val sellsParts: Boolean = false
 )

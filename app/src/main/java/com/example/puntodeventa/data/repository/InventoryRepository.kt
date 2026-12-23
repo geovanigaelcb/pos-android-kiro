@@ -71,17 +71,17 @@ class InventoryRepository(private val database: AppDatabase) {
             products.map { product ->
                 val own = byProduct[product.id].orEmpty()
                 ProductStock(
-                    product.id, product.emoji, product.name, draftOf(own, units), left[product.id],
+                    product.id, product.emoji, product.name, draftOf(own, units), left[product.id]?.toInt(),
                     own.firstOrNull { it.own }?.supplyId, product.id in low
                 )
             }
         }
 
-    /** Whole units left of every product that has an inventory. */
-    fun left(): Flow<Map<String, Int>> = dao.leftFlow().map(::leftOf)
+    /** How many are left of every product that has an inventory. */
+    fun left(): Flow<Map<String, Double>> = dao.leftFlow().map(::leftOf)
 
     // The tiny margin keeps 0.3 / 0.1 from counting as 2.
-    private fun leftOf(rows: List<LeftRow>) = rows.associate { it.productId to floor(it.units + 1e-6).toInt() }
+    private fun leftOf(rows: List<LeftRow>) = rows.associate { it.productId to floor((it.units + 1e-6) * 1000) / 1000 }
 
     /** How many things are out or almost. (spec 27, Req 1.2) */
     fun toBuy(): Flow<Int> = dao.allFlow().map { rows -> rows.count { it.isOut || it.isLow } }
@@ -196,6 +196,8 @@ class InventoryRepository(private val database: AppDatabase) {
 
     /** Options that spend something, by their id. (spec 27, Req 2.2) */
     suspend fun optionUses(): Map<String, CustomizationOptionEntity> = dao.optionsWithSupply().associateBy { it.id }
+
+    suspend fun productsSoldByParts(): Set<String> = dao.soldByParts().toSet()
 
     suspend fun productCosts(): Map<String, Double> = dao.productCosts().associate { it.id to it.cost }
 

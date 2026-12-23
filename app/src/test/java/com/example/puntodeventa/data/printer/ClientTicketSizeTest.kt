@@ -20,9 +20,9 @@ class ClientTicketSizeTest : StringSpec({
     val ticket = TicketFormatter.formatClientTicket(
         "008", "13/12/2026 14:30", "Ana", "Pagado",
         listOf(
-            TicketLineItem(2, "Torta de Bistec", 120.0, listOf("Sin cebolla"), note),
-            TicketLineItem(1, "--- DIVISOR ---", 0.0, isDivider = true),
-            TicketLineItem(10, "Orden De Tacos Dorados Grandes", 12500.0)
+            TicketLineItem(2.0, "Torta de Bistec", 120.0, listOf("Sin cebolla"), note),
+            TicketLineItem(1.0, "--- DIVISOR ---", 0.0, isDivider = true),
+            TicketLineItem(10.0, "Orden De Tacos Dorados Grandes", 12500.0)
         ),
         totalAmount = 12620.0, cashReceived = 13000.0, change = 380.0
     )

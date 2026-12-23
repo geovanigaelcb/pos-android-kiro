@@ -13,7 +13,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
+import com.example.puntodeventa.ui.common.AppSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -224,5 +224,5 @@ private fun SymbolField(label: String, value: String, modifier: Modifier, onChan
 
 @Composable
 private fun ShowSwitch(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Switch(checked, onChange, Modifier.semantics { contentDescription = "Mostrar $label" })
+    AppSwitch(checked, onChange, Modifier.semantics { contentDescription = "Mostrar $label" })
 }

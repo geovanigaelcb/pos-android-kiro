@@ -18,7 +18,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Switch
+import com.example.puntodeventa.ui.common.AppSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -83,7 +83,7 @@ fun ProductCard(
                 }
             }
             Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Switch(checked = product.isActive, onCheckedChange = { onToggleActive(product) })
+                AppSwitch(checked = product.isActive, onCheckedChange = { onToggleActive(product) })
                 Text(
                     text = if (product.isActive) "A la venta" else "Oculto",
                     color = if (product.isActive) colors.onSurface else colors.error,

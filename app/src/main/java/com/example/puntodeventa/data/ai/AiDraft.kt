@@ -25,7 +25,8 @@ data class DraftProduct(
     /** Removes [existingId], or the whole [category] when [deletesCategory]. */
     val delete: Boolean = false,
     val active: Boolean = true,
-    val inventory: InventoryDraft = InventoryDraft()
+    val inventory: InventoryDraft = InventoryDraft(),
+    val sellsParts: Boolean = false
 ) {
     val deletesCategory: Boolean get() = delete && existingId == null
 
@@ -125,7 +126,8 @@ private fun merge(base: DraftProduct, change: AiProduct, pantry: Pantry): DraftP
     groups = change.groups?.let { toDraftGroups(it, base.groups) } ?: base.groups,
     delete = change.delete ?: base.delete,
     active = change.active ?: base.active,
-    inventory = mergeInventory(base.inventory, change.inventory, pantry)
+    inventory = mergeInventory(base.inventory, change.inventory, pantry),
+    sellsParts = change.parts ?: base.sellsParts
 )
 
 /** The list sent to the model: pending drafts as D1.. and untouched menu products as E1.. */
@@ -146,7 +148,8 @@ fun promptProducts(drafts: List<DraftProduct>, existing: List<ExistingProduct>):
         },
         delete = if (draft.delete) true else null,
         active = draft.active,
-        inventory = toAi(draft.inventory)
+        inventory = toAi(draft.inventory),
+        parts = if (draft.sellsParts) true else null
     )
     val pending = drafts.mapNotNull { it.existingId }.toSet()
     return drafts.mapIndexed { i, draft -> toAi("D${i + 1}", draft) } +
@@ -208,7 +211,7 @@ fun applyChanges(
                 val exists = existing.any {
                     nameKey(it.draft.category) == nameKey(category) && nameKey(it.draft.name) == nameKey(change.name)
                 }
-                val blank = DraftProduct(!exists, exists, category, "🍽️", "", "", "", emptyList())
+                val blank = DraftProduct(!exists, exists, category, "📦", "", "", "", emptyList())
                 result.add(merge(blank, change, pantry).copy(category = category))
             }
         }
@@ -224,6 +227,7 @@ fun describeChanges(before: DraftProduct, after: DraftProduct): List<String> {
     }
     if (after.delete) return listOf("Se elimina")
     if (before.active != after.active) lines += if (after.active) "Se activa" else "Se desactiva"
+    if (before.sellsParts != after.sellsParts) lines += if (after.sellsParts) "Se puede vender por partes" else "Ya no se vende por partes"
     field("Nombre", before.name, after.name)
     field("Categoría", before.category, after.category)
     if (parsePrice(before.price) != parsePrice(after.price)) lines += "Precio: ${before.price} → ${after.price}"

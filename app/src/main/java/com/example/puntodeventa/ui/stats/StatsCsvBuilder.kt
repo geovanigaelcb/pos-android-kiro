@@ -1,5 +1,6 @@
 package com.example.puntodeventa.ui.stats
 
+import com.example.puntodeventa.data.model.quantityText
 import java.util.Locale
 
 /**
@@ -99,7 +100,7 @@ object StatsCsvBuilder {
         state.topProducts.forEach { product ->
             sb.appendRow(
                 product.productName,
-                product.totalQuantity.toString(),
+                quantityText(product.totalQuantity),
                 money(product.totalRevenue)
             )
         }

@@ -48,7 +48,7 @@ fun CatalogPanel(
     products: List<Product>,
     allProducts: List<Product>,
     topProductNames: List<String>,
-    cartQuantities: Map<String, Int>,
+    cartQuantities: Map<String, Double>,
     menuItems: List<MenuItem>,
     selectedMenuId: String?,
     searchQuery: String,
@@ -57,7 +57,7 @@ fun CatalogPanel(
     onMenuSelected: (String) -> Unit,
     onQueryChange: (String) -> Unit,
     modifier: Modifier = Modifier,
-    stockLeft: Map<String, Int> = emptyMap(),
+    stockLeft: Map<String, Double> = emptyMap(),
     lowStock: Set<String> = emptySet()
 ) {
     var showTop by remember { mutableStateOf(false) }

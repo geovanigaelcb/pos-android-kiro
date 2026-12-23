@@ -58,7 +58,7 @@ import kotlinx.coroutines.test.setMain
 
 private fun dish(id: String, price: Double = 10.0) = CartItem(
     id = id, productId = id, productName = "Producto $id", emoji = "x", basePrice = price,
-    quantity = 1, selectedCustomizations = emptyList(), extraNotes = "", totalPrice = price
+    quantity = 1.0, selectedCustomizations = emptyList(), extraNotes = "", totalPrice = price
 )
 
 /** Second QA round: chained failures, bursts and interruptions. Each name says what must happen. */
@@ -299,7 +299,7 @@ class PosFaultTest : StringSpec({
 
         val cart = vm.uiState.value.cartItems
         vm.uiState.value.cartTotal shouldBe calculateCartTotal(cart.filterNot { it.isDivider })
-        cart.filter { it.quantity !in 1..99 }.shouldBeEmpty()
+        cart.filter { it.quantity !in 1.0..999.0 }.shouldBeEmpty()
         cart.map { it.id }.toSet().size shouldBe cart.size
         cart.zipWithNext().filter { (a, b) -> a.isDivider && b.isDivider }.shouldBeEmpty()
         saved(0)
@@ -406,7 +406,7 @@ class PosFaultTest : StringSpec({
     // ── Hostile text ────────────────────────────────────────────────────────
 
     "control characters and line breaks in a name cannot break the ticket" {
-        val evil = listOf(TicketLineItem(1, "Taco\u001B@\n\u001DV0 feliz", 10.0, listOf("Sin\nsal"), "uno\r\ndos\ttres"))
+        val evil = listOf(TicketLineItem(1.0, "Taco\u001B@\n\u001DV0 feliz", 10.0, listOf("Sin\nsal"), "uno\r\ndos\ttres"))
         val ticket = TicketFormatter.formatClientTicket("1", "hoy", "Ana\nTotal: $0", "Pagado", evil, 10.0)
         val kitchen = TicketFormatter.formatInternalTicketSegmented("1", "hoy", "Ana\nX", "Pagado", evil)
 
@@ -420,7 +420,7 @@ class PosFaultTest : StringSpec({
     "smart quotes and emoji do not print as question marks" {
         val items = TicketFormatter.formatInternalTicketSegmented(
             "1", "hoy", "Ana", "Pagado",
-            listOf(TicketLineItem(1, "Piña “grande” 🌶️", 10.0, extraNotes = "sin picante… por favor — gracias"))
+            listOf(TicketLineItem(1.0, "Piña “grande” 🌶️", 10.0, extraNotes = "sin picante… por favor — gracias"))
         ).items
         val sent = EscPosPrinterLan.kitchenItems(items, 80).toString(charset("Cp850"))
 

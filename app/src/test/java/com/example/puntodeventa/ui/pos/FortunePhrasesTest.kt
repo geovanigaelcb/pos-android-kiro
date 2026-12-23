@@ -15,7 +15,7 @@ import java.nio.charset.Charset
 class FortunePhrasesTest : StringSpec({
 
     val today = "13/12/2026 14:35:20"
-    val item = listOf(TicketLineItem(1, "Burrito", 55.0))
+    val item = listOf(TicketLineItem(1.0, "Burrito", 55.0))
 
     fun ticket(number: String, date: String = today) =
         TicketFormatter.formatClientTicket(number, date, "Ana", "Pagó", item, 55.0).lines()

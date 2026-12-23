@@ -40,7 +40,7 @@ class SuccessfulPersistenceClearsCartPropertyTest : StringSpec({
      */
     "Property 8 - after successful completeOrder, cart is empty and total is 0.00" {
         // Generator for cart items with 0..3 customizations
-        val arbCartItem = Arb.int(1..99).map { quantity ->
+        val arbCartItem = Arb.int(1..99).map { it.toDouble() }.map { quantity ->
             val basePrice = BigDecimal(Math.random() * 100.0).setScale(2, RoundingMode.HALF_UP).toDouble()
             val customizations = (0..(0..3).random()).map {
                 val extraPrice = BigDecimal(Math.random() * 10.0).setScale(2, RoundingMode.HALF_UP).toDouble()

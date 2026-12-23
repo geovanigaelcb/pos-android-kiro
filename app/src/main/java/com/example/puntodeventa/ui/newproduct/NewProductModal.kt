@@ -23,6 +23,11 @@ import com.example.puntodeventa.data.model.StockMode
 import com.example.puntodeventa.ui.common.FoldSection
 import com.example.puntodeventa.ui.inventory.InventoryEditor
 import androidx.compose.material3.Button
+import com.example.puntodeventa.ui.common.AppSwitch
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
+import com.example.puntodeventa.ui.pos.calculateItemTotal
+import com.example.puntodeventa.ui.pos.money
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -232,6 +237,25 @@ private fun NewProductFormContent(
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
+
+        // (spec 30, Req 1.1)
+        Row(
+            Modifier.fillMaxWidth().toggleable(uiState.sellsParts, role = Role.Switch, onValueChange = viewModel::setSellsParts)
+                .padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Se puede vender por partes", fontWeight = FontWeight.SemiBold)
+                val half = uiState.priceText.toDoubleOrNull()?.takeIf { it > 0 }?.let { calculateItemTotal(it, emptyList(), 0.5) }
+                Text(
+                    if (half == null) "Por ejemplo la mitad, 1/4 o 1.5; el precio se calcula solo"
+                    else "La mitad costaría ${money(half)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            AppSwitch(uiState.sellsParts, onCheckedChange = null)
+        }
 
         // ── Description field (Req 3.2) ──────────────────────────────────
         OutlinedTextField(

@@ -38,7 +38,7 @@ class TicketFormatterBugConditionTest : FunSpec({
     val arbLineItem = Arb.double(0.01..9999.99).map { price ->
         val roundedPrice = BigDecimal(price).setScale(2, RoundingMode.HALF_UP).toDouble()
         TicketLineItem(
-            quantity = (1..20).random(),
+            quantity = (1..20).random().toDouble(),
             productName = listOf("Taco", "Burrito", "Quesadilla", "Agua", "Refresco").random(),
             lineTotal = roundedPrice
         )

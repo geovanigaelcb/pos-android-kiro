@@ -12,7 +12,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ConfirmationNumber
-import androidx.compose.material.icons.filled.Fastfood
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Lock
@@ -49,7 +48,7 @@ private val railItems = listOf(
     RailItem(NavDestination.Debts,     Icons.Default.RequestQuote),
     RailItem(NavDestination.Stats,     Icons.Default.ShowChart),
     RailItem(NavDestination.Inventory, Icons.Default.Inventory2),
-    RailItem(NavDestination.Products,  Icons.Default.Fastfood),
+    RailItem(NavDestination.Products,  ProductsIcon.GENERAL.icon),
     RailItem(NavDestination.Settings,  Icons.Default.Settings),
 )
 
@@ -65,7 +64,8 @@ fun AppNavRail(
     isLocked: (NavDestination) -> Boolean = { false },
     onLock: (() -> Unit)? = null,
     /** How many things of a screen need attention. */
-    counts: Map<NavDestination, Int> = emptyMap()
+    counts: Map<NavDestination, Int> = emptyMap(),
+    productsIcon: ProductsIcon = ProductsIcon.GENERAL
 ) {
     val surfaceColor = MaterialTheme.colorScheme.surface
     // The screens inside Settings keep it marked.
@@ -80,7 +80,7 @@ fun AppNavRail(
         Column(Modifier.verticalScroll(rememberScrollState())) {
             railItems.forEach { item ->
                 RailButton(
-                    icon = item.icon,
+                    icon = if (item.destination == NavDestination.Products) productsIcon.icon else item.icon,
                     label = item.destination.label,
                     selected = shown == item.destination,
                     locked = isLocked(item.destination),

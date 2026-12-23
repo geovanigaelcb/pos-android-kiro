@@ -64,7 +64,8 @@ data class Promotion(
             PromoKind.PERCENT -> mine.associate { it.id to cents(it.total * value / 100) }
             // Extras are always paid in full. (Req 1.3)
             PromoKind.AMOUNT -> mine.associate { it.id to cents(minOf(value, it.basePrice) * it.quantity) }
-            PromoKind.BUNDLE -> mine.flatMap { line -> List(line.quantity) { line } }
+            // Only whole pieces make a bundle. (spec 30, Req 1.3)
+            PromoKind.BUNDLE -> mine.flatMap { line -> List(line.quantity.toInt()) { line } }
                 .sortedByDescending { it.basePrice }
                 .chunked(buy).filter { it.size == buy }
                 .flatMap { it.takeLast(buy - pay) }
@@ -80,7 +81,7 @@ data class PriceLine(
     val productId: String,
     val categoryId: String?,
     val basePrice: Double,
-    val quantity: Int,
+    val quantity: Double,
     val total: Double
 )
 
@@ -118,7 +119,7 @@ fun applyPromotions(lines: List<PriceLine>, promotions: List<Promotion>): List<A
         val perLine = bundle.discounts(left)
         val touched = left.filter { it.id in perLine }
         // The other pieces of the bundle are paid because of it, so they do not get another discount.
-        val covered = left.filter { line -> bundle.discounts(listOf(line.copy(quantity = bundle.buy))).isNotEmpty() }
+        val covered = left.filter { line -> bundle.discounts(listOf(line.copy(quantity = bundle.buy.toDouble()))).isNotEmpty() }
         if (touched.isEmpty() || perLine.values.sum() <= covered.sumOf { bestSimple(it)?.second ?: 0.0 }) continue
         applied += AppliedPromo(bundle, perLine)
         left -= covered.toSet()

@@ -45,7 +45,7 @@ class OrderPersistenceMappingPropertyTest : StringSpec({
         }
 
         // Generator for a CartItem with 0..5 customizations
-        val arbCartItem = Arb.int(1..99).map { quantity ->
+        val arbCartItem = Arb.int(1..99).map { it.toDouble() }.map { quantity ->
             val basePrice = BigDecimal(Math.random() * 200.0).setScale(2, RoundingMode.HALF_UP).toDouble()
             val customizationCount = (0..5).random()
             val customizations = (0 until customizationCount).map {

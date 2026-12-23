@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Lock
@@ -45,6 +46,7 @@ enum class Setting(val icon: ImageVector, val title: String, val detail: String,
     PROMOTIONS(Icons.Rounded.LocalOffer, "Promociones", "2x1, porcentajes y pesos menos, por día o por producto", Area.SALES),
     SERVICE(Icons.Rounded.Restaurant, "Aquí o para llevar", "Pregunta al cobrar si es para comer aquí, llevar o a domicilio", Area.SALES),
     APPEARANCE(Icons.Rounded.Palette, "Apariencia", "Colores y tamaño de la app", Area.APPEARANCE),
+    PRODUCTS_ICON(Icons.Rounded.Category, "Icono de Productos", "Comida, material, ropa… el que vaya con tu negocio", Area.APPEARANCE),
     BACKUP(Icons.Rounded.Save, "Copia de seguridad", "Guardar o recuperar tus productos", Area.BACKUP),
     PERMISSIONS(Icons.Rounded.Lock, "Contraseña y permisos", "Elige a qué pueden entrar los empleados", null)
 }

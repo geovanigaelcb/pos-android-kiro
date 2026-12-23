@@ -51,9 +51,9 @@ import kotlinx.coroutines.test.TestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 
-private fun line(id: String, price: Double, quantity: Int = 1) = CartItem(
+private fun line(id: String, price: Double, quantity: Number = 1) = CartItem(
     id = id, productId = id, productName = "Producto $id", emoji = "x", basePrice = price,
-    quantity = quantity, selectedCustomizations = emptyList(), extraNotes = "", totalPrice = price * quantity
+    quantity = quantity.toDouble(), selectedCustomizations = emptyList(), extraNotes = "", totalPrice = price * quantity.toDouble()
 )
 
 private class Till(val dispatcher: TestDispatcher) {
@@ -363,18 +363,18 @@ class PosQaTest : StringSpec({
         coVerify(exactly = 1) { till.orders.persistOrder(any(), any(), any(), any(), any(), any()) }
     }
 
-    "cart: quantities stay between 1 and 99 however fast they are tapped" {
+    "cart: quantities stay between 1 and 999 however fast they are tapped" {
         val till = Till(dispatcher)
         till.viewModel.addToCart(line("a", 0.1))
-        repeat(150) { till.viewModel.changeQuantity("a", 1) }
+        repeat(1_050) { till.viewModel.changeQuantity("a", 1) }
         till.settle()
-        till.state.cartItems.single().quantity shouldBe 99
-        till.state.cartTotal shouldBe 9.9
+        till.state.cartItems.single().quantity shouldBe 999.0
+        till.state.cartTotal shouldBe 99.9
 
-        repeat(150) { till.viewModel.changeQuantity("a", -1) }
+        repeat(1_050) { till.viewModel.changeQuantity("a", -1) }
         till.viewModel.changeQuantity("a", -1000)
         till.settle()
-        till.state.cartItems.single().quantity shouldBe 1
+        till.state.cartItems.single().quantity shouldBe 1.0
         till.state.cartTotal shouldBe 0.1
     }
 
@@ -406,8 +406,8 @@ class PosQaTest : StringSpec({
     "printing: a whole ticket fits 58 mm paper without losing amounts or words" {
         unmockkObject(EscPosPrinterLan)
         val items = listOf(
-            TicketLineItem(2, "Hamburguesa doble con queso y tocino", 1234.5, listOf("Sin cebolla"), "bien cocida y la salsa aparte por favor"),
-            TicketLineItem(1, "Agua", 20.0)
+            TicketLineItem(2.0, "Hamburguesa doble con queso y tocino", 1234.5, listOf("Sin cebolla"), "bien cocida y la salsa aparte por favor"),
+            TicketLineItem(1.0, "Agua", 20.0)
         )
         val ticket = TicketFormatter.formatClientTicket("007", "13/12/2026 10:00", "Ana", "Pagado", items, 1254.5, 1500.0, 245.5)
         val server = ServerSocket(0)

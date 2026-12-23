@@ -39,7 +39,7 @@ class CartTotalPropertyTest : StringSpec({
                 productName = "Product",
                 emoji = "🍕",
                 basePrice = price,
-                quantity = 1,
+                quantity = 1.0,
                 selectedCustomizations = emptyList(),
                 extraNotes = "",
                 totalPrice = BigDecimal.valueOf(price)
@@ -56,7 +56,7 @@ class CartTotalPropertyTest : StringSpec({
                 productName = "--- DIVISOR ---",
                 emoji = "",
                 basePrice = 0.00,
-                quantity = 1,
+                quantity = 1.0,
                 selectedCustomizations = emptyList(),
                 extraNotes = "",
                 totalPrice = 0.00,
@@ -73,7 +73,7 @@ class CartTotalPropertyTest : StringSpec({
                     productName = "--- DIVISOR ---",
                     emoji = "",
                     basePrice = 0.00,
-                    quantity = 1,
+                    quantity = 1.0,
                     selectedCustomizations = emptyList(),
                     extraNotes = "",
                     totalPrice = 0.00,
@@ -107,7 +107,7 @@ class CartTotalPropertyTest : StringSpec({
      *
      * For any existing cart state, adding a divider SHALL append exactly one CartItem
      * with isDivider = true, productName = "--- DIVISOR ---", productId = "",
-     * emoji = "", basePrice = 0.00, totalPrice = 0.00, quantity = 1,
+     * emoji = "", basePrice = 0.00, totalPrice = 0.00, quantity = 1.0,
      * selectedCustomizations = emptyList(), and extraNotes = "".
      *
      * **Validates: Requirements 3.1, 12.2**
@@ -120,7 +120,7 @@ class CartTotalPropertyTest : StringSpec({
                 productName = "Product ${(1..100).random()}",
                 emoji = "🛒",
                 basePrice = price,
-                quantity = (1..10).random(),
+                quantity = (1..10).random().toDouble(),
                 selectedCustomizations = emptyList(),
                 extraNotes = "",
                 totalPrice = BigDecimal.valueOf(price)
@@ -140,7 +140,7 @@ class CartTotalPropertyTest : StringSpec({
                 productName = "--- DIVISOR ---",
                 emoji = "",
                 basePrice = 0.00,
-                quantity = 1,
+                quantity = 1.0,
                 selectedCustomizations = emptyList(),
                 extraNotes = "",
                 totalPrice = 0.00,
@@ -159,7 +159,7 @@ class CartTotalPropertyTest : StringSpec({
             addedDivider.emoji shouldBe ""
             addedDivider.basePrice shouldBe 0.00
             addedDivider.totalPrice shouldBe 0.00
-            addedDivider.quantity shouldBe 1
+            addedDivider.quantity shouldBe 1.0
             addedDivider.selectedCustomizations shouldBe emptyList()
             addedDivider.extraNotes shouldBe ""
         }
@@ -181,7 +181,7 @@ class CartTotalPropertyTest : StringSpec({
                 productName = "Product",
                 emoji = "🍔",
                 basePrice = price,
-                quantity = (1..5).random(),
+                quantity = (1..5).random().toDouble(),
                 selectedCustomizations = emptyList(),
                 extraNotes = "",
                 totalPrice = BigDecimal.valueOf(price)
@@ -200,7 +200,7 @@ class CartTotalPropertyTest : StringSpec({
                     productName = "--- DIVISOR ---",
                     emoji = "",
                     basePrice = 0.00,
-                    quantity = 1,
+                    quantity = 1.0,
                     selectedCustomizations = emptyList(),
                     extraNotes = "",
                     totalPrice = 0.00,
@@ -248,7 +248,7 @@ private data class OrderItemEntityTestModel(
     val orderId: String,
     val productId: String,
     val productName: String,
-    val quantity: Int,
+    val quantity: Double,
     val basePrice: Double,
     val totalPrice: Double,
     val extraNotes: String?

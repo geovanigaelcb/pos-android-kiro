@@ -34,7 +34,9 @@ data class AiProduct(
     /** False hides the product from the sales screen. */
     val active: Boolean? = null,
     /** Null leaves the inventory as it is. (spec 21, Req 4) */
-    val inventory: AiInventory? = null
+    val inventory: AiInventory? = null,
+    /** Whether half of one can be sold; null leaves it as it is. (spec 30, Req 1.6) */
+    val parts: Boolean? = null
 )
 
 /** [mode] is "none", "product" or "recipe". */
@@ -66,11 +68,11 @@ object AiCatalogProtocol {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; isLenient = true }
 
     private val PROMPT = """
-        Eres el asistente de un punto de venta de comida. A partir de las fotos y del texto del usuario,
+        Eres el asistente de un punto de venta (comida, material, ropa o lo que venda el negocio). A partir de las fotos y del texto del usuario,
         agregas productos nuevos y modificas o eliminas los de la lista "Productos actuales". Responde SOLO con JSON:
         {"products":[{"ref":"","category":"","emoji":"","name":"","description":"","price":null,
         "groups":[{"name":"","selectionType":"single_option","options":[{"name":"","extraPrice":null}]}],
-        "delete":false,"active":null,"inventory":null}]}
+        "delete":false,"active":null,"inventory":null,"parts":null}]}
         Reglas:
         - Devuelve SOLO los productos nuevos o los que cambian. Los demás no los incluyas.
         - Para cambiar un producto usa su "ref" y devuelve su estado final COMPLETO: nombre, precio,
@@ -87,6 +89,7 @@ object AiCatalogProtocol {
         - groups: ingredientes, sabores, tamaños o extras que el cliente puede elegir. Si no hay, [].
         - selectionType: "single_option" (elegir uno) o "multiple_checkboxes" (elegir varios).
         - Usa una de las categorías existentes cuando corresponda.
+        - parts: true si piden que se pueda vender por partes, mitades o fracciones; false para quitarlo; si no, null.
         - inventory: null si el usuario no habla de inventario, existencias ni recetas (así no cambia). Si lo pide:
           {"mode":"product","unit":"pieza","stock":24,"perSale":1} cuando se cuenta el producto tal cual (refrescos);
           {"mode":"recipe","supplies":[{"name":"Carne","unit":"g","amount":100}]} cuando cada venta gasta ingredientes;

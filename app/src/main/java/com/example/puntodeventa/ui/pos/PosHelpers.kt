@@ -6,6 +6,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.unit.dp
 import com.example.puntodeventa.data.model.Category
+import com.example.puntodeventa.data.model.MAX_QUANTITY_SOLD
+import com.example.puntodeventa.data.model.NOTHING_LEFT
 import com.example.puntodeventa.data.model.Product
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -18,13 +20,13 @@ import java.math.RoundingMode
  *
  * @param basePrice the base price of the product (≥ 0)
  * @param extraPrices list of extra prices from selected customizations (each ≥ 0)
- * @param quantity the number of units (1..99)
+ * @param quantity how many; 0.5 is half of one
  * @return the total price rounded to 2 decimal places
  */
-internal fun calculateItemTotal(basePrice: Double, extraPrices: List<Double>, quantity: Int): Double {
+internal fun calculateItemTotal(basePrice: Double, extraPrices: List<Double>, quantity: Double): Double {
     val unitPrice = BigDecimal.valueOf(basePrice)
         .add(extraPrices.fold(BigDecimal.ZERO) { acc, price -> acc.add(BigDecimal.valueOf(price)) })
-    return unitPrice.multiply(BigDecimal.valueOf(quantity.toLong()))
+    return unitPrice.multiply(BigDecimal.valueOf(quantity))
         .setScale(2, RoundingMode.HALF_UP)
         .toDouble()
 }
@@ -72,15 +74,19 @@ internal fun buildTabOrder(categories: List<Category>): List<Category?> {
 }
 
 /**
- * Clamps the result of (current + delta) to the range [1, 99].
+ * Adds [delta] to a quantity, up to 999. Taking away never leaves nothing: 1 1/2 goes down to 1/2 and stays there.
  *
  * @param current the current quantity value
  * @param delta the change to apply (positive or negative)
- * @return the new quantity clamped to [1, 99]
+ * @return the new quantity
  */
-internal fun clampQuantity(current: Int, delta: Int): Int {
-    return (current + delta).coerceIn(1, 99)
+internal fun clampQuantity(current: Double, delta: Int): Double {
+    val next = current + delta
+    return if (next > NOTHING_LEFT) next.coerceAtMost(MAX_QUANTITY_SOLD) else current.coerceAtMost(1.0)
 }
+
+/** Whether "−" still leaves something. */
+internal fun canTakeOne(quantity: Double): Boolean = quantity - 1 > NOTHING_LEFT
 
 /**
  * Applies a glow effect when the element is enabled, or dims it when disabled.

@@ -51,6 +51,9 @@ import com.example.puntodeventa.ui.home.HomeScreen
 import com.example.puntodeventa.ui.home.HomeViewModel
 import com.example.puntodeventa.ui.navigation.AppNavRail
 import com.example.puntodeventa.ui.navigation.NavDestination
+import com.example.puntodeventa.ui.navigation.ProductsIcon
+import com.example.puntodeventa.ui.settings.ProductsIconDialog
+import androidx.compose.runtime.DisposableEffect
 import com.example.puntodeventa.ui.newproduct.NewProductViewModel
 import com.example.puntodeventa.ui.pos.PosScreen
 import com.example.puntodeventa.ui.pos.PosViewModel
@@ -166,6 +169,7 @@ class MainActivity : ComponentActivity() {
                 ) {
                     mutableStateOf(NavDestination.Home)
                 }
+                var productsIcon by remember { mutableStateOf(ProductsIcon.of(saleOptions.productsIcon)) }
                 // Shared by the screens that show the products and the tickets and by Settings.
                 @Composable
                 fun configurationViewModel(): ConfigurationViewModel = viewModel(
@@ -214,6 +218,7 @@ class MainActivity : ComponentActivity() {
                     val toBuy by remember { inventoryRepo.toBuy() }.collectAsStateWithLifecycle(0)
                     val debts by remember { orderRepo.getPendingOrdersFlow() }.collectAsStateWithLifecycle(emptyList())
                     AppNavRail(
+                        productsIcon = productsIcon,
                         counts = mapOf(NavDestination.Inventory to toBuy, NavDestination.Debts to debts.size),
                         currentDestination    = currentDestination,
                         onDestinationSelected = ::goTo,
@@ -273,10 +278,40 @@ class MainActivity : ComponentActivity() {
                         }
                         NavDestination.Debts -> DebtsScreen(
                             viewModel = viewModel(
-                                factory = DebtsViewModel.Factory(orderRepo, printerPrefsRepo, ticketStyles, productRepo, saleOptions)
+                                factory = DebtsViewModel.Factory(orderRepo, printerPrefsRepo, ticketStyles, saleOptions)
                             ),
                             requestCancel = { access.requestOnce(Area.CANCEL, it) }
-                        )
+                        ) { adding ->
+                            // Its own order: the one being taken in Vender is not touched. (spec 30, Req 3)
+                            val addViewModel: PosViewModel = viewModel(
+                                key = "add-to-order",
+                                factory = PosViewModel.Factory(
+                                    categoryRepository = categoryRepo,
+                                    productRepository  = productRepo,
+                                    orderRepository    = orderRepo,
+                                    menuId             = activeMenuId,
+                                    inventory          = inventoryRepo
+                                )
+                            )
+                            var menu by rememberSaveable { mutableStateOf(activeMenuId) }
+                            LaunchedEffect(menu) { addViewModel.selectMenu(menu) }
+                            // Closed in any way, what was not added is dropped.
+                            DisposableEffect(addViewModel) {
+                                onDispose { if (!isChangingConfigurations) addViewModel.clearOrder() }
+                            }
+                            val topProducts by remember {
+                                orderRepo.getTopProductsFlow(0L, Long.MAX_VALUE)
+                            }.collectAsStateWithLifecycle(emptyList())
+                            PosScreen(
+                                topProductNames        = topProducts.map { it.productName },
+                                onMenuChange           = { menu = it },
+                                viewModel              = addViewModel,
+                                customizationGroupDao  = db.customizationGroupDao(),
+                                customizationOptionDao = db.customizationOptionDao(),
+                                menuItems              = homeUiState.menuItems,
+                                adding                 = adding
+                            )
+                        }
                         NavDestination.Inventory -> InventoryScreen(
                             viewModel = viewModel(factory = InventoryViewModel.Factory(inventoryRepo))
                         )
@@ -326,6 +361,12 @@ class MainActivity : ComponentActivity() {
                                 }
                                 Setting.PRINTING -> if (accessState.allows(Area.PRINTER)) {
                                     PrintOptionsDialog(saleOptions) { open = null }
+                                }
+                                Setting.PRODUCTS_ICON -> if (accessState.allows(Area.APPEARANCE)) {
+                                    ProductsIconDialog(productsIcon, {
+                                        productsIcon = it
+                                        saleOptions.productsIcon = it.name
+                                    }) { open = null }
                                 }
                                 Setting.SERVICE -> if (accessState.allows(Area.SALES)) {
                                     ServiceDialog(saleOptions) { open = null }

@@ -68,7 +68,7 @@ class PosViewModelTest : FunSpec({
         productName = "Cerveza",
         emoji = "B",
         basePrice = 45.0,
-        quantity = 2,
+        quantity = 2.0,
         selectedCustomizations = emptyList(),
         extraNotes = "",
         totalPrice = 90.0
@@ -80,7 +80,7 @@ class PosViewModelTest : FunSpec({
         productName = "Taco",
         emoji = "T",
         basePrice = 35.0,
-        quantity = 1,
+        quantity = 1.0,
         selectedCustomizations = listOf(
             SelectedCustomization(optionId = "opt-1", optionName = "Extra queso", extraPrice = 10.0)
         ),

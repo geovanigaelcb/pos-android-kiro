@@ -351,6 +351,11 @@ private fun ProductReview(draft: DraftProduct, pantry: Pantry, onNewUnit: (NewUn
                 onChange(draft.copy(groups = draft.groups + DraftGroup("Extras", true, listOf(DraftOption("", "")))))
             }) { Text("Agregar grupo de extras") }
 
+            FilterChip(
+                selected = draft.sellsParts,
+                onClick = { onChange(draft.copy(sellsParts = !draft.sellsParts)) },
+                label = { Text("Se puede vender por partes (1/2, 1/4…)") }
+            )
             Text("Inventario", style = MaterialTheme.typography.titleSmall)
             InventoryEditor(draft.inventory, pantry, { onChange(draft.copy(inventory = it)) }, onNewUnit, showError = true)
         }

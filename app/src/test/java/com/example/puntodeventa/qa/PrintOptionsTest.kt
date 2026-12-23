@@ -53,7 +53,7 @@ class PrintOptionsTest : StringSpec({
             every { services } returns emptyList()
         }
         return PosViewModel(categories, products, orders, "A", printers, saleOptions = settings).apply {
-            addToCart(CartItem("x", "p", "Taco", "", 20.0, 1, emptyList(), "", 20.0))
+            addToCart(CartItem("x", "p", "Taco", "", 20.0, 1.0, emptyList(), "", 20.0))
             showCheckout()
             selectPaymentMethod(PaymentMethod.CARD)
         }

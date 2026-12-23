@@ -33,7 +33,7 @@ class CartInsertionOrderPropertyTest : StringSpec({
                     productName = "Product $seed",
                     emoji = "🛒",
                     basePrice = (seed % 1000).toDouble(),
-                    quantity = (seed % 99) + 1,
+                    quantity = (seed % 99) + 1.0,
                     selectedCustomizations = emptyList(),
                     extraNotes = "note-$seed",
                     totalPrice = ((seed % 1000) * ((seed % 99) + 1)).toDouble()

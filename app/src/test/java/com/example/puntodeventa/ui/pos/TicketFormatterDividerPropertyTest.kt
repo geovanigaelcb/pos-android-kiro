@@ -23,7 +23,7 @@ import io.kotest.property.checkAll
  */
 private fun Arb.Companion.dividerLineItem(): Arb<TicketLineItem> = arbitrary {
     TicketLineItem(
-        quantity = 0,
+        quantity = 0.0,
         productName = "--- DIVISOR ---",
         lineTotal = 0.0,
         customizations = emptyList(),
@@ -36,7 +36,7 @@ private fun Arb.Companion.dividerLineItem(): Arb<TicketLineItem> = arbitrary {
  * Generates a regular (non-divider) TicketLineItem using the existing cartItem-based generator pattern.
  */
 private fun Arb.Companion.regularLineItem(): Arb<TicketLineItem> = arbitrary {
-    val quantity = Arb.int(1..99).bind()
+    val quantity = Arb.int(1..99).bind().toDouble()
     val productName = buildString {
         val len = Arb.int(1..30).bind()
         val chars = (('A'..'Z') + ('a'..'z') + ('0'..'9') + listOf(' ')).toList()
@@ -106,7 +106,7 @@ class TicketFormatterDividerPropertyTest : StringSpec({
         ) { items ->
             val totalAmount = items.filter { !it.isDivider }.sumOf { it.lineTotal }
             val dividerCount = items.count { it.isDivider }
-            val expectedArticleCount = items.filter { !it.isDivider }.sumOf { it.quantity }
+            val expectedArticleCount = items.filter { !it.isDivider }.sumOf { it.quantity }.toInt()
 
             // Test on client ticket
             val clientOutput = TicketFormatter.formatClientTicket(
@@ -160,7 +160,7 @@ class TicketFormatterDividerPropertyTest : StringSpec({
             // Each divider should produce only a dash line, not a formatted product row
             for (item in items.filter { it.isDivider }) {
                 // The sentinel name should NOT appear as a formatted product row
-                val formattedDividerAsProduct = item.quantity.toString().padEnd(5) + item.productName.take(30).padEnd(30)
+                val formattedDividerAsProduct = item.quantity.toInt().toString().padEnd(5) + item.productName.take(30).padEnd(30)
                 clientOutput.contains(formattedDividerAsProduct) shouldBe false
             }
         }

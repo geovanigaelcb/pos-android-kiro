@@ -92,7 +92,7 @@ class CheckoutTransitionCrashTest : FunSpec({
                 productName = "Cerveza",
                 emoji = "🍺",
                 basePrice = 45.0,
-                quantity = 1,
+                quantity = 1.0,
                 selectedCustomizations = emptyList(),
                 extraNotes = "",
                 totalPrice = 45.0
@@ -141,7 +141,7 @@ class CheckoutTransitionCrashTest : FunSpec({
                 productName = "Cerveza",
                 emoji = "🍺",
                 basePrice = 45.0,
-                quantity = 1,
+                quantity = 1.0,
                 selectedCustomizations = emptyList(),
                 extraNotes = "",
                 totalPrice = 45.0

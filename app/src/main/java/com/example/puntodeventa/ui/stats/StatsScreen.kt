@@ -485,11 +485,11 @@ private fun EmptyNote(text: String) {
 /** How many best sellers the card shows; the rest are behind "Ver más". */
 private const val TOP_SHOWN = 10
 
-private fun List<ProductSaleSummary>.firstBest() = maxOfOrNull { it.totalQuantity }?.coerceAtLeast(1) ?: 1
+private fun List<ProductSaleSummary>.firstBest() = maxOfOrNull { it.totalQuantity }?.coerceAtLeast(1.0) ?: 1.0
 
 /** Ranked by pieces sold, with a bar comparing each one with the best seller. */
 @Composable
-private fun TopProducts(products: List<ProductSaleSummary>, best: Int) {
+private fun TopProducts(products: List<ProductSaleSummary>, best: Double) {
     if (products.isEmpty()) return EmptyNote("Sin datos para este periodo")
     products.forEachIndexed { index, product -> ProductRow(index + 1, product, best) }
 }
@@ -514,7 +514,7 @@ private fun AllProductsDialog(products: List<ProductSaleSummary>, period: String
 }
 
 @Composable
-private fun ProductRow(rank: Int, product: ProductSaleSummary, best: Int) {
+private fun ProductRow(rank: Int, product: ProductSaleSummary, best: Double) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(

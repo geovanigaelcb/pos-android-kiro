@@ -65,8 +65,8 @@ internal fun paperRows(bytes: ByteArray): List<PaperRow> {
 /** A made-up order, to see and print the tickets without selling anything. */
 internal class SampleOrder(style: TicketStyle) {
     private val items = listOf(
-        TicketLineItem(2, "Producto de ejemplo", 120.0, listOf("Sin cebolla"), "con salsa aparte"),
-        TicketLineItem(3, "Refresco", 69.0)
+        TicketLineItem(2.0, "Producto de ejemplo", 120.0, listOf("Sin cebolla"), "con salsa aparte"),
+        TicketLineItem(3.0, "Refresco", 69.0)
     )
     private val dateTime = "01/01/2026 12:00"
 

@@ -229,7 +229,7 @@ class PosViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Units left of each product that has an inventory, without counting this order. (spec 21, Req 2.2) */
-    val stockLeft: StateFlow<Map<String, Int>> = (inventory?.left() ?: flowOf(emptyMap()))
+    val stockLeft: StateFlow<Map<String, Double>> = (inventory?.left() ?: flowOf(emptyMap()))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
     private val _completedOrder = MutableStateFlow<CompletedOrder?>(null)
@@ -544,7 +544,7 @@ class PosViewModel(
             productName = "--- DIVISOR ---",
             emoji = "",
             basePrice = 0.00,
-            quantity = 1,
+            quantity = 1.0,
             selectedCustomizations = emptyList(),
             extraNotes = "",
             totalPrice = 0.00,
@@ -580,7 +580,7 @@ class PosViewModel(
             productName = "--- DIVISOR ---",
             emoji = "",
             basePrice = 0.0,
-            quantity = 1,
+            quantity = 1.0,
             selectedCustomizations = emptyList(),
             extraNotes = "",
             totalPrice = 0.0,
@@ -1016,6 +1016,13 @@ class PosViewModel(
         _isCheckoutVisible.value = false
         _isConfirmationModalVisible.value = false
         _confirmButtonText.value = "Confirmar Pago"
+    }
+
+    /** Leaves everything as if just opened; for adding products to an order already made. (spec 30, Req 3) */
+    fun clearOrder() {
+        resetPosState()
+        _editingCartItem.value = null
+        selectCategory(null)
     }
 
     private companion object {

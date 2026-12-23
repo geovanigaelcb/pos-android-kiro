@@ -25,7 +25,9 @@ data class PaymentEntity(
     val amount: Double,
     /** Storage value of a PaymentMethod. */
     val method: String,
-    val timestamp: Long
+    val timestamp: Long,
+    /** The product it was for; null when it was for the whole order. (spec 30, Req 2.2) */
+    val concept: String? = null
 )
 
 /** What one sold line took from a supply, to give exactly that back. (spec 25, Req 3.2) */

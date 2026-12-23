@@ -68,12 +68,14 @@ data class GroupDraft(
 
 data class NewProductUiState(
     // ── Basic product fields ──────────────────────────────────────────────────
-    val emoji: String = "🛒",
+    val emoji: String = "📦",
     val name: String = "",
     val description: String = "",
     val priceText: String = "",                  // raw Decimal field text
     /** What it costs to buy or make; blank when it is not known. (spec 27, Req 3.1) */
     val costText: String = "",
+    /** (spec 30, Req 1.1) */
+    val sellsParts: Boolean = false,
 
     // ── Emoji picker ──────────────────────────────────────────────────────────
     val emojiPickerExpanded: Boolean = false,
@@ -217,6 +219,8 @@ class NewProductViewModel(
     }
 
     fun updateCostText(newText: String) = _uiState.update { it.copy(costText = sanitizePriceInput(newText)) }
+
+    fun setSellsParts(value: Boolean) = _uiState.update { it.copy(sellsParts = value) }
 
     // ── Menu dropdown ─────────────────────────────────────────────────────────
 
@@ -431,6 +435,7 @@ class NewProductViewModel(
                 description       = product.description,
                 priceText         = plainPrice(product.basePrice),
                 costText          = product.cost?.let(::plainPrice).orEmpty(),
+                sellsParts        = product.sellsParts,
                 selectedCategory  = matchingCategory,
                 isSaving          = false,
                 saveResult        = null,
@@ -576,6 +581,7 @@ class NewProductViewModel(
                                 description = s.description.trim(),
                                 basePrice   = basePrice,
                                 cost        = s.costText.toDoubleOrNull(),
+                                sellsParts  = s.sellsParts,
                                 isActive    = editIsActive,
                                 categoryId  = s.selectedCategory!!.id
                             )
@@ -619,6 +625,7 @@ class NewProductViewModel(
                                 description = s.description.trim(),
                                 basePrice   = basePrice,
                                 cost        = s.costText.toDoubleOrNull(),
+                                sellsParts  = s.sellsParts,
                                 isActive    = true,
                                 categoryId  = s.selectedCategory!!.id
                             )

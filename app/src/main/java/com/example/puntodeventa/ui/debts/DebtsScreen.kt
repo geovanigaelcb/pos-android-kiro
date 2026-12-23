@@ -36,6 +36,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -49,6 +50,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.puntodeventa.data.local.Debt
 import com.example.puntodeventa.data.model.cents
 import com.example.puntodeventa.ui.common.ScreenHeader
+import com.example.puntodeventa.ui.pos.AddingTo
 import com.example.puntodeventa.ui.pos.CategoryChip
 import com.example.puntodeventa.ui.pos.money
 import com.example.puntodeventa.ui.stats.StatsFormatters
@@ -58,7 +60,12 @@ import java.time.ZoneId
 
 /** Who owes, how much, and how much has come in. (spec 25, Req 2) */
 @Composable
-fun DebtsScreen(viewModel: DebtsViewModel, requestCancel: (() -> Unit) -> Unit) {
+fun DebtsScreen(
+    viewModel: DebtsViewModel,
+    requestCancel: (() -> Unit) -> Unit,
+    /** The sales screen, used to add products to an order. (spec 30, Req 3) */
+    addProducts: @Composable (AddingTo) -> Unit
+) {
     val all by viewModel.debts.collectAsStateWithLifecycle()
     val filter by viewModel.filter.collectAsStateWithLifecycle()
     val detail by viewModel.detail.collectAsStateWithLifecycle()
@@ -71,6 +78,27 @@ fun DebtsScreen(viewModel: DebtsViewModel, requestCancel: (() -> Unit) -> Unit) 
             Toast.makeText(context, it, Toast.LENGTH_LONG).show()
             viewModel.clearMessage()
         }
+    }
+
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var kitchen by remember { mutableStateOf(viewModel.tellsKitchen) }
+    val target = detail
+    // Also when the order was paid or cancelled meanwhile.
+    LaunchedEffect(target == null) { if (target == null) adding = false }
+    if (adding && target != null) {
+        val order = target.debt.order
+        addProducts(
+            AddingTo(
+                customer = "${StatsFormatters.displayCustomerName(order.customerName)} ${ticketNumberOf(order)?.let { "#$it" }.orEmpty()}",
+                owed = target.debt.owed,
+                tellKitchen = kitchen,
+                onTellKitchen = { kitchen = it },
+                busy = busy,
+                onDone = { lines -> viewModel.addItems(order, lines, kitchen) { adding = false } },
+                onClose = { adding = false }
+            )
+        )
+        return
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -136,7 +164,7 @@ fun DebtsScreen(viewModel: DebtsViewModel, requestCancel: (() -> Unit) -> Unit) 
         }
     }
 
-    detail?.let { DebtDetailDialog(it, busy, viewModel, requestCancel) }
+    detail?.let { DebtDetailDialog(it, busy, viewModel, requestCancel) { adding = true } }
 }
 
 @Composable

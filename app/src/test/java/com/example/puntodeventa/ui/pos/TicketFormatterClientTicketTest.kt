@@ -8,8 +8,8 @@ import io.kotest.matchers.string.shouldStartWith
 class TicketFormatterClientTicketTest : FunSpec({
 
     val sampleItems = listOf(
-        TicketLineItem(quantity = 2, productName = "Taco al Pastor", lineTotal = 70.0),
-        TicketLineItem(quantity = 1, productName = "Agua Fresca", lineTotal = 25.0)
+        TicketLineItem(quantity = 2.0, productName = "Taco al Pastor", lineTotal = 70.0),
+        TicketLineItem(quantity = 1.0, productName = "Agua Fresca", lineTotal = 25.0)
     )
 
     test("formatClientTicket contains LOS TACOS header") {
@@ -101,7 +101,7 @@ class TicketFormatterClientTicketTest : FunSpec({
             dateTime = "15/01/2025 14:30:00",
             customerName = "Maria",
             paymentStatus = "Pagado",
-            items = listOf(TicketLineItem(1, "Combo Grande", 116.0)),
+            items = listOf(TicketLineItem(1.0, "Combo Grande", 116.0)),
             totalAmount = total
         )
         // subtotal = 116 / 1.16 = 100.00
@@ -129,7 +129,7 @@ class TicketFormatterClientTicketTest : FunSpec({
 
     test("formatClientTicket truncates long product names to 30 chars") {
         val longName = "Super Taco Especial de Barbacoa con Guacamole Extra"
-        val items = listOf(TicketLineItem(1, longName, 150.0))
+        val items = listOf(TicketLineItem(1.0, longName, 150.0))
         val ticket = TicketFormatter.formatClientTicket(
             ticketId = "ORD-003",
             dateTime = "15/01/2025 14:30:00",

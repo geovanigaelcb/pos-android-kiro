@@ -73,7 +73,7 @@ class TicketFormatterPropertyTest : StringSpec({
 
             val items = listOf(
                 TicketLineItem(
-                    quantity = 1,
+                    quantity = 1.0,
                     productName = "Producto Test",
                     lineTotal = scenario.totalAmount
                 )
@@ -118,7 +118,7 @@ class TicketFormatterPropertyTest : StringSpec({
         ) { scenario ->
             val items = listOf(
                 TicketLineItem(
-                    quantity = 1,
+                    quantity = 1.0,
                     productName = "Producto Test",
                     lineTotal = scenario.totalAmount
                 )
@@ -165,7 +165,7 @@ class TicketFormatterPropertyTest : StringSpec({
 
             val items = listOf(
                 TicketLineItem(
-                    quantity = 1,
+                    quantity = 1.0,
                     productName = "Producto Test",
                     lineTotal = scenario.totalAmount
                 )
@@ -241,7 +241,7 @@ class TicketFormatterPropertyTest : StringSpec({
             Arb.extraNotesString().filter { it.trim().isNotEmpty() }
         ) { extraNotes ->
             val item = TicketLineItem(
-                quantity = 1,
+                quantity = 1.0,
                 productName = "Producto",
                 lineTotal = 50.0,
                 customizations = emptyList(),
@@ -309,7 +309,7 @@ class TicketFormatterPropertyTest : StringSpec({
             Arb.of("", " ", "   ", "\t", "\n", "  \t  ", "\n\t\n")
         ) { emptyNotes ->
             val item = TicketLineItem(
-                quantity = 1,
+                quantity = 1.0,
                 productName = "Producto Test",
                 lineTotal = 50.0,
                 customizations = emptyList(),

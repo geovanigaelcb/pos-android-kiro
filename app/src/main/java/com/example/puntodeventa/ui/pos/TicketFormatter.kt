@@ -7,6 +7,7 @@ import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.model.TicketStyle
 import com.example.puntodeventa.data.model.cents
 import java.math.BigDecimal
+import com.example.puntodeventa.data.model.quantityLabel
 import java.math.RoundingMode
 import java.nio.charset.Charset
 import java.text.Normalizer
@@ -15,7 +16,7 @@ import java.text.Normalizer
  * Data class representing a single line item on a ticket.
  */
 data class TicketLineItem(
-    val quantity: Int,
+    val quantity: Double,
     val productName: String,
     val lineTotal: Double, // only used for client ticket
     val customizations: List<String> = emptyList(), // display names of selected customization options
@@ -165,8 +166,7 @@ object TicketFormatter {
                 sb.appendLine("-".repeat(48))
                 continue
             }
-            val qty = item.quantity.toString().padEnd(5)
-            val name = item.productName.take(30).padEnd(30)
+            val (qty, name) = quantityAndName(item)
             val amount = formatCurrency(item.lineTotal).padStart(13)
             sb.appendLine("$qty$name$amount")
             for (customization in item.customizations) {
@@ -240,8 +240,7 @@ object TicketFormatter {
                 sb.appendLine("-".repeat(48))
                 continue
             }
-            val qty = item.quantity.toString().padEnd(5)
-            val name = item.productName.take(30).padEnd(30)
+            val (qty, name) = quantityAndName(item)
             val emptyPrice = "".padStart(13)
             sb.appendLine("$qty$name$emptyPrice")
             for (customization in item.customizations) {
@@ -255,7 +254,7 @@ object TicketFormatter {
 
         // Total article count (directly after last item, no separator) — excludes dividers
         val totalCount = items.filter { !it.isDivider }.sumOf { it.quantity }
-        sb.appendLine("Total: $totalCount Artículos")
+        sb.appendLine("Total: ${quantityLabel(totalCount)} Artículos")
 
         // Footer
         sb.appendEnd(design, ticketId, dateTime)
@@ -301,7 +300,7 @@ object TicketFormatter {
                 itemsSb.appendLine(SEPARATOR)
                 continue
             }
-            itemsSb.appendLine(listOf(item.quantity.toString(), quantitySymbol, item.productName).joinWords())
+            itemsSb.appendLine(listOf(quantityLabel(item.quantity), quantitySymbol, item.productName).joinWords())
             item.customizations.forEach { itemsSb.appendLine("$optionSymbol $it") }
             val notes = item.extraNotes.trim()
             if (notes.isNotEmpty()) itemsSb.appendLine("$noteSymbol $notes")
@@ -311,7 +310,7 @@ object TicketFormatter {
 
         // Footer: article count (excludes dividers) + footer lines
         val totalCount = items.filter { !it.isDivider }.sumOf { it.quantity }
-        footerSb.appendLine("Total: $totalCount Artículos")
+        footerSb.appendLine("Total: ${quantityLabel(totalCount)} Artículos")
         footerSb.appendEnd(design, ticketId, dateTime)
 
         return InternalTicketSegments(
@@ -419,6 +418,13 @@ object TicketFormatter {
         }
 
         return sb.toString()
+    }
+
+    /** Both columns take 35 characters; a quantity like "10 1/2" borrows the room of the name. (spec 30, Req 1.5) */
+    private fun quantityAndName(item: TicketLineItem): Pair<String, String> {
+        val quantity = quantityLabel(item.quantity)
+        val column = maxOf(5, quantity.length + 1)
+        return quantity.padEnd(column) to item.productName.take(35 - column).padEnd(35 - column)
     }
 
     private fun symbolOf(text: String) = TicketStyle.symbol(printable(text))

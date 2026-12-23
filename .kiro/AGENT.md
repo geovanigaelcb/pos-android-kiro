@@ -1,7 +1,7 @@
 # AGENT.md — PuntoDeVenta
 
 > **Mapa de contexto maestro.** Este archivo describe el estado **real** del proyecto (no el planificado).
-> Última actualización: 2026-12-22 · Rama: `master` · Specs indexadas: 31 · Specs completas: 30/31
+> Última actualización: 2026-12-22 · Rama: `master` · Specs indexadas: 32 · Specs completas: 31/32
 > **Reglas de trabajo:** ver [`CLAUDE.md`](../CLAUDE.md). Lo hecho sin spec propia está en §3, "Trabajo sin spec".
 > Estado local: soporte **multiimpresora LAN + discovery** implementado; **dashboard de estadísticas enterprise** con gráfica de ventas interactiva, indicadores de comparación vs periodo anterior, desglose por método de pago y exportación CSV — entregado y pushed a `main` y `master`.
 
@@ -44,7 +44,7 @@ Flujo funcional completo hoy:
 | UI | Jetpack Compose (BOM `2026.02.01`) + Material 3 + `material-icons-extended` |
 | Build | Gradle KTS + **version catalog** (`libs.*`), AGP `9.2.1`, KSP `2.2.10-2.0.2` |
 | SDK | `minSdk 24` · `compileSdk 37` · `targetSdk 37` |
-| Persistencia | Room `2.7.1` (KSP) + DataStore Preferences `1.1.4` (tema e impresoras) + SharedPreferences solo para migración legacy de impresoras. **AppDatabase v8** con migraciones 4→5, 5→6, 6→7 y 7→8. |
+| Persistencia | Room `2.7.1` (KSP) + DataStore Preferences `1.1.4` (tema e impresoras) + SharedPreferences solo para migración legacy de impresoras. **AppDatabase v9** con migraciones 4→5, 5→6, 6→7, 7→8 y 8→9. |
 | Serialización | kotlinx-serialization-json `1.8.1` (catálogo y lista de impresoras) |
 | Lifecycle | lifecycle `2.11.0` (viewmodel-compose, runtime-compose), activity-compose `1.13.0` |
 | Arquitectura | MVVM + UDF, `StateFlow` / `collectAsStateWithLifecycle()` |
@@ -98,7 +98,7 @@ app/src/main/java/com/example/puntodeventa/
     ├── printer/                 # Pantalla/config multiimpresora: bottom sheet, formulario, switches,
     │                            #       discovery, ControlPanel, StatusPanel, ViewModel/UiState
     ├── inventory/               # InventoryScreen, InventoryViewModel, InventoryEditor (formulario e IA)
-    ├── debts/                   # Por cobrar: DebtsScreen, DebtsViewModel, DebtDetailDialog (pagos, descuento, cancelar)
+    ├── debts/                   # Por cobrar: DebtsScreen, DebtsViewModel, DebtDetailDialog (pagos, liquidar un producto, descuento, cancelar); agregar productos usa `PosScreen` con `AddingTo`
     ├── promotions/              # PromotionsDialog: promociones y aquí / para llevar
     ├── ai/                      # "Agregar con IA": AiAddDialog, AiAddViewModel
     ├── common/                  # Ventanas compartidas: AppDialog, ConfirmDialog, StepSection, OptionTile
@@ -266,6 +266,7 @@ renumerar, mover ni borrar specs.**
 | 27 | `27_low_stock_extras_profit` | **4/4 ✅** | Aviso "casi se acaba", extras que gastan inventario, costos y ganancia real. |
 | 28 | `28_print_options` | **4/4 ✅** | Con o sin ticket, qué tickets salen y qué hacer si la impresora no responde (`SaleOptionsRepository.printing`). |
 | 29 | `29_more_units` | **3/3 ✅** | Metro cúbico, docena, galón, onza líquida y metro vienen de fábrica (`StockUnit.entries`). |
+| 30 | `30_fractions_and_line_payments` | **7/7 ✅** | Vender por partes (`products.sellsParts`, cantidades `Double`, `data/model/Quantity.kt`), liquidar un producto (`order_items.paid`, `payments.concept`), agregar a un pedido con la pantalla de Vender e icono de Productos (`ProductsIcon`). |
 
 ### Trabajo sin spec (después de la 19)
 

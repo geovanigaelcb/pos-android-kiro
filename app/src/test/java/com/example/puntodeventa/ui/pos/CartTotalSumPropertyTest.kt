@@ -33,7 +33,7 @@ class CartTotalSumPropertyTest : StringSpec({
                 productName = "Product",
                 emoji = "🛒",
                 basePrice = 10.0,
-                quantity = 1,
+                quantity = 1.0,
                 selectedCustomizations = emptyList(),
                 extraNotes = "",
                 totalPrice = BigDecimal.valueOf(totalPrice)

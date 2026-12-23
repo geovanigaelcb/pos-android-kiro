@@ -32,6 +32,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.defaultMinSize
+import com.example.puntodeventa.data.model.NOTHING_LEFT
+import com.example.puntodeventa.data.model.quantityLabel
+import kotlin.math.floor
 import androidx.compose.ui.unit.sp
 import com.example.puntodeventa.data.model.Product
 import java.util.Locale
@@ -47,8 +51,8 @@ fun ProductGrid(
     products: List<Product>,
     onProductTapped: (Product) -> Unit,
     modifier: Modifier = Modifier,
-    cartQuantities: Map<String, Int> = emptyMap(),
-    stockLeft: Map<String, Int> = emptyMap(),
+    cartQuantities: Map<String, Double> = emptyMap(),
+    stockLeft: Map<String, Double> = emptyMap(),
     lowStock: Set<String> = emptySet()
 ) {
     if (products.isEmpty()) {
@@ -69,15 +73,17 @@ fun ProductGrid(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(products, key = { it.id }) { product ->
-                val inCart = cartQuantities[product.id] ?: 0
-                ProductCard(product, inCart, stockLeft[product.id]?.minus(inCart), product.id in lowStock) { onProductTapped(product) }
+                val inCart = cartQuantities[product.id] ?: 0.0
+                // Half of one is only something left when half of one can be sold.
+                val left = stockLeft[product.id]?.minus(inCart)?.let { if (product.sellsParts) it else floor(it + NOTHING_LEFT) }
+                ProductCard(product, inCart, left, product.id in lowStock) { onProductTapped(product) }
             }
         }
     }
 }
 
 @Composable
-private fun ProductCard(product: Product, inCart: Int, left: Int?, low: Boolean, onClick: () -> Unit) {
+private fun ProductCard(product: Product, inCart: Double, left: Double?, low: Boolean, onClick: () -> Unit) {
     Card(
         onClick = onClick,
         shape = RoundedCornerShape(20.dp),
@@ -106,9 +112,9 @@ private fun ProductCard(product: Product, inCart: Int, left: Int?, low: Boolean,
                 // Only a warning: it can still be sold. (spec 21, Req 2.2, 2.3)
                 if (left != null) {
                     Text(
-                        text = if (left <= 0) "Agotado" else if (low) "Casi se acaba: $left" else "Quedan $left",
+                        text = if (left < NOTHING_LEFT) "Agotado" else if (low) "Casi se acaba: ${quantityLabel(left)}" else "Quedan ${quantityLabel(left)}",
                         color = when {
-                            left <= 0 -> MaterialTheme.colorScheme.error
+                            left < NOTHING_LEFT -> MaterialTheme.colorScheme.error
                             low -> LowStockColor
                             else -> MaterialTheme.colorScheme.onSurfaceVariant
                         },
@@ -134,10 +140,11 @@ private fun ProductCard(product: Product, inCart: Int, left: Int?, low: Boolean,
             }
             if (inCart > 0) {
                 Box(
-                    Modifier.align(Alignment.TopEnd).padding(10.dp).size(36.dp).background(PayGreen, CircleShape),
+                    Modifier.align(Alignment.TopEnd).padding(10.dp).defaultMinSize(36.dp, 36.dp)
+                        .background(PayGreen, CircleShape).padding(horizontal = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("$inCart", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text(quantityLabel(inCart), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
             }
         }

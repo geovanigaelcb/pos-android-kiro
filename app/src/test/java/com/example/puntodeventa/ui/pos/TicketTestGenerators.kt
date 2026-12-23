@@ -53,7 +53,7 @@ fun Arb.Companion.extraNotesString(): Arb<String> =
  * - 0–5 selectedCustomizations
  */
 fun Arb.Companion.cartItem(): Arb<CartItem> = arbitrary { rs ->
-    val quantity = Arb.int(1..99).bind()
+    val quantity = Arb.int(1..99).bind().toDouble()
     val basePrice = Arb.positiveMoney().bind()
     val productName = Arb.cp850String(1..30).bind()
     val extraNotes = Arb.cp850String(0..280).bind()
@@ -71,7 +71,7 @@ fun Arb.Companion.cartItem(): Arb<CartItem> = arbitrary { rs ->
         .add(customizations.fold(java.math.BigDecimal.ZERO) { acc, c ->
             acc.add(java.math.BigDecimal.valueOf(c.extraPrice))
         })
-        .multiply(java.math.BigDecimal.valueOf(quantity.toLong()))
+        .multiply(java.math.BigDecimal.valueOf(quantity.toDouble()))
         .setScale(2, java.math.RoundingMode.HALF_UP)
         .toDouble()
 

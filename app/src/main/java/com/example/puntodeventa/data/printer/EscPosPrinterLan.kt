@@ -484,7 +484,7 @@ object EscPosPrinterLan {
     private const val OPTION_PREFIX = "$OPTION_MARGIN- "
     private const val NOTE_PREFIX = "$OPTION_MARGIN* Nota: "
     private val NOTE_MARGIN = " ".repeat(13)
-    private val DISH_LINE = Regex("^(\\d+) +(\\S.*?) +(\\$\\S+)$")
+    private val DISH_LINE = Regex("^((?:\\d+ )?\\d+/\\d+|\\d+(?:\\.\\d+)?) +(\\S.*?) +(\\$\\S+)$")
     private val BIG_AMOUNT = Regex("^(Total:|Pago .*:|Cambio:|Resta por pagar:) +(\\$\\S+)$")
     private const val NARROW = 32
     private const val WIDE = 48

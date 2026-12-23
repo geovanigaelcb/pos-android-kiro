@@ -32,7 +32,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableDoubleStateOf
+import com.example.puntodeventa.data.model.MAX_QUANTITY_SOLD
+import com.example.puntodeventa.data.model.parseParts
+import com.example.puntodeventa.data.model.quantityLabel
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,7 +80,14 @@ fun ProductModal(
     val isEditMode = editingCartItem != null
 
     // ── Internal state ───────────────────────────────────────────────────────
-    var quantity by remember { mutableIntStateOf(editingCartItem?.quantity ?: 1) }
+    var quantity by remember { mutableDoubleStateOf(editingCartItem?.quantity ?: 1.0) }
+    // Any other part, written by hand; empty while the buttons are used. (spec 30, Req 1.2)
+    var typedQuantity by remember { mutableStateOf("") }
+    fun choose(value: Double) {
+        quantity = value
+        typedQuantity = ""
+    }
+    val quantityFits = typedQuantity.isBlank() || parseParts(typedQuantity) != null
     var extraNotes by remember { mutableStateOf(editingCartItem?.extraNotes ?: "") }
 
     // For "multiple_checkboxes": track selected option IDs per group
@@ -139,7 +149,7 @@ fun ProductModal(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${money(product.basePrice)} por pieza",
+                            text = "${money(product.basePrice)} ${if (product.sellsParts) "completo" else "por pieza"}",
                             fontSize = 15.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -203,31 +213,46 @@ fun ProductModal(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    StepButton("−", quantity > 1) { quantity = clampQuantity(quantity, -1) }
+                    StepButton("−", canTakeOne(quantity)) { choose(clampQuantity(quantity, -1)) }
                     Text(
-                        text = quantity.toString(),
-                        fontSize = 48.sp,
+                        text = quantityLabel(quantity),
+                        fontSize = if (quantityLabel(quantity).length > 3) 34.sp else 48.sp,
+                        maxLines = 1,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.width(140.dp)
                     )
-                    StepButton("+", quantity < 99) { quantity = clampQuantity(quantity, 1) }
+                    StepButton("+", quantity < MAX_QUANTITY_SOLD) { choose(clampQuantity(quantity, 1)) }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    listOf(1, 2, 3, 5, 10).forEach { number ->
+                    (if (product.sellsParts) PART_BUTTONS else WHOLE_BUTTONS).forEach { number ->
                         OutlinedButton(
-                            onClick = { quantity = number },
+                            onClick = { choose(number) },
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(0.dp),
                             modifier = Modifier.weight(1f).height(52.dp)
                         ) {
-                            Text("$number", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                            Text(quantityLabel(number), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                }
+                if (product.sellsParts) {
+                    OutlinedTextField(
+                        value = typedQuantity,
+                        onValueChange = { text ->
+                            typedQuantity = text.take(9)
+                            parseParts(text)?.let { quantity = it }
+                        },
+                        label = { Text("Otra cantidad (ej. 0.5, 1/2 o 1 1/2)") },
+                        isError = !quantityFits,
+                        supportingText = if (quantityFits) null else ({ Text("Escríbela así: 0.5 o 1/2") }),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -257,11 +282,12 @@ fun ProductModal(
                                 )
                             )
                         },
+                        enabled = quantityFits,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.weight(2f).height(60.dp)
                     ) {
                         Text(
-                            "${if (isEditMode) "Actualizar" else "Agregar"} $quantity · ${money(totalPrice)}",
+                            "${if (isEditMode) "Actualizar" else "Agregar"} ${quantityLabel(quantity)} · ${money(totalPrice)}",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -271,6 +297,9 @@ fun ProductModal(
         }
     }
 }
+
+private val WHOLE_BUTTONS = listOf(1.0, 2.0, 3.0, 5.0, 10.0)
+private val PART_BUTTONS = listOf(0.25, 1.0 / 3, 0.5, 0.75, 1.0)
 
 private fun noteParts(notes: String): List<String> = notes.split(", ").filter { it.isNotBlank() }
 

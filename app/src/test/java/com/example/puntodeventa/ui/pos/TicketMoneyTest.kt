@@ -10,7 +10,7 @@ import io.kotest.matchers.string.shouldNotContain
 
 /** (spec 25, Req 1.4; spec 26, Req 1.6, 2.2) */
 class TicketMoneyTest : StringSpec({
-    val items = listOf(TicketLineItem(2, "Taco", 40.0, emptyList(), ""))
+    val items = listOf(TicketLineItem(2.0, "Taco", 40.0, emptyList(), ""))
     fun ticket(money: TicketMoney, service: Service? = null) = TicketFormatter.formatClientTicket(
         "007", "20/12/2026 10:00:00", "Jaime", "Paga Después", items, 40.0 - money.discount, service = service, money = money
     )
@@ -32,7 +32,7 @@ class TicketMoneyTest : StringSpec({
 
     "a changed order keeps its number and name and shows the new products" {
         val text = TicketFormatter.rewriteClientTicket(
-            ticket(TicketMoney()), "Pagado", items + TicketLineItem(1, "Refresco", 15.0, emptyList(), ""), 55.0,
+            ticket(TicketMoney()), "Pagado", items + TicketLineItem(1.0, "Refresco", 15.0, emptyList(), ""), 55.0,
             TicketMoney(payments = listOf(Payment(PaymentMethod.CASH, 55.0)))
         )
         text shouldContain "Ticket: 007"

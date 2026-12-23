@@ -125,7 +125,7 @@ class StatsCsvBuilderPropertyTest : StringSpec({
             val products = names.indices.map { index ->
                 ProductSaleSummary(
                     productName = names[index],
-                    totalQuantity = quantities.getOrElse(index) { 0 },
+                    totalQuantity = quantities.getOrElse(index) { 0 }.toDouble(),
                     totalRevenue = revenues.getOrElse(index) { 0.0 }
                 )
             }
@@ -167,8 +167,8 @@ class StatsCsvBuilderPropertyTest : StringSpec({
 
     "row counts match the state" {
         val products = listOf(
-            ProductSaleSummary("Taco de asada", 64, 1_280.0),
-            ProductSaleSummary("Agua de horchata", 20, 300.0)
+            ProductSaleSummary("Taco de asada", 64.0, 1_280.0),
+            ProductSaleSummary("Agua de horchata", 20.0, 300.0)
         )
         val rows = parseCsv(
             StatsCsvBuilder.build(sampleState(products), generatedAtMillis = 1_785_050_000_000L)
@@ -184,7 +184,7 @@ class StatsCsvBuilderPropertyTest : StringSpec({
     "a product name containing a comma stays a single quoted cell" {
         val rows = parseCsv(
             StatsCsvBuilder.build(
-                sampleState(listOf(ProductSaleSummary("Taco, con todo", 3, 60.0))),
+                sampleState(listOf(ProductSaleSummary("Taco, con todo", 3.0, 60.0))),
                 generatedAtMillis = 1_785_050_000_000L
             )
         )

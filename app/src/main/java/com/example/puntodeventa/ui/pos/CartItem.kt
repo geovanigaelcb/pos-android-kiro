@@ -26,7 +26,7 @@ data class SelectedCustomization(
  * @property productName Display name of the product
  * @property emoji Product emoji (max 8 characters)
  * @property basePrice Base price of the product (≥ 0.00)
- * @property quantity Number of units (1..99)
+ * @property quantity How many: more than 0, up to 999; 0.5 is half of one
  * @property selectedCustomizations List of customization options selected for this item
  * @property extraNotes Additional notes from the cashier (0..280 characters)
  * @property totalPrice Calculated as (basePrice + Σ extraPrices) × quantity, rounded to 2 decimal places
@@ -38,7 +38,7 @@ data class CartItem(
     val productName: String,
     val emoji: String,
     val basePrice: Double,
-    val quantity: Int,
+    val quantity: Double,
     val selectedCustomizations: List<SelectedCustomization>,
     val extraNotes: String,
     val totalPrice: Double,

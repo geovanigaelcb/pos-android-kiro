@@ -6,6 +6,6 @@ package com.example.puntodeventa.data.model
  */
 data class ProductSaleSummary(
     val productName: String,
-    val totalQuantity: Int,
+    val totalQuantity: Double,
     val totalRevenue: Double
 )

@@ -47,14 +47,14 @@ class TicketFormatterPreservationTest : FunSpec({
     val arbLineItem = Arb.double(0.01..9999.99).map { price ->
         val roundedPrice = BigDecimal(price).setScale(2, RoundingMode.HALF_UP).toDouble()
         TicketLineItem(
-            quantity = (1..20).random(),
+            quantity = (1..20).random().toDouble(),
             productName = listOf("Taco", "Burrito", "Quesadilla", "Agua", "Refresco").random(),
             lineTotal = roundedPrice
         )
     }
 
     fun arbLineItemWithName(name: String, qty: Int) = TicketLineItem(
-        quantity = qty,
+        quantity = qty.toDouble(),
         productName = name,
         lineTotal = (10..500).random().toDouble()
     )
@@ -231,7 +231,7 @@ class TicketFormatterPreservationTest : FunSpec({
      * Property 10: Article Count = Sum of Quantities
      *
      * For any items: the internal ticket contains "Total: {N} Artículos"
-     * where N = items.sumOf { it.quantity }
+     * where N = items.sumOf { it.quantity }.toInt()
      *
      * **Validates: Requirements 3.6**
      */
@@ -248,7 +248,7 @@ class TicketFormatterPreservationTest : FunSpec({
                 items = items
             )
 
-            val expectedCount = items.sumOf { it.quantity }
+            val expectedCount = items.sumOf { it.quantity }.toInt()
             internalTicket shouldContain "Total: $expectedCount Artículos"
         }
     }

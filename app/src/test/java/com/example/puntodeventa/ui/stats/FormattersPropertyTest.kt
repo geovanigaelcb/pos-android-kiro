@@ -46,7 +46,7 @@ class FormattersPropertyTest : StringSpec({
      */
     "Property 11 — formatQuantitySold ends with ' vendidos'" {
         forAll(PropTestConfig(iterations = 100), Arb.int(0..10_000)) { qty ->
-            val result = StatsFormatters.formatQuantitySold(qty)
+            val result = StatsFormatters.formatQuantitySold(qty.toDouble())
             result.endsWith(" vendidos") && result.startsWith("$qty")
         }
     }

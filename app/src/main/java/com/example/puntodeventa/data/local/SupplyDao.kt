@@ -115,6 +115,9 @@ interface SupplyDao {
     @Query("SELECT id, emoji, name FROM products ORDER BY name COLLATE NOCASE ASC, id ASC")
     fun productsFlow(): Flow<List<ProductName>>
 
+    @Query("SELECT id FROM products WHERE sellsParts = 1")
+    suspend fun soldByParts(): List<String>
+
     // ── Units of the user (spec 22) ──────────────────────────────────────────
 
     @Upsert

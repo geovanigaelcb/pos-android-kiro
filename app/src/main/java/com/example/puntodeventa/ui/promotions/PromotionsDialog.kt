@@ -25,7 +25,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
+import com.example.puntodeventa.ui.common.AppSwitch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -103,7 +103,7 @@ fun PromotionsDialog(
                         IconButton(onClick = { deleting = promo }) {
                             Icon(Icons.Rounded.DeleteOutline, "Borrar ${promo.name}", tint = MaterialTheme.colorScheme.error)
                         }
-                        Switch(
+                        AppSwitch(
                             promo.active,
                             { scope.launch { promotions.save(promo.copy(active = it)) } },
                             Modifier.semantics { contentDescription = "${promo.name} encendida" }
@@ -236,7 +236,7 @@ fun ServiceDialog(options: SaleOptionsRepository, onDismiss: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(service.label, Modifier.weight(1f), fontSize = 18.sp)
-                Switch(service in chosen, onCheckedChange = null)
+                AppSwitch(service in chosen, onCheckedChange = null)
             }
         }
         Text(

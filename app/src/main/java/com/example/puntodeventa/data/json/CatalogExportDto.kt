@@ -51,7 +51,9 @@ data class ProductDto(
     val customizationGroups: List<CustomizationGroupDto>,
     /** Missing in copies saved before the inventory; empty when the product does not have one. */
     val inventory: List<InventoryUseDto>? = null,
-    val cost: Double? = null
+    val cost: Double? = null,
+    /** Null in copies made before it existed. (spec 30) */
+    val sellsParts: Boolean? = null
 )
 
 /** One supply the product spends; [own] is the stock of the product itself, which has no name. */

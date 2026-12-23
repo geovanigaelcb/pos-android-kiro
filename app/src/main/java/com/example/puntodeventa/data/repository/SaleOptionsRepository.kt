@@ -6,7 +6,7 @@ import com.example.puntodeventa.data.model.PrintOptions
 import com.example.puntodeventa.data.model.Service
 import com.example.puntodeventa.data.model.WhenCharging
 
-/** How this business charges. */
+/** How this business charges and shows itself. */
 class SaleOptionsRepository(private val prefs: SharedPreferences) {
 
     /** Which of "comer aquí / para llevar / a domicilio" are asked at checkout; none by default. (spec 26, Req 2) */
@@ -29,7 +29,13 @@ class SaleOptionsRepository(private val prefs: SharedPreferences) {
             .putString(IF_FAILS, value.ifFails.name)
             .apply()
 
+    /** Name of the picture of the Productos button. (spec 30, Req 4.1) */
+    var productsIcon: String?
+        get() = prefs.getString(PRODUCTS_ICON, null)
+        set(value) = prefs.edit().putString(PRODUCTS_ICON, value).apply()
+
     companion object {
+        private const val PRODUCTS_ICON = "products_icon"
         private const val WHEN = "print_when"
         private const val CLIENT = "print_client"
         private const val KITCHEN = "print_kitchen"

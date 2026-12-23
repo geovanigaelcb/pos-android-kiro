@@ -16,9 +16,9 @@ class KitchenTicketTest : StringSpec({
     val items = TicketFormatter.formatInternalTicketSegmented(
         "008", "13/12/2026", "Ana", "Pagado",
         listOf(
-            TicketLineItem(2, name, 190.0, listOf("Sin cebolla"), "sin picante,\npara llevar"),
-            TicketLineItem(1, "--- DIVISOR ---", 0.0, isDivider = true),
-            TicketLineItem(10, "Agua", 250.0)
+            TicketLineItem(2.0, name, 190.0, listOf("Sin cebolla"), "sin picante,\npara llevar"),
+            TicketLineItem(1.0, "--- DIVISOR ---", 0.0, isDivider = true),
+            TicketLineItem(10.0, "Agua", 250.0)
         )
     ).items
 

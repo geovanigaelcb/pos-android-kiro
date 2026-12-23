@@ -49,7 +49,7 @@ class NonCompletionPreservesCartPropertyTest : StringSpec({
 
     val arbCartItem = Arb.string(3..10).map { name ->
         val basePrice = (100..10000).random() / 100.0
-        val quantity = (1..99).random()
+        val quantity = (1..99).random().toDouble()
         val customizations = (0..(0..3).random()).map {
             SelectedCustomization(
                 optionId = UUID.randomUUID().toString(),

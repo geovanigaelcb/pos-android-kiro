@@ -47,7 +47,7 @@ class AiCatalogSaver(private val database: AppDatabase) {
                         include = true, alreadyExists = false, category = category.name, emoji = product.emoji,
                         name = product.name, description = product.description,
                         price = priceText(product.basePrice), groups = groups, active = product.isActive,
-                        inventory = inventory.load(product.id)
+                        inventory = inventory.load(product.id), sellsParts = product.sellsParts
                     )
                 )
             }
@@ -80,7 +80,8 @@ class AiCatalogSaver(private val database: AppDatabase) {
                         description = draft.description.trim(),
                         basePrice = parsePrice(draft.price)!!,
                         isActive = draft.active,
-                        categoryId = categoryId(draft.category)
+                        categoryId = categoryId(draft.category),
+                        sellsParts = draft.sellsParts
                     )
                 )
                 insertGroups(productId, draft.groups)
@@ -100,7 +101,8 @@ class AiCatalogSaver(private val database: AppDatabase) {
                         description = draft.description.trim(),
                         basePrice = parsePrice(draft.price)!!,
                         isActive = draft.active,
-                        categoryId = categoryId(draft.category)
+                        categoryId = categoryId(draft.category),
+                        sellsParts = draft.sellsParts
                     )
                 )
                 // The draft says nothing about what an option spends, so it keeps it. (spec 27, Req 2.2)

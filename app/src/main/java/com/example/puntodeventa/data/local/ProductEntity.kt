@@ -1,5 +1,6 @@
 package com.example.puntodeventa.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -25,5 +26,7 @@ data class ProductEntity(
     val basePrice: Double,                // ≥ 0.0
     val isActive: Boolean,
     val categoryId: String,               // FK → categories.id
-    val cost: Double? = null              // what it costs the business; null = not told
+    val cost: Double? = null,             // what it costs the business; null = not told
+    @ColumnInfo(defaultValue = "0")
+    val sellsParts: Boolean = false       // half of one can be sold (spec 30)
 )

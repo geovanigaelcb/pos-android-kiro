@@ -8,8 +8,8 @@ import io.kotest.property.arbitrary.double
 import io.kotest.property.arbitrary.int
 import io.kotest.property.checkAll
 
-private fun line(id: String, price: Double, quantity: Int = 1, extras: Double = 0.0, category: String = "c") =
-    PriceLine(id, id, category, price, quantity, (price + extras) * quantity)
+private fun line(id: String, price: Double, quantity: Number = 1, extras: Double = 0.0, category: String = "c") =
+    PriceLine(id, id, category, price, quantity.toDouble(), (price + extras) * quantity.toDouble())
 
 /** Payments in parts (spec 25) and promotions (spec 26). */
 class MoneyRulesTest : StringSpec({

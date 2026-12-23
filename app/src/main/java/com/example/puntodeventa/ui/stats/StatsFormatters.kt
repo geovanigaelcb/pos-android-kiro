@@ -1,5 +1,6 @@
 package com.example.puntodeventa.ui.stats
 
+import com.example.puntodeventa.data.model.quantityLabel
 import java.text.NumberFormat
 import java.time.Instant
 import java.time.ZoneId
@@ -53,8 +54,8 @@ object StatsFormatters {
     /**
      * Formats a quantity sold as "{quantity} vendidos".
      */
-    fun formatQuantitySold(quantity: Int): String {
-        return "$quantity vendidos"
+    fun formatQuantitySold(quantity: Double): String {
+        return "${quantityLabel(quantity)} vendidos"
     }
 
     /**

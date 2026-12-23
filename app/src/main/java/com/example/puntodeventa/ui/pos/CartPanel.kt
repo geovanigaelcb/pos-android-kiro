@@ -44,6 +44,8 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.example.puntodeventa.data.model.MAX_QUANTITY_SOLD
+import com.example.puntodeventa.data.model.quantityLabel
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 
@@ -69,7 +71,9 @@ fun CartPanel(
     onToggleDivider: () -> Unit,
     onCheckout: () -> Unit,
     modifier: Modifier = Modifier,
-    discount: Double = 0.0
+    discount: Double = 0.0,
+    /** Set when it is not charged now but added to an order already made. (spec 30, Req 3) */
+    adding: AddingTo? = null
 ) {
     val count = cartItems.filterNot { it.isDivider }.sumOf { it.quantity }
     Column(
@@ -78,7 +82,7 @@ fun CartPanel(
             .background(MaterialTheme.colorScheme.surface)
             .padding(12.dp)
     ) {
-        Text("Pedido", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
+        Text(if (adding == null) "Pedido" else "Lo que se agrega", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(8.dp))
         LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (cartItems.isEmpty()) {
@@ -104,7 +108,7 @@ fun CartPanel(
                 }
             }
         }
-        if (cartItems.isNotEmpty()) {
+        if (cartItems.isNotEmpty() && adding == null) {
             TextButton(onClick = onToggleDivider) {
                 Icon(Icons.Rounded.ContentCut, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(8.dp))
@@ -115,19 +119,19 @@ fun CartPanel(
             Text("Descuento: -${money(discount)}", color = PayGreen, fontWeight = FontWeight.Bold)
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("$count producto(s)", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+            Text("${quantityLabel(count)} producto(s)", color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
             Text(money(cartTotal), fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = MaterialTheme.colorScheme.onSurface)
         }
         Button(
             onClick = onCheckout,
-            enabled = count > 0,
+            enabled = count > 0 && adding?.busy != true,
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = PayGreen, contentColor = Color.White),
             modifier = Modifier.fillMaxWidth().height(68.dp)
         ) {
-            Icon(Icons.Rounded.Payments, contentDescription = null)
+            Icon(if (adding == null) Icons.Rounded.Payments else Icons.Rounded.Add, contentDescription = null)
             Spacer(Modifier.width(10.dp))
-            Text("Cobrar ${money(cartTotal)}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("${if (adding == null) "Cobrar" else "Agregar"} ${money(cartTotal)}", fontSize = 20.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
@@ -168,13 +172,13 @@ internal fun CartLine(
                 Text(details, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f))
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
-                FilledTonalIconButton(onClick = { onChangeQuantity(-1) }, enabled = enabled && item.quantity > 1) {
+                FilledTonalIconButton(onClick = { onChangeQuantity(-1) }, enabled = enabled && canTakeOne(item.quantity)) {
                     Icon(Icons.Rounded.Remove, contentDescription = "Quitar uno")
                 }
-                Box(Modifier.width(if (compact) 36.dp else 52.dp), contentAlignment = Alignment.Center) {
-                    Text("${item.quantity}", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(Modifier.width(if (compact) 46.dp else 60.dp), contentAlignment = Alignment.Center) {
+                    Text(quantityLabel(item.quantity), fontSize = 20.sp, maxLines = 1, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                FilledTonalIconButton(onClick = { onChangeQuantity(1) }, enabled = enabled && item.quantity < 99) {
+                FilledTonalIconButton(onClick = { onChangeQuantity(1) }, enabled = enabled && item.quantity < MAX_QUANTITY_SOLD) {
                     Icon(Icons.Rounded.Add, contentDescription = "Agregar uno")
                 }
                 Spacer(Modifier.weight(1f))

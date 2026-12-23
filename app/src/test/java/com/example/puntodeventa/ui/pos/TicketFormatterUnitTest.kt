@@ -18,7 +18,7 @@ class TicketFormatterUnitTest : StringSpec({
      */
     "ticket contains exact financial labels" {
         val items = listOf(
-            TicketLineItem(quantity = 1, productName = "Taco", lineTotal = 100.0)
+            TicketLineItem(quantity = 1.0, productName = "Taco", lineTotal = 100.0)
         )
 
         val output = TicketFormatter.formatClientTicket(
@@ -45,7 +45,7 @@ class TicketFormatterUnitTest : StringSpec({
      */
     "cashReceived less than totalAmount with PAGADO shows change as dollar 0.00" {
         val items = listOf(
-            TicketLineItem(quantity = 1, productName = "Taco", lineTotal = 100.0)
+            TicketLineItem(quantity = 1.0, productName = "Taco", lineTotal = 100.0)
         )
 
         // cashReceived = 50 < totalAmount = 100, but change is coerced to 0.0 by caller
@@ -74,7 +74,7 @@ class TicketFormatterUnitTest : StringSpec({
     "ticket with 0 customizations and empty extraNotes has no extra lines" {
         val items = listOf(
             TicketLineItem(
-                quantity = 1,
+                quantity = 1.0,
                 productName = "Taco al Pastor",
                 lineTotal = 45.0,
                 customizations = emptyList(),
@@ -109,7 +109,7 @@ class TicketFormatterUnitTest : StringSpec({
 
         val items = listOf(
             TicketLineItem(
-                quantity = 1,
+                quantity = 1.0,
                 productName = "Producto",
                 lineTotal = 50.0,
                 customizations = emptyList(),
@@ -159,7 +159,7 @@ class TicketFormatterUnitTest : StringSpec({
 
         val items = listOf(
             TicketLineItem(
-                quantity = 1,
+                quantity = 1.0,
                 productName = "Producto",
                 lineTotal = 50.0,
                 customizations = emptyList(),
@@ -209,7 +209,7 @@ class TicketFormatterUnitTest : StringSpec({
         val name30 = "C".repeat(30)
 
         val items = listOf(
-            TicketLineItem(quantity = 1, productName = name30, lineTotal = 50.0)
+            TicketLineItem(quantity = 1.0, productName = name30, lineTotal = 50.0)
         )
 
         val output = TicketFormatter.formatClientTicket(
@@ -235,7 +235,7 @@ class TicketFormatterUnitTest : StringSpec({
         val expectedTruncated = "D".repeat(30)
 
         val items = listOf(
-            TicketLineItem(quantity = 1, productName = name31, lineTotal = 50.0)
+            TicketLineItem(quantity = 1.0, productName = name31, lineTotal = 50.0)
         )
 
         val output = TicketFormatter.formatClientTicket(
@@ -264,7 +264,7 @@ class TicketFormatterUnitTest : StringSpec({
 
         val items = listOf(
             TicketLineItem(
-                quantity = 1,
+                quantity = 1.0,
                 productName = "Producto",
                 lineTotal = 50.0,
                 customizations = listOf(option40),
@@ -297,7 +297,7 @@ class TicketFormatterUnitTest : StringSpec({
 
         val items = listOf(
             TicketLineItem(
-                quantity = 1,
+                quantity = 1.0,
                 productName = "Producto",
                 lineTotal = 50.0,
                 customizations = listOf(option41),

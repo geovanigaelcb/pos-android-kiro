@@ -30,11 +30,11 @@ class CartItemPriceCalculationPropertyTest : StringSpec({
             Arb.list(Arb.double(0.0..500.0), range = 0..10),
             Arb.int(1..99)
         ) { basePrice, extraPrices, quantity ->
-            val actual = calculateItemTotal(basePrice, extraPrices, quantity)
+            val actual = calculateItemTotal(basePrice, extraPrices, quantity.toDouble())
 
             val expected = BigDecimal.valueOf(basePrice)
                 .add(extraPrices.fold(BigDecimal.ZERO) { acc, price -> acc.add(BigDecimal.valueOf(price)) })
-                .multiply(BigDecimal.valueOf(quantity.toLong()))
+                .multiply(BigDecimal.valueOf(quantity.toDouble()))
                 .setScale(2, RoundingMode.HALF_UP)
                 .toDouble()
 

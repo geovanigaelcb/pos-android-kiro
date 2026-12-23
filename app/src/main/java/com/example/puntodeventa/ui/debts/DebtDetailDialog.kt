@@ -6,11 +6,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -32,11 +28,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,25 +42,24 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.puntodeventa.data.local.CustomizationGroupEntity
-import com.example.puntodeventa.data.local.CustomizationOptionEntity
 import com.example.puntodeventa.data.local.OrderEntity
 import com.example.puntodeventa.data.model.ManualDiscount
 import com.example.puntodeventa.data.model.PaymentMethod
-import com.example.puntodeventa.data.model.Product
 import com.example.puntodeventa.data.model.cents
 import com.example.puntodeventa.ui.common.AppDialog
 import com.example.puntodeventa.ui.common.DialogHeader
 import com.example.puntodeventa.ui.inventory.DialogActions
-import com.example.puntodeventa.ui.pos.CartItem
-import com.example.puntodeventa.ui.pos.ProductModal
+import com.example.puntodeventa.ui.pos.canTakeOne
 import com.example.puntodeventa.ui.pos.money
+import com.example.puntodeventa.data.local.OrderItemEntity
+import com.example.puntodeventa.data.model.MAX_QUANTITY_SOLD
+import com.example.puntodeventa.data.model.quantityLabel
+import androidx.compose.material3.FilledTonalButton
 import com.example.puntodeventa.ui.pos.typedAmount
 import com.example.puntodeventa.ui.stats.StatsFormatters
 import com.example.puntodeventa.ui.tickets.ticketNumberOf
 
-private enum class Doing { PAY, ADD, DISCOUNT, CANCEL }
+private enum class Doing { PAY, DISCOUNT, CANCEL }
 
 /** One order still owed: its products, its payments and everything that can be done with it. (spec 25, Req 2) */
 @Composable
@@ -74,10 +67,12 @@ internal fun DebtDetailDialog(
     detail: DebtDetail,
     busy: Boolean,
     viewModel: DebtsViewModel,
-    requestCancel: (() -> Unit) -> Unit
+    requestCancel: (() -> Unit) -> Unit,
+    onAdd: () -> Unit
 ) {
     val debt = detail.debt
     val order = debt.order
+    var settling by remember { mutableStateOf<OrderItemEntity?>(null) }
     var doing by remember { mutableStateOf<Doing?>(null) }
     AppDialog(onDismiss = { viewModel.open(null) }, wide = 980) {
         DialogHeader(
@@ -90,11 +85,12 @@ internal fun DebtDetailDialog(
             Column(Modifier.weight(1.3f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Lo que pidió", fontWeight = FontWeight.Bold)
                 detail.lines.forEach { line ->
-                    Line(line, enabled = !busy, onlyOne = detail.lines.size == 1) {
-                        viewModel.setQuantity(order.id, line.item.id, it)
-                    }
+                    Line(
+                        line, debt.owed, enabled = !busy, onlyOne = detail.lines.size == 1,
+                        onSettle = { settling = line.item }
+                    ) { viewModel.setQuantity(order.id, line.item.id, it) }
                 }
-                OutlinedButton(onClick = { doing = Doing.ADD }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onAdd, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
                     Icon(Icons.Rounded.Add, contentDescription = null)
                     Text("Agregar algo más", Modifier.padding(start = 8.dp))
                 }
@@ -105,7 +101,7 @@ internal fun DebtDetailDialog(
                 detail.payments.forEach { payment ->
                     val method = PaymentMethod.fromStorage(payment.method).displayName
                     Amount(
-                        "${if (payment.amount < 0) "Le regresaste" else "Abono"} · $method\n${StatsFormatters.formatDateTime(payment.timestamp)}",
+                        "${if (payment.amount < 0) "Le regresaste" else payment.concept?.let { "Pagó $it" } ?: "Abono"} · $method\n${StatsFormatters.formatDateTime(payment.timestamp)}",
                         money(payment.amount)
                     )
                 }
@@ -142,11 +138,23 @@ internal fun DebtDetailDialog(
         }
     }
 
+    // (spec 30, Req 2.1)
+    settling?.let { item ->
+        PayDialog(
+            owed = item.owed(debt.owed),
+            onDismiss = { settling = null },
+            title = "Liquidar ${item.productName}",
+            startsFull = true
+        ) { method, amount ->
+            viewModel.payItem(order.id, item, method, amount)
+            settling = null
+        }
+    }
+
     val close = { doing = null }
     when (doing) {
         null -> Unit
         Doing.PAY -> PayDialog(debt.owed, close) { method, amount -> viewModel.pay(order.id, method, amount); close() }
-        Doing.ADD -> AddProductDialog(viewModel, close) { line, kitchen -> viewModel.addItem(order, line, kitchen); close() }
         Doing.DISCOUNT -> DiscountDialog(order.totalAmount, order.discount > 0, close) {
             // On top of what it already had, so a discount never makes the total go up.
             viewModel.addDiscount(order.id, it?.of(order.totalAmount))
@@ -165,22 +173,38 @@ private fun Amount(label: String, amount: String) {
 }
 
 @Composable
-private fun Line(line: DebtLine, enabled: Boolean, onlyOne: Boolean, onQuantity: (Int) -> Unit) {
+private fun Line(
+    line: DebtLine,
+    orderOwed: Double,
+    enabled: Boolean,
+    onlyOne: Boolean,
+    onSettle: () -> Unit,
+    onQuantity: (Double) -> Unit
+) {
     val item = line.item
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(item.productName, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val detail = (line.extras + listOfNotNull(item.extraNotes?.let { "Nota: $it" })).joinToString(" · ")
             if (detail.isNotEmpty()) Text(detail, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(money(item.totalPrice), fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+            Text(money(cents(item.totalPrice - item.discount)), fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
+            val owed = item.owed(orderOwed)
+            if (item.paid > 0 && owed > 0) Text("Ya pagó ${money(item.paid)} de este", fontSize = 13.sp)
+            if (owed > 0) {
+                FilledTonalButton(onClick = onSettle, enabled = enabled, contentPadding = PaddingValues(horizontal = 14.dp)) {
+                    Text("Liquidar ${money(owed)}")
+                }
+            } else {
+                Text("✓ Liquidado", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+            }
         }
-        val last = item.quantity == 1
-        IconButton(onClick = { onQuantity(item.quantity - 1) }, enabled = enabled && !(last && onlyOne)) {
+        val last = !canTakeOne(item.quantity)
+        IconButton(onClick = { onQuantity(if (last) 0.0 else item.quantity - 1) }, enabled = enabled && !(last && onlyOne)) {
             if (last) Icon(Icons.Rounded.DeleteOutline, "Quitar ${item.productName}", tint = MaterialTheme.colorScheme.error)
             else Icon(Icons.Rounded.Remove, "Uno menos de ${item.productName}")
         }
-        Text("${item.quantity}", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        IconButton(onClick = { onQuantity(item.quantity + 1) }, enabled = enabled && item.quantity < 99) {
+        Text(quantityLabel(item.quantity), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        IconButton(onClick = { onQuantity(item.quantity + 1) }, enabled = enabled && item.quantity < MAX_QUANTITY_SOLD) {
             Icon(Icons.Rounded.Add, "Uno más de ${item.productName}")
         }
     }
@@ -201,20 +225,27 @@ internal fun MoneyField(label: String, text: String, modifier: Modifier = Modifi
 
 /** One payment, whole or a part; more cash than what is owed gives change. (Req 2.3) */
 @Composable
-private fun PayDialog(owed: Double, onDismiss: () -> Unit, onPay: (PaymentMethod, Double) -> Unit) {
+private fun PayDialog(
+    owed: Double,
+    onDismiss: () -> Unit,
+    title: String = "¿Cuánto te dio?",
+    startsFull: Boolean = false,
+    onPay: (PaymentMethod, Double) -> Unit
+) {
+    val whole = owed.toBigDecimal().toPlainString().removeSuffix(".0")
     var method by remember { mutableStateOf(PaymentMethod.CASH) }
-    var text by remember { mutableStateOf("") }
+    var text by remember { mutableStateOf(if (startsFull) whole else "") }
     val typed = typedAmount(text)
     val over = typed?.let { cents(it - owed) } ?: 0.0
     val valid = typed != null && (over <= 0 || method == PaymentMethod.CASH)
     AppDialog(onDismiss = onDismiss, wide = 540) {
-        DialogHeader(Icons.Rounded.Payments, "¿Cuánto te dio?", "Le faltan ${money(owed)}", onDismiss)
+        DialogHeader(Icons.Rounded.Payments, title, "Le faltan ${money(owed)}", onDismiss)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PaymentMethod.entries.forEach { FilterChip(it == method, { method = it }, { Text(it.displayName) }) }
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MoneyField("Cantidad", text, Modifier.weight(1f)) { text = it }
-            OutlinedButton(onClick = { text = owed.toBigDecimal().toPlainString().removeSuffix(".0") }) { Text("Todo") }
+            OutlinedButton(onClick = { text = whole }) { Text("Todo") }
         }
         Text(
             when {
@@ -291,49 +322,5 @@ internal fun CancelSaleDialog(order: OrderEntity, paid: Double, onDismiss: () ->
                 modifier = Modifier.weight(1f).height(56.dp)
             ) { Text("Sí, cancelar venta") }
         }
-    }
-}
-
-/** Finds a product of any menu and opens the usual window to choose its options. (Req 2.4) */
-@Composable
-private fun AddProductDialog(viewModel: DebtsViewModel, onDismiss: () -> Unit, onAdd: (CartItem, Boolean) -> Unit) {
-    val products by remember { viewModel.catalog }.collectAsStateWithLifecycle(emptyList())
-    var search by remember { mutableStateOf("") }
-    var kitchen by remember { mutableStateOf(viewModel.tellsKitchen) }
-    var chosen by remember { mutableStateOf<Product?>(null) }
-    var options by remember {
-        mutableStateOf<Pair<List<CustomizationGroupEntity>, Map<String, List<CustomizationOptionEntity>>>?>(null)
-    }
-    LaunchedEffect(chosen) { options = chosen?.let { viewModel.optionsOf(it.id) } }
-
-    AppDialog(onDismiss = onDismiss, wide = 640) {
-        DialogHeader(Icons.Rounded.Add, "¿Qué más pidió?", "Se suma a lo que debe", onDismiss)
-        OutlinedTextField(search, { search = it.take(40) }, Modifier.fillMaxWidth(), label = { Text("Buscar producto") }, singleLine = true)
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Avisar a cocina (imprime solo lo nuevo)", Modifier.weight(1f))
-            Switch(kitchen, { kitchen = it })
-        }
-        LazyColumn(Modifier.heightIn(max = 380.dp).weight(1f, fill = false)) {
-            items(products.filter { it.name.contains(search.trim(), ignoreCase = true) }, key = { it.id }) { product ->
-                TextButton(onClick = { chosen = product }, modifier = Modifier.fillMaxWidth()) {
-                    Text("${product.emoji} ${product.name}", Modifier.weight(1f), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
-                    Text(money(product.basePrice), Modifier.width(90.dp), fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-    }
-    val product = chosen
-    val loaded = options
-    if (product != null && loaded != null) {
-        ProductModal(
-            product = product,
-            customizationGroups = loaded.first,
-            customizationOptions = loaded.second,
-            onAddToCart = {
-                if (chosen != null) onAdd(it, kitchen)
-                chosen = null
-            },
-            onDismiss = { chosen = null }
-        )
     }
 }

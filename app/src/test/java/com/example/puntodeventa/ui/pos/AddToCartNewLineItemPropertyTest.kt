@@ -55,7 +55,7 @@ class AddToCartNewLineItemPropertyTest : StringSpec({
                     productName = "Test Product",
                     emoji = "🍔",
                     basePrice = 10.0,
-                    quantity = quantity,
+                    quantity = quantity.toDouble(),
                     selectedCustomizations = listOf(
                         SelectedCustomization(
                             optionId = "opt-1",
@@ -100,7 +100,7 @@ class AddToCartNewLineItemPropertyTest : StringSpec({
                     productName = "Product ${seed % 5}",
                     emoji = "🛒",
                     basePrice = (seed % 100).toDouble(),
-                    quantity = (seed % 99) + 1,
+                    quantity = (seed % 99) + 1.0,
                     selectedCustomizations = emptyList(),
                     extraNotes = "note-$index",
                     totalPrice = ((seed % 100) * ((seed % 99) + 1)).toDouble()
