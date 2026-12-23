@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.puntodeventa.data.model.MAX_QUANTITY_SOLD
 import com.example.puntodeventa.data.model.quantityLabel
+import com.example.puntodeventa.data.model.isSaidExactly
 import androidx.compose.ui.unit.sp
 import java.util.Locale
 
@@ -78,7 +79,7 @@ fun CartPanel(
     adding: AddingTo? = null,
     gives: Map<String, Gives> = emptyMap()
 ) {
-    val count = cartItems.filterNot { it.isDivider }.sumOf { it.quantity }
+    val count = cartItems.filterNot { it.isDivider }.sumOf { if (isSaidExactly(it.quantity)) it.quantity else 1.0 }
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -181,6 +182,8 @@ internal fun CartLine(
                 Text(details, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f))
             }
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+                // 2.036 trips says nothing: the measure above does, and the pencil changes it. (spec 33, Req 2.2)
+                if (gives == null || isSaidExactly(item.quantity)) {
                 FilledTonalIconButton(onClick = { onChangeQuantity(-1) }, enabled = enabled && canTakeOne(item.quantity)) {
                     Icon(Icons.Rounded.Remove, contentDescription = "Quitar uno")
                 }
@@ -189,6 +192,7 @@ internal fun CartLine(
                 }
                 FilledTonalIconButton(onClick = { onChangeQuantity(1) }, enabled = enabled && item.quantity < MAX_QUANTITY_SOLD) {
                     Icon(Icons.Rounded.Add, contentDescription = "Agregar uno")
+                }
                 }
                 Spacer(Modifier.weight(1f))
                 if (compact) {

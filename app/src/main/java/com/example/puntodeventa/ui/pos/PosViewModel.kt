@@ -1,6 +1,7 @@
 package com.example.puntodeventa.ui.pos
 
 import com.example.puntodeventa.data.model.Gives
+import com.example.puntodeventa.data.model.StockUnit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -236,6 +237,10 @@ class PosViewModel(
     /** What one of each product is. (spec 31, Req 1.3) */
     val gives: StateFlow<Map<String, Gives>> = (inventory?.gives() ?: flowOf(emptyMap()))
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** To write how much is sold in any unit, the user's own included. (spec 33, Req 1.2) */
+    val units: StateFlow<List<StockUnit>> = (inventory?.units() ?: flowOf(StockUnit.entries))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), StockUnit.entries)
 
     private val _completedOrder = MutableStateFlow<CompletedOrder?>(null)
     val completedOrder: StateFlow<CompletedOrder?> = _completedOrder

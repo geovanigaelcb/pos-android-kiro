@@ -54,6 +54,7 @@ import com.example.puntodeventa.ui.pos.money
 import com.example.puntodeventa.data.local.OrderItemEntity
 import com.example.puntodeventa.data.model.MAX_QUANTITY_SOLD
 import com.example.puntodeventa.data.model.quantityLabel
+import com.example.puntodeventa.data.model.isSaidExactly
 import androidx.compose.material3.FilledTonalButton
 import com.example.puntodeventa.ui.pos.typedAmount
 import com.example.puntodeventa.ui.stats.StatsFormatters
@@ -185,6 +186,8 @@ private fun Line(
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(item.productName, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            // (spec 33, Req 2.2)
+            line.given?.let { Text(it, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             val detail = (line.extras + listOfNotNull(item.extraNotes?.let { "Nota: $it" })).joinToString(" · ")
             if (detail.isNotEmpty()) Text(detail, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(money(cents(item.totalPrice - item.discount)), fontSize = 14.sp, color = MaterialTheme.colorScheme.primary)
@@ -198,13 +201,15 @@ private fun Line(
                 Text("✓ Liquidado", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
             }
         }
-        val last = !canTakeOne(item.quantity)
+        // One trip more or less makes no sense for what was measured. (spec 33, Req 2.2)
+        val measured = line.given != null && !isSaidExactly(item.quantity)
+        val last = measured || !canTakeOne(item.quantity)
         IconButton(onClick = { onQuantity(if (last) 0.0 else item.quantity - 1) }, enabled = enabled && !(last && onlyOne)) {
             if (last) Icon(Icons.Rounded.DeleteOutline, "Quitar ${item.productName}", tint = MaterialTheme.colorScheme.error)
             else Icon(Icons.Rounded.Remove, "Uno menos de ${item.productName}")
         }
-        Text(quantityLabel(item.quantity), fontSize = 18.sp, fontWeight = FontWeight.Bold)
-        IconButton(onClick = { onQuantity(item.quantity + 1) }, enabled = enabled && item.quantity < MAX_QUANTITY_SOLD) {
+        if (!measured) Text(quantityLabel(item.quantity), fontSize = 18.sp, fontWeight = FontWeight.Bold)
+        if (!measured) IconButton(onClick = { onQuantity(item.quantity + 1) }, enabled = enabled && item.quantity < MAX_QUANTITY_SOLD) {
             Icon(Icons.Rounded.Add, "Uno más de ${item.productName}")
         }
     }

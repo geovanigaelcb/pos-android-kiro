@@ -24,8 +24,17 @@ fun quantityLabel(quantity: Double): String {
 
 private val FRACTION = Regex("(?:(\\d{1,3}) +)?(\\d{1,3})/(\\d{1,3})")
 
+/** Whether [quantityLabel] says it without rounding: 1/6 of a trip is not, 1/8 is. (spec 33, Req 2.1) */
+fun isSaidExactly(quantity: Double): Boolean {
+    val rest = quantity - floor(quantity + SAME)
+    return abs(quantity * 1000 - round(quantity * 1000)) < SAME * 1000 || PARTS.any { (up, down) -> abs(rest - up.toDouble() / down) < SAME }
+}
+
 /** Reads "0.5", "1/2" or "1 1/2"; null when it is not a quantity that can be sold. (spec 30, Req 1.2) */
-fun parseParts(text: String): Double? {
+fun parseParts(text: String): Double? = parseMeasure(text)?.takeIf { it <= MAX_QUANTITY_SOLD }
+
+/** The same for meters, kilos or grams, which can be many more. (spec 33, Req 1.1) */
+fun parseMeasure(text: String): Double? {
     val clean = text.trim().replace(',', '.')
     val fraction = FRACTION.matchEntire(clean)
     val value = if (fraction != null) {
@@ -34,7 +43,7 @@ fun parseParts(text: String): Double? {
         (whole.toIntOrNull() ?: 0) + up.toDouble() / down.toInt()
     } else {
         // Three decimals, like the inventory.
-        clean.takeIf { it.matches(Regex("\\d{0,3}(\\.\\d*)?")) }?.toDoubleOrNull()?.let { round(it * 1000) / 1000 }
+        clean.takeIf { it.matches(Regex("\\d{0,7}(\\.\\d*)?")) }?.toDoubleOrNull()?.let { round(it * 1000) / 1000 }
     }
-    return value?.takeIf { it > 0 && it <= MAX_QUANTITY_SOLD }
+    return value?.takeIf { it > 0 }
 }

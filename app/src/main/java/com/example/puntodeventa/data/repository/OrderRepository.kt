@@ -245,10 +245,9 @@ class OrderRepository(
         val text = order.clientTicketText?.takeIf { it.isNotBlank() } ?: return null
         val extras = orderDao.customizationsOnce(order.id).groupBy { it.orderItemId }
         val payments = orderDao.paymentsOnce(order.id).map { Payment(PaymentMethod.fromStorage(it.method), it.amount) }
-        val mode = quantityAs()
-        val gives = if (mode == QuantityAs.SOLD) emptyMap() else gives()
+        val gives = gives()
         return TicketFormatter.rewriteClientTicket(
-            quantityAs = mode,
+            quantityAs = quantityAs(),
             text = text,
             paymentStatus = order.status,
             items = orderDao.itemsOnce(order.id).map { item ->

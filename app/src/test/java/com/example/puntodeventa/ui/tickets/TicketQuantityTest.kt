@@ -8,12 +8,15 @@ import com.example.puntodeventa.data.model.StockUnit
 import com.example.puntodeventa.data.model.SupplyUse
 import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.model.TicketSize
+import com.example.puntodeventa.data.model.parseMeasure
+import com.example.puntodeventa.data.model.quantityText
 import com.example.puntodeventa.data.printer.EscPosPrinterLan
 import com.example.puntodeventa.data.repository.ProductStock
 import com.example.puntodeventa.ui.inventory.SupplyUsers
 import com.example.puntodeventa.ui.pos.TicketFormatter
 import com.example.puntodeventa.ui.pos.TicketLineItem
 import com.example.puntodeventa.ui.pos.TicketMoney
+import com.example.puntodeventa.ui.pos.calculateItemTotal
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.ints.shouldBeLessThanOrEqual
@@ -87,6 +90,41 @@ class TicketQuantityTest : StringSpec({
         TicketFormatter.rewriteClientTicket(
             client(QuantityAs.SOLD, soda), "Paga después", listOf(sand), 375.0, TicketMoney(), QuantityAs.GIVEN
         ) shouldContain " 1 metro cúbico de Viaje de arena "
+    }
+
+    "12.213 cubic meters of a 6 m³ trip are charged and printed exactly (spec 33, Req 1.3, 2.1)" {
+        val trip = Gives(6.0, StockUnit.CUBIC_METER)
+        val quantity = trip.quantityFor(parseMeasure("12.213")!!, StockUnit.CUBIC_METER)!!
+        calculateItemTotal(3000.0, emptyList(), quantity) shouldBe 6106.5
+        trip.amountIn(quantity, StockUnit.CUBIC_METER) shouldBe 12.213
+        val line = TicketLineItem(quantity, "Viaje de arena", 6106.5, gives = trip)
+        client(QuantityAs.SOLD, line) shouldContain " 12.213 m³ de Viaje de arena "
+        kitchen(QuantityAs.SOLD, line).items shouldBe "12.213 metros cúbicos de Viaje de arena"
+        // One meter is 1/6 of a trip, which has no short way to be said.
+        kitchen(QuantityAs.SOLD, line.copy(quantity = 1.0 / 6)).items shouldBe "1 metro cúbico de Viaje de arena"
+        kitchen(QuantityAs.SOLD, line.copy(quantity = 0.5)).items shouldBe "1/2 x Viaje de arena"
+        kitchen(QuantityAs.SOLD, line.copy(quantity = 1.0 / 6, gives = null)).items shouldBe "0.167 x Viaje de arena"
+    }
+
+    "it can be written in another unit, up to 999 products (spec 33, Req 1.2)" {
+        val ton = Gives(1.0, StockUnit.TON)
+        ton.quantityFor(parseMeasure("750")!!, StockUnit.KILO) shouldBe 0.75
+        ton.amountIn(0.75, StockUnit.KILO) shouldBe 750.0
+        ton.ticketText(0.75) shouldBe "750 kilos"
+        parseMeasure("12500") shouldBe 12500.0
+        parseMeasure("1/2") shouldBe 0.5
+        parseMeasure("0") shouldBe null
+        ton.quantityFor(1000.0, StockUnit.TON) shouldBe null
+        ton.quantityFor(1.0, StockUnit.LITER) shouldBe null
+        Gives(1.0, StockUnit.PIECE).canBeMeasured shouldBe false
+        Gives(100.0, StockUnit.PIECE).canBeMeasured shouldBe true
+    }
+
+    "every measure comes back as it was written" {
+        for (size in listOf(6.0, 7.0, 0.35)) for (text in listOf("12.213", "0.001", "1", "3.7", "99.999")) {
+            val trip = Gives(size, StockUnit.CUBIC_METER)
+            quantityText(trip.amountIn(trip.quantityFor(parseMeasure(text)!!, trip.unit)!!, trip.unit)) shouldBe text
+        }
     }
 
     "only the products that changed are written (Req 1.4)" {

@@ -1,7 +1,7 @@
 # AGENT.md — PuntoDeVenta
 
 > **Mapa de contexto maestro.** Este archivo describe el estado **real** del proyecto (no el planificado).
-> Última actualización: 2026-12-23 · Rama: `master` · Specs indexadas: 34 · Specs completas: 32/34
+> Última actualización: 2026-12-23 · Rama: `master` · Specs indexadas: 35 · Specs completas: 33/35
 > **Reglas de trabajo:** ver [`CLAUDE.md`](../CLAUDE.md). Lo hecho sin spec propia está en §3, "Trabajo sin spec".
 > Estado local: soporte **multiimpresora LAN + discovery** implementado; **dashboard de estadísticas enterprise** con gráfica de ventas interactiva, indicadores de comparación vs periodo anterior, desglose por método de pago y exportación CSV — entregado y pushed a `main` y `master`.
 
@@ -269,6 +269,7 @@ renumerar, mover ni borrar specs.**
 | 30 | `30_fractions_and_line_payments` | **7/7 ✅** | Vender por partes (`products.sellsParts`, cantidades `Double`, `data/model/Quantity.kt`), liquidar un producto (`order_items.paid`, `payments.concept`), agregar a un pedido con la pantalla de Vender e icono de Productos (`ProductsIcon`). |
 | 31 | `31_what_is_given_and_drawings` | **6/7** | Qué se da en cada venta (`products.givesAmount/givesUnit`, `Gives`), borrar el inventario de un producto, dibujos propios guardados como carácter privado (`Drawing`; **sus códigos no se cambian**) y lista de emojis con buscador (`EmojiGrid`). Donde salga un emoji se usa `EmojiText`, no `Text`. Falta: que la IA llene cuánto se da. |
 | 32 | `32_shared_ingredient_and_ticket_quantity` | **3/3** | Marcar desde un ingrediente todos los productos que lo gastan (`SupplyUsersDialog`, `InventoryRepository.setUsers`) y elegir cómo sale la cantidad en cada ticket (`TicketDesign.quantityAs`). En el texto guardado, un renglón con lo que se da **empieza con un espacio**. |
+| 33 | `33_sell_by_measure` | **3/3** | Al vender se escribe directo la medida (12.213 m³, 750 kg) en productos por partes que dicen cuánto se da; `Gives.quantityFor/amountIn`. La cantidad guardada sigue en productos y sin redondear; si no se dice exacta (`isSaidExactly`), los tickets dicen lo que se da. |
 
 ### Trabajo sin spec (después de la 19)
 

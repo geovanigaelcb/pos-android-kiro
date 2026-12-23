@@ -75,6 +75,7 @@ fun PosScreen(
     val printProblem by viewModel.printProblem.collectAsStateWithLifecycle()
     val stockLeft by viewModel.stockLeft.collectAsStateWithLifecycle()
     val gives by viewModel.gives.collectAsStateWithLifecycle()
+    val units by viewModel.units.collectAsStateWithLifecycle()
     val lowStock by viewModel.lowStock.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val quickNotesRepository = remember { QuickNotesRepository(context) }
@@ -257,6 +258,7 @@ fun PosScreen(
             quickNotes = notesFor(allQuickNotes, selectedProduct!!.categoryId, selectedProduct!!.id),
             product = selectedProduct!!,
             gives = gives[selectedProduct!!.id],
+            units = units,
             customizationGroups = customizationGroups,
             customizationOptions = customizationOptions,
             onAddToCart = { cartItem ->
@@ -275,6 +277,7 @@ fun PosScreen(
             quickNotes = notesFor(allQuickNotes, editingProduct.categoryId, editingProduct.id),
             product = editingProduct!!,
             gives = gives[editingProduct.id],
+            units = units,
             customizationGroups = editCustomizationGroups,
             customizationOptions = editCustomizationOptions,
             onAddToCart = { updatedItem ->

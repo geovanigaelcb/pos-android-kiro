@@ -8,6 +8,7 @@ import com.example.puntodeventa.data.model.Service
 import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.model.TicketStyle
 import com.example.puntodeventa.data.model.cents
+import com.example.puntodeventa.data.model.isSaidExactly
 import java.math.BigDecimal
 import com.example.puntodeventa.data.model.quantityLabel
 import java.math.RoundingMode
@@ -27,7 +28,7 @@ data class TicketLineItem(
     /** What one of it is, "8 m³", when it is known. (spec 32, Req 2) */
     val gives: Gives? = null
 ) {
-    internal fun givenText(short: Boolean = false): String? = if (isDivider) null else gives?.ticketText(quantity, short)
+    internal fun givenText(short: Boolean = false): String? = if (isDivider) null else gives?.ticketText(quantity, short, pieces = !isSaidExactly(quantity))
 }
 
 /** Discounts, payments in parts and what is left to pay. (specs 25 and 26) */
@@ -121,9 +122,13 @@ object TicketFormatter {
         (if (given == null) item else item.copy(customizations = listOf(given) + item.customizations)).printable()
     }
 
-    /** "1 metro cúbico de Arena", or null when the line goes with its quantity. */
+    /**
+     * "1 metro cúbico de Arena", or null when the line goes with its quantity. A quantity that would be
+     * rounded, like 2.0355 trips, says what is given anyway. (spec 33, Req 2.1)
+     */
     private fun givenLine(item: TicketLineItem, mode: QuantityAs, short: Boolean = false): String? =
-        if (mode != QuantityAs.GIVEN) null else item.givenText(short)?.let { "${printable(it)} de ${item.productName}" }
+        if (mode == QuantityAs.BOTH || (mode == QuantityAs.SOLD && isSaidExactly(item.quantity))) null
+        else item.givenText(short)?.let { "${printable(it)} de ${item.productName}" }
 
     /** A line that says what is given is one article, not an eighth of one. */
     private fun articles(items: List<TicketLineItem>, mode: QuantityAs): String = quantityLabel(

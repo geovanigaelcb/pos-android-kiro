@@ -8,6 +8,7 @@ import com.example.puntodeventa.data.local.OrderEntity
 import com.example.puntodeventa.data.local.OrderItemCustomizationEntity
 import com.example.puntodeventa.data.local.OrderItemEntity
 import com.example.puntodeventa.data.local.PaymentEntity
+import com.example.puntodeventa.data.model.isSaidExactly
 import com.example.puntodeventa.data.model.PaymentMethod
 import com.example.puntodeventa.data.model.PrinterConfig
 import com.example.puntodeventa.data.model.Service
@@ -83,7 +84,8 @@ fun filterDebts(debts: List<Debt>, filter: DebtFilter, today: LocalDate, zone: Z
     }
 }
 
-data class DebtLine(val item: OrderItemEntity, val extras: List<String>)
+/** [given] is what was sold in its own measure, "12.213 metros cúbicos". (spec 33, Req 2.2) */
+data class DebtLine(val item: OrderItemEntity, val extras: List<String>, val given: String? = null)
 
 data class DebtDetail(val debt: Debt, val lines: List<DebtLine>, val payments: List<PaymentEntity>)
 
@@ -114,8 +116,11 @@ class DebtsViewModel(
             orders.getPendingOrdersFlow(), orders.itemsFlow(id), orders.customizationsFlow(id), orders.paymentsFlow(id)
         ) { all, items, extras, payments ->
             val byItem = extras.groupBy { it.orderItemId }
+            val gives = orders.gives()
             all.firstOrNull { it.order.id == id }?.let { debt ->
-                DebtDetail(debt, items.map { item -> DebtLine(item, byItem[item.id].orEmpty().map { it.optionName }) }, payments)
+                DebtDetail(debt, items.map { item ->
+                    DebtLine(item, byItem[item.id].orEmpty().map { it.optionName }, gives[item.productId]?.ticketText(item.quantity, pieces = !isSaidExactly(item.quantity)))
+                }, payments)
             }
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

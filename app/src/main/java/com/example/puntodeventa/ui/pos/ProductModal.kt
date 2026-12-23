@@ -37,7 +37,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf
 import com.example.puntodeventa.data.model.MAX_QUANTITY_SOLD
+import androidx.compose.material3.FilterChip
+import com.example.puntodeventa.data.model.StockUnit
+import com.example.puntodeventa.data.model.cents
+import com.example.puntodeventa.data.model.compatibleWith
+import com.example.puntodeventa.data.model.parseMeasure
 import com.example.puntodeventa.data.model.parseParts
+import com.example.puntodeventa.ui.inventory.UnitMenu
 import com.example.puntodeventa.data.model.quantityLabel
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -80,7 +86,8 @@ fun ProductModal(
     editingCartItem: CartItem? = null,
     quickNotes: List<String> = emptyList(),
     /** What one of it is, when it is known. (spec 31, Req 1.3) */
-    gives: Gives? = null
+    gives: Gives? = null,
+    units: List<StockUnit> = StockUnit.entries
 ) {
     val isEditMode = editingCartItem != null
 
@@ -92,7 +99,20 @@ fun ProductModal(
         quantity = value
         typedQuantity = ""
     }
-    val quantityFits = typedQuantity.isBlank() || parseParts(typedQuantity) != null
+    // Meters, kilos… instead of parts of a whole one. (spec 33, Req 1)
+    val measurable = gives?.takeIf { product.sellsParts && it.canBeMeasured }
+    var byMeasure by remember { mutableStateOf(true) }
+    var typedIn by remember { mutableStateOf(gives?.unit ?: StockUnit.PIECE) }
+    val measured = measurable?.takeIf { byMeasure }
+    fun quantityOf(text: String): Double? =
+        if (measured == null) parseParts(text) else parseMeasure(text)?.let { measured.quantityFor(it, typedIn) }
+    val quantityFits = typedQuantity.isBlank() || quantityOf(typedQuantity) != null
+    val amount = measured?.amountIn(quantity, typedIn) ?: quantity
+    /** [value] in what is being written now: meters, or products. */
+    fun chooseAmount(value: Double) {
+        if (measured == null) choose(value) else measured.quantityFor(value, typedIn)?.let(::choose)
+    }
+    fun said(value: Double) = if (measured == null) quantityLabel(value) else "${quantityLabel(value)} ${typedIn.short}"
     var extraNotes by remember { mutableStateOf(editingCartItem?.extraNotes ?: "") }
 
     // For "multiple_checkboxes": track selected option IDs per group
@@ -222,19 +242,33 @@ fun ProductModal(
 
                 Spacer(modifier = Modifier.height(12.dp))
                 // First of all, because the buttons are only shortcuts. (spec 30, Req 1.2)
+                if (measurable != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(byMeasure, { byMeasure = true; typedQuantity = "" }, { Text("Por medida", fontSize = 16.sp) })
+                        FilterChip(!byMeasure, { byMeasure = false; typedQuantity = "" }, { Text("Por partes", fontSize = 16.sp) })
+                        Spacer(Modifier.weight(1f))
+                        if (byMeasure) UnitMenu(typedIn, units.compatibleWith(measurable.unit)) { unit ->
+                            typedIn = unit
+                            // What is written stays as it is, now in the new unit: 500, but kilos. (Req 1.2)
+                            parseMeasure(typedQuantity)?.let { measurable.quantityFor(it, unit) }?.let { quantity = it }
+                        }
+                    }
+                }
                 if (product.sellsParts) {
                     OutlinedTextField(
                         value = typedQuantity,
                         onValueChange = { text ->
-                            typedQuantity = text.take(9)
-                            parseParts(typedQuantity)?.let { quantity = it }
+                            typedQuantity = text.take(11)
+                            quantityOf(typedQuantity)?.let { quantity = it }
                         },
-                        label = { Text("Escribe tú cuánto le das") },
-                        placeholder = { Text("0.10, 1/8, 2.5…") },
+                        label = {
+                            Text(if (measured == null) "Escribe tú cuánto le das" else "¿Cuánto le das? En ${typedIn.label.lowercase()}")
+                        },
+                        placeholder = { Text(if (measured == null) "0.10, 1/8, 2.5…" else "12.213, 0.5, 1/2…") },
                         // Not an error while it is half written, like "0." or "1/".
                         supportingText = {
                             Text(
-                                if (quantityFits) "${quantityLabel(quantity)} × ${money(totalPrice / quantity)} = ${money(totalPrice)}"
+                                if (quantityFits) "${said(amount)} × ${money(cents(totalPrice / amount))} = ${money(totalPrice)}"
                                 else "Con punto o con fracción: 0.10 o 1/8",
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -250,25 +284,25 @@ fun ProductModal(
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    StepButton("−", canTakeOne(quantity)) { choose(clampQuantity(quantity, -1)) }
+                    StepButton("−", canTakeOne(amount)) { chooseAmount(amount - 1) }
                     Text(
-                        text = quantityLabel(quantity),
-                        fontSize = if (quantityLabel(quantity).length > 3) 34.sp else 48.sp,
+                        text = quantityLabel(amount),
+                        fontSize = quantityLabel(amount).length.let { if (it > 6) 24.sp else if (it > 3) 34.sp else 48.sp },
                         maxLines = 1,
                         fontWeight = FontWeight.ExtraBold,
                         textAlign = TextAlign.Center,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.width(140.dp)
                     )
-                    StepButton("+", quantity < MAX_QUANTITY_SOLD) { choose(clampQuantity(quantity, 1)) }
+                    StepButton("+", quantity < MAX_QUANTITY_SOLD) { chooseAmount(if (measured == null) clampQuantity(quantity, 1) else amount + 1) }
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    (if (product.sellsParts) PART_BUTTONS else WHOLE_BUTTONS).forEach { number ->
+                    (if (measured != null || !product.sellsParts) WHOLE_BUTTONS else PART_BUTTONS).forEach { number ->
                         OutlinedButton(
-                            onClick = { choose(number) },
+                            onClick = { chooseAmount(number) },
                             shape = RoundedCornerShape(14.dp),
                             contentPadding = PaddingValues(0.dp),
                             modifier = Modifier.weight(1f).height(52.dp)
@@ -310,7 +344,8 @@ fun ProductModal(
                         modifier = Modifier.weight(2f).height(60.dp)
                     ) {
                         Text(
-                            "${if (isEditMode) "Actualizar" else "Agregar"} ${quantityLabel(quantity)} · ${money(totalPrice)}",
+                            "${if (isEditMode) "Actualizar" else "Agregar"} ${said(amount)} · ${money(totalPrice)}",
+                            textAlign = TextAlign.Center,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
                         )

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.defaultMinSize
 import com.example.puntodeventa.data.model.NOTHING_LEFT
 import com.example.puntodeventa.data.model.quantityLabel
+import com.example.puntodeventa.data.model.isSaidExactly
 import kotlin.math.floor
 import androidx.compose.ui.unit.sp
 import com.example.puntodeventa.data.model.Product
@@ -158,7 +159,8 @@ private fun ProductCard(product: Product, inCart: Double, left: Double?, low: Bo
                         .background(PayGreen, CircleShape).padding(horizontal = 8.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(quantityLabel(inCart), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    val said = if (isSaidExactly(inCart)) null else gives?.ticketText(inCart, short = true, pieces = true)
+                    Text(said ?: quantityLabel(inCart), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 }
             }
         }
