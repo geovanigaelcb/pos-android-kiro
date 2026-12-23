@@ -14,15 +14,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.Restore
-import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.EditNote
-import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -31,11 +27,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -47,9 +42,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.puntodeventa.data.model.Category
-import com.example.puntodeventa.ui.common.AppDialog
-import com.example.puntodeventa.ui.common.DialogHeader
-import com.example.puntodeventa.ui.common.OptionTile
 import com.example.puntodeventa.ui.pos.CategoryChip
 
 /** The main things to do in Configuración, each with its icon and what it is for. */
@@ -57,13 +49,8 @@ import com.example.puntodeventa.ui.pos.CategoryChip
 internal fun ActionTiles(
     onNewProduct: () -> Unit,
     onAddWithAi: () -> Unit,
-    onQuickNotes: () -> Unit,
-    onEditJson: () -> Unit,
-    onImport: () -> Unit,
-    onExport: () -> Unit,
-    busy: Boolean
+    onQuickNotes: () -> Unit
 ) {
-    var backupOpen by remember { mutableStateOf(false) }
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("ActionBarRow"),
         horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -71,31 +58,9 @@ internal fun ActionTiles(
         ActionTile(Icons.Rounded.Add, "Nuevo producto", "Escríbelo tú", Modifier.weight(1f), true, onClick = onNewProduct)
         ActionTile(Icons.Rounded.AutoAwesome, "Agregar con IA", "Con texto o fotos", Modifier.weight(1f), onClick = onAddWithAi)
         ActionTile(Icons.Rounded.EditNote, "Notas rápidas", "Por categoría o producto", Modifier.weight(1f), onClick = onQuickNotes)
-        ActionTile(
-            Icons.Rounded.Save,
-            "Respaldo",
-            if (busy) "Trabajando…" else "Guardar o recuperar",
-            Modifier.weight(1f)
-        ) { if (!busy) backupOpen = true }
-    }
-    if (backupOpen) {
-        AppDialog(onDismiss = { backupOpen = false }) {
-            DialogHeader(
-                icon = Icons.Rounded.Save,
-                title = "Respaldo",
-                subtitle = "Guarda una copia de tus productos o recupera una",
-                onClose = { backupOpen = false }
-            )
-            fun pick(action: () -> Unit) {
-                backupOpen = false
-                action()
-            }
-            OptionTile(Icons.Rounded.Upload, "Guardar copia", "Crea un archivo con todos tus productos", { pick(onExport) })
-            OptionTile(Icons.Rounded.Restore, "Recuperar copia", "Carga un archivo guardado y reemplaza el catálogo", { pick(onImport) })
-            OptionTile(Icons.Rounded.Code, "Editar a mano", "Para usuarios avanzados", { pick(onEditJson) })
-        }
     }
 }
+
 @Composable
 private fun ActionTile(
     icon: ImageVector,
@@ -182,11 +147,14 @@ internal fun SectionBar(
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = onEditSection) {
+            FilledTonalButton(onClick = onEditSection, modifier = Modifier.padding(end = 10.dp)) {
                 Icon(Icons.Rounded.Edit, contentDescription = null)
                 Text("Editar categoría", modifier = Modifier.padding(start = 6.dp))
             }
-            TextButton(onClick = onDeleteSection) {
+            FilledTonalButton(
+                onClick = onDeleteSection,
+                colors = ButtonDefaults.filledTonalButtonColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
                 Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                 Text("Borrar categoría", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(start = 6.dp))
             }

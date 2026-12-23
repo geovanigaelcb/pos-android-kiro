@@ -15,8 +15,13 @@ data class CatalogExport(
 
 @Serializable
 data class CatalogData(
-    val menuItems: List<MenuItemDto>
+    val menuItems: List<MenuItemDto>,
+    /** Units the user added, for the inventory of the products. */
+    val units: List<UnitDto> = emptyList()
 )
+
+@Serializable
+data class UnitDto(val id: String, val name: String, val base: String? = null, val amount: Double = 1.0)
 
 @Serializable
 data class MenuItemDto(

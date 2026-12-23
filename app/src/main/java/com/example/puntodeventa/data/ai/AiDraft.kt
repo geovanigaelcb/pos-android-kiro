@@ -3,8 +3,9 @@ package com.example.puntodeventa.data.ai
 import com.example.puntodeventa.data.model.InventoryDraft
 import com.example.puntodeventa.data.model.StockMode
 import com.example.puntodeventa.data.model.StockUnit
-import com.example.puntodeventa.data.model.SupplyOption
+import com.example.puntodeventa.data.model.Pantry
 import com.example.puntodeventa.data.model.SupplyUse
+import com.example.puntodeventa.data.model.compatibleWith
 import com.example.puntodeventa.data.model.parseQuantity
 import com.example.puntodeventa.data.model.quantityText
 
@@ -69,13 +70,13 @@ private fun toDraftGroups(groups: List<AiGroup>, previous: List<DraftGroup>): Li
     }
 
 /** The inventory the model proposes; what it does not say is left empty for the user to type. (spec 21, Req 4) */
-private fun mergeInventory(base: InventoryDraft, change: AiInventory?, supplies: List<SupplyOption>): InventoryDraft =
+private fun mergeInventory(base: InventoryDraft, change: AiInventory?, pantry: Pantry): InventoryDraft =
     when (change?.mode?.trim()?.lowercase()) {
         "none" -> InventoryDraft()
         "product" -> {
             val old = if (base.mode == StockMode.PRODUCT) base else InventoryDraft(mode = StockMode.PRODUCT)
             old.copy(
-                unit = StockUnit.parse(change.unit) ?: old.unit,
+                unit = StockUnit.parse(change.unit, pantry.units) ?: old.unit,
                 stockText = change.stock?.let(::quantityText) ?: old.stockText,
                 perSaleText = change.perSale?.let(::quantityText) ?: old.perSaleText
             )
@@ -83,14 +84,15 @@ private fun mergeInventory(base: InventoryDraft, change: AiInventory?, supplies:
         "recipe" -> if (change.supplies == null) base else InventoryDraft(
             mode = StockMode.RECIPE,
             uses = change.supplies.filter { it.name.isNotBlank() }.map { supply ->
-                val typed = StockUnit.parse(supply.unit)
-                val known = supplies.firstOrNull { nameKey(it.name) == nameKey(supply.name) }
+                val typed = StockUnit.parse(supply.unit, pantry.units)
+                val known = pantry.supplies.firstOrNull { nameKey(it.name) == nameKey(supply.name) }
                 // One already in this review but not saved yet keeps its unit too.
                 val counted = known?.unit
                     ?: base.uses.firstOrNull { nameKey(it.name) == nameKey(supply.name) }?.unit
                     // Bought by the kilo or the liter, spent by the gram or the milliliter.
-                    ?: typed?.compatible?.first() ?: StockUnit.PIECE
-                val fits = typed == null || typed in counted.compatible
+                    ?: typed?.let { unit -> if (unit.isCustom) unit else StockUnit.entries.compatibleWith(unit).maxBy { it.size } }
+                    ?: StockUnit.PIECE
+                val fits = typed == null || typed.measure == counted.measure
                 SupplyUse(
                     name = known?.name ?: supply.name.trim().take(60),
                     unit = counted,
@@ -115,7 +117,7 @@ private fun toAi(inventory: InventoryDraft): AiInventory? = when (inventory.mode
 }
 
 /** Applies the model's answer on top of [base]; whatever it leaves out stays as it was. */
-private fun merge(base: DraftProduct, change: AiProduct, supplies: List<SupplyOption>): DraftProduct = base.copy(
+private fun merge(base: DraftProduct, change: AiProduct, pantry: Pantry): DraftProduct = base.copy(
     category = change.category.trim().ifBlank { base.category },
     emoji = change.emoji.trim().ifBlank { base.emoji }.take(8),
     name = change.name.trim().ifBlank { base.name }.take(120),
@@ -124,7 +126,7 @@ private fun merge(base: DraftProduct, change: AiProduct, supplies: List<SupplyOp
     groups = change.groups?.let { toDraftGroups(it, base.groups) } ?: base.groups,
     delete = change.delete ?: base.delete,
     active = change.active ?: base.active,
-    inventory = mergeInventory(base.inventory, change.inventory, supplies)
+    inventory = mergeInventory(base.inventory, change.inventory, pantry)
 )
 
 /** The list sent to the model: pending drafts as D1.. and untouched menu products as E1.. */
@@ -159,7 +161,7 @@ fun applyChanges(
     drafts: List<DraftProduct>,
     existing: List<ExistingProduct>,
     changes: List<AiProduct>,
-    supplies: List<SupplyOption> = emptyList()
+    pantry: Pantry = Pantry()
 ): List<DraftProduct> {
     val result = drafts.toMutableList()
     val dropped = mutableSetOf<Int>()
@@ -171,7 +173,7 @@ fun applyChanges(
         when {
             draftIndex >= 0 -> {
                 val old = result[draftIndex]
-                val updated = merge(old, change, supplies).copy(include = true)
+                val updated = merge(old, change, pantry).copy(include = true)
                 // Deleting something not saved yet, or taking a category deletion back, just drops the card.
                 if ((change.delete == true && old.existingId == null) || (old.deletesCategory && change.delete == false)) {
                     dropped += draftIndex
@@ -194,7 +196,7 @@ fun applyChanges(
                 }
             }
             target != null -> {
-                val updated = merge(target.draft, change, supplies).copy(
+                val updated = merge(target.draft, change, pantry).copy(
                     include = true, alreadyExists = false, existingId = target.id, before = target.draft
                 )
                 val at = result.indexOfFirst { it.existingId == target.id }
@@ -208,7 +210,7 @@ fun applyChanges(
                     nameKey(it.draft.category) == nameKey(category) && nameKey(it.draft.name) == nameKey(change.name)
                 }
                 val blank = DraftProduct(!exists, exists, category, "🍽️", "", "", "", emptyList())
-                result.add(merge(blank, change, supplies).copy(category = category))
+                result.add(merge(blank, change, pantry).copy(category = category))
             }
         }
     }

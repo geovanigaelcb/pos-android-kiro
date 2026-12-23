@@ -1,7 +1,7 @@
 # AGENT.md — PuntoDeVenta
 
 > **Mapa de contexto maestro.** Este archivo describe el estado **real** del proyecto (no el planificado).
-> Última actualización: 2026-12-22 · Rama: `master` · Specs indexadas: 23 · Specs completas: 22/23
+> Última actualización: 2026-12-22 · Rama: `master` · Specs indexadas: 26 · Specs completas: 25/26
 > **Reglas de trabajo:** ver [`CLAUDE.md`](../CLAUDE.md). Lo hecho sin spec propia está en §3, "Trabajo sin spec".
 > Estado local: soporte **multiimpresora LAN + discovery** implementado; **dashboard de estadísticas enterprise** con gráfica de ventas interactiva, indicadores de comparación vs periodo anterior, desglose por método de pago y exportación CSV — entregado y pushed a `main` y `master`.
 
@@ -28,8 +28,10 @@ Flujo funcional completo hoy:
    ingresos por método de pago** con donut chart, top productos, órdenes recientes y **exportación
    CSV** vía SAF) e Historial de Tickets con reimpresión del ticket cliente a todas las impresoras
    activas.
-7. **Configuración** — CRUD de categorías/productos, **importar/exportar/modificar catálogo vía JSON**,
-   gestión multiimpresora con activación individual y discovery LAN, y selector de tema.
+7. **Productos** — CRUD de categorías/productos, alta con IA y notas rápidas.
+8. **Inventario** — existencias por producto, ingredientes, recetas y medidas propias con conversión.
+9. **Configuración** — impresoras (activación individual y discovery LAN), diseño de los tickets, tema y
+   tamaño, copia de seguridad (**importar/exportar/modificar catálogo vía JSON**) y contraseña y permisos.
 
 ### Stack tecnológico (verificado en `app/build.gradle.kts` y `gradle/libs.versions.toml`)
 
@@ -118,6 +120,8 @@ menu_items (MenuItemEntity)
 supplies (SupplyEntity)                  # id, name, unit, stock, productId? (existencias propias de un producto)
 └── product_supplies.supplyId + productId # amount: lo que gasta cada venta, en la unidad del insumo
 
+stock_units (StockUnitEntity)            # medidas del usuario: id, name, baseUnit?, amount
+
 orders (OrderEntity)                     # id, timestamp, totalAmount, status:String,
 └── order_items.orderId                  # customerName?, clientTicketText?, internalTicketText?,
     └── order_item_customizations.orderItemId # paymentMethod (NOT NULL DEFAULT 'EFECTIVO')
@@ -142,12 +146,17 @@ repositorios. Los ViewModels se obtienen en Composables con
 
 ### 2.4 Navegación
 
-`ui/navigation/NavDestination.kt` es una `sealed class` con 8 objetos:
-`Home`, `Pos`, `Stats`, `Inventory`, `Settings`, `Tickets`, `Printer`, `Appearance`.
-`MainActivity` mantiene `var currentDestination by remember { mutableStateOf(NavDestination.Home) }` y
+`ui/navigation/NavDestination.kt` es una `sealed class` con 9 objetos:
+`Home`, `Pos` ("Vender"), `Tickets`, `Stats`, `Inventory`, `Products`, `Settings`, y dentro de Settings
+`Printer` y `Appearance`. Cada uno dice su `area` (lo que se puede cerrar con contraseña) y su `parent`
+(a dónde lleva "atrás"). Para cambiar de pantalla usa `goTo(...)` de `MainActivity`, que revisa el permiso.
+`MainActivity` mantiene `var currentDestination by rememberSaveable { mutableStateOf(NavDestination.Home) }` y
 un `when` que renderiza la pantalla. `AppNavRail` es el rail izquierdo persistente.
 Los `route` existen pero **no se usan** (no hay `NavHost`, ni back stack, ni deep links).
-Ojo: `NavDestination.Settings` renderiza `ConfigurationScreen`, no `SettingsScreen`.
+Ojo: `NavDestination.Products` renderiza `ConfigurationScreen` (nombre antiguo); `Settings`, `SettingsScreen`.
+
+**Permisos:** `Area` y `AccessRepository` (`SharedPreferences("access")`, contraseña con hash) + `AccessViewModel`.
+Una parte nueva que deba poder cerrarse se agrega al enum `Area` y se abre con `access.request(area) { … }`.
 
 ### 2.5 Impresión
 
@@ -239,6 +248,9 @@ renumerar, mover ni borrar specs.**
 
 | 20 | `20_ticket_signs` | **✅** | Símbolos de cantidad, opciones y notas en la comanda y en el ticket del cliente, y espacio antes del total en la comanda. |
 | 21 | `21_inventory` | **10/11 🟡** | Inventario opcional por producto o por receta: descuenta al vender, avisa "Agotado" sin impedir la venta, pantalla propia, IA y respaldo JSON. |
+| 22 | `22_custom_units` | **5/5 ✅** | Medidas propias con conversión (1 Cubeta = 19 Litros) para comprar, contar y poner recetas. |
+| 23 | `23_admin_password` | **4/4 ✅** | El administrador elige qué partes piden contraseña (de fábrica `141592`). Vender siempre está libre. |
+| 24 | `24_clearer_screens` | **6/6 ✅** | Menú nuevo, Productos separado de Configuración, encabezados iguales, formulario plegable e Inventario en pestañas. |
 
 ### Trabajo sin spec (después de la 19)
 
@@ -394,7 +406,7 @@ Contexto para no "arreglar" cosas que son decisiones conscientes, y para saber d
 | 3 | Migraciones incompletas | Solo `Migration(4,5)` existe. `fallbackToDestructiveMigration(dropAllTables = true)` en v5 y `exportSchema = false`: cualquier bump **diferente a la ruta 4→5** borra los datos. |
 | 4 | Dos DataStores/formato distinto | Impresora y tema usan **Preferences DataStore** dedicados, pero impresora conserva API síncrona y serializa una lista JSON, mientras tema expone `Flow` y guarda un enum simple. `SharedPreferences printer_config` queda solo como origen de migración legacy. |
 | 5 | ~~Theming a medias~~ | **Resuelto.** Todos los componentes (`ui/pos`, `ui/printer`, `ui/newproduct`, `ui/home`, `AppNavRail`) ahora usan `MaterialTheme.colorScheme` y reaccionan dinámicamente al cambio de tema sin reinicio de app. `Color.kt` permanece como referencia histórica pero ya no se importa desde producción. |
-| 6 | Navegación frágil | Sin Navigation Compose: el destino es `mutableStateOf` (no `rememberSaveable`), sin back stack; los `route` son decorativos. `NavDestination.Settings` renderiza `ConfigurationScreen`. |
+| 6 | Navegación simple | Sin Navigation Compose ni back stack: el destino es `rememberSaveable` (se guarda su `route`) y "atrás" va a `parent`. |
 | 7 | Código muerto | `data/local/SeedCallback.kt` y `ui/settings/SettingsScreen.kt` no se referencian desde ningún sitio. |
 | 8 | Impresión no mockeable | `object EscPosPrinterLan` se llama estáticamente desde `PosViewModel` y `TicketHistoryViewModel`; no hay interfaz que permita sustituirlo en test JVM. `TicketFormatter` vive en `ui/pos` en lugar de una capa de datos/dominio. |
 | 9 | Sin capa `domain` | La lógica de negocio (IVA 16 % hardcodeado, totales, mapeo carrito → orden) vive repartida entre `PosViewModel` y `TicketFormatter`. |

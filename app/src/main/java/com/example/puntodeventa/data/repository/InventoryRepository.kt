@@ -3,10 +3,12 @@ package com.example.puntodeventa.data.repository
 import androidx.room.withTransaction
 import com.example.puntodeventa.data.local.AppDatabase
 import com.example.puntodeventa.data.local.ProductSupplyEntity
+import com.example.puntodeventa.data.local.StockUnitEntity
 import com.example.puntodeventa.data.local.SupplyEntity
 import com.example.puntodeventa.data.local.SupplyRow
 import com.example.puntodeventa.data.local.UseRow
 import com.example.puntodeventa.data.model.InventoryDraft
+import com.example.puntodeventa.data.model.Pantry
 import com.example.puntodeventa.data.model.StockMode
 import com.example.puntodeventa.data.model.StockUnit
 import com.example.puntodeventa.data.model.SupplyOption
@@ -17,7 +19,24 @@ import com.example.puntodeventa.data.model.readableAmount
 import java.util.UUID
 import kotlin.math.floor
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+
+/** A product in the inventory screen; [left] is how many more can be sold. */
+data class ProductStock(
+    val id: String,
+    val emoji: String,
+    val name: String,
+    val inventory: InventoryDraft,
+    val left: Int?,
+    /** Its own stock, when it is counted as it is. */
+    val supplyId: String?
+)
+
+/** A unit about to be added: one of it is [amount] of [base], or a thing of its own. */
+data class NewUnit(val name: String, val base: StockUnit?, val amount: Double, val id: String = UUID.randomUUID().toString()) {
+    val unit: StockUnit get() = StockUnit.custom(id, name, base, amount)
+}
 
 /** What there is, what each product spends, purchases and counts. (spec 21) */
 class InventoryRepository(private val database: AppDatabase) {
@@ -26,10 +45,32 @@ class InventoryRepository(private val database: AppDatabase) {
 
     fun rows(): Flow<List<SupplyRow>> = dao.allFlow()
 
-    /** The supplies a recipe can use. */
-    fun options(): Flow<List<SupplyOption>> = dao.sharedFlow().map { list -> list.map { it.toOption() } }
+    fun units(): Flow<List<StockUnit>> = dao.unitsFlow().map(::unitsOf)
 
-    suspend fun optionsOnce(): List<SupplyOption> = dao.sharedOnce().map { it.toOption() }
+    private suspend fun unitsOnce(): List<StockUnit> = unitsOf(dao.unitsOnce())
+
+    /** The supplies a recipe can use and every unit there is. */
+    fun pantry(): Flow<Pantry> = combine(dao.sharedFlow(), units()) { list, units ->
+        Pantry(list.map { it.toOption(units) }, units)
+    }
+
+    suspend fun pantryOnce(): Pantry {
+        val units = unitsOnce()
+        return Pantry(dao.sharedOnce().map { it.toOption(units) }, units)
+    }
+
+    /** Every product with its inventory, or without one. */
+    fun products(): Flow<List<ProductStock>> =
+        combine(dao.productsFlow(), dao.allUsesFlow(), units(), left()) { products, uses, units, left ->
+            val byProduct = uses.groupBy { it.productId }
+            products.map { product ->
+                val own = byProduct[product.id].orEmpty()
+                ProductStock(
+                    product.id, product.emoji, product.name, draftOf(own, units), left[product.id],
+                    own.firstOrNull { it.own }?.supplyId
+                )
+            }
+        }
 
     /** Whole units left of every product that has an inventory. */
     fun left(): Flow<Map<String, Int>> = dao.leftFlow().map { rows ->
@@ -37,7 +78,7 @@ class InventoryRepository(private val database: AppDatabase) {
         rows.associate { it.productId to floor(it.units + 1e-6).toInt() }
     }
 
-    suspend fun load(productId: String): InventoryDraft = draftOf(dao.usesOf(productId))
+    suspend fun load(productId: String): InventoryDraft = draftOf(dao.usesOf(productId), unitsOnce())
 
     /** Writes the inventory of a product that is already saved. */
     suspend fun save(productId: String, draft: InventoryDraft) = database.withTransaction {
@@ -51,18 +92,20 @@ class InventoryRepository(private val database: AppDatabase) {
                 val id = own?.id ?: newId()
                 // A count nobody touched stays as it is now: there may have been sales meanwhile. (Req 5.2)
                 val stock = if (own != null && !draft.stockEdited) own.stock else parseQuantity(draft.stockText)!!
-                dao.save(SupplyEntity(id, "", draft.unit.name, stock, productId))
+                dao.save(SupplyEntity(id, "", draft.unit.id, stock, productId))
                 dao.insertUse(ProductSupplyEntity(productId, id, parseQuantity(draft.perSaleText)!!))
             }
             StockMode.RECIPE -> {
                 val shared = dao.sharedOnce()
+                val units = unitsOnce()
                 for (use in draft.uses) {
                     val existing = shared.firstOrNull { it.id == use.supplyId }
                         ?: shared.firstOrNull { sameName(it.name, use.name) }
                     val supply = existing
-                        ?: SupplyEntity(newId(), use.name.trim(), use.unit.name, 0.0).also { dao.save(it) }
-                    val amount = use.unit.convert(use.amount!!, StockUnit.of(supply.unit))
-                        ?: error("${supply.name} ya se cuenta en ${StockUnit.of(supply.unit).label.lowercase()}")
+                        ?: SupplyEntity(newId(), use.name.trim(), use.unit.id, 0.0).also { dao.save(it) }
+                    val counted = StockUnit.of(supply.unit, units)
+                    val amount = use.unit.convert(use.amount!!, counted)
+                        ?: error("${supply.name} ya se cuenta en ${counted.label.lowercase()}")
                     dao.insertUse(ProductSupplyEntity(productId, supply.id, amount))
                 }
             }
@@ -83,7 +126,7 @@ class InventoryRepository(private val database: AppDatabase) {
 
     suspend fun create(name: String, unit: StockUnit, stock: Double) = database.withTransaction {
         requireFreeName(name, null)
-        dao.save(SupplyEntity(newId(), name.trim(), unit.name, stock))
+        dao.save(SupplyEntity(newId(), name.trim(), unit.id, stock))
     }
 
     suspend fun rename(id: String, name: String) = database.withTransaction {
@@ -95,7 +138,24 @@ class InventoryRepository(private val database: AppDatabase) {
 
     private suspend fun requireFreeName(name: String, exceptId: String?) {
         check(name.isNotBlank()) { "Escribe el nombre" }
-        check(dao.sharedOnce().none { it.id != exceptId && sameName(it.name, name) }) { "Ya tienes un insumo con ese nombre" }
+        check(dao.sharedOnce().none { it.id != exceptId && sameName(it.name, name) }) { "Ya tienes un ingrediente con ese nombre" }
+    }
+
+    // ── Units of the user (spec 22) ──────────────────────────────────────────
+
+    suspend fun saveUnit(unit: NewUnit) = dao.saveUnit(StockUnitEntity(unit.id, unit.name.trim(), unit.base?.id, unit.amount))
+
+    suspend fun deleteUnit(id: String) = database.withTransaction {
+        check(dao.countWithUnit(id) == 0) { "No se puede borrar: hay cosas contadas con esa medida" }
+        dao.deleteUnit(id)
+    }
+
+    suspend fun unitRows(): List<StockUnitEntity> = dao.unitsOnce()
+
+    suspend fun restoreUnits(units: List<StockUnitEntity>) {
+        // One that is already here keeps its meaning: things are counted with it.
+        val known = dao.unitsOnce().map { it.id }.toSet()
+        units.filter { it.id !in known }.forEach { dao.saveUnit(it) }
     }
 
     // ── Catalog copies (Req 5.3) ─────────────────────────────────────────────
@@ -116,19 +176,23 @@ class InventoryRepository(private val database: AppDatabase) {
         }
     }
 
-    private fun SupplyEntity.toOption() = SupplyOption(id, name, StockUnit.of(unit))
+    private fun SupplyEntity.toOption(units: List<StockUnit>) = SupplyOption(id, name, StockUnit.of(unit, units))
 
     private fun sameName(a: String, b: String) = a.trim().equals(b.trim(), ignoreCase = true)
 
     private fun newId() = UUID.randomUUID().toString()
 
     companion object {
-        internal fun draftOf(uses: List<UseRow>): InventoryDraft {
+        internal fun unitsOf(own: List<StockUnitEntity>): List<StockUnit> = StockUnit.entries + own.map { row ->
+            StockUnit.custom(row.id, row.name, row.baseUnit?.let { StockUnit.of(it) }, row.amount)
+        }
+
+        internal fun draftOf(uses: List<UseRow>, units: List<StockUnit> = StockUnit.entries): InventoryDraft {
             val own = uses.firstOrNull { it.own }
             return when {
                 own != null -> InventoryDraft(
                     mode = StockMode.PRODUCT,
-                    unit = StockUnit.of(own.unit),
+                    unit = StockUnit.of(own.unit, units),
                     stockText = quantityText(own.stock),
                     perSaleText = quantityText(own.amount),
                     loadedStockText = quantityText(own.stock)
@@ -137,7 +201,7 @@ class InventoryRepository(private val database: AppDatabase) {
                 else -> InventoryDraft(
                     mode = StockMode.RECIPE,
                     uses = uses.map {
-                        val unit = StockUnit.of(it.unit)
+                        val unit = StockUnit.of(it.unit, units)
                         val (amount, amountUnit) = readableAmount(it.amount, unit)
                         SupplyUse(it.name, unit, quantityText(amount), amountUnit, it.supplyId)
                     }

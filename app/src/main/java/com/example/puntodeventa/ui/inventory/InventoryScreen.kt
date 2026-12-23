@@ -6,17 +6,23 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -33,8 +39,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -45,31 +53,47 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.puntodeventa.data.local.SupplyRow
+import com.example.puntodeventa.data.model.InventoryDraft
+import com.example.puntodeventa.data.model.NOTHING_LEFT
+import com.example.puntodeventa.data.model.Pantry
+import com.example.puntodeventa.data.model.StockMode
 import com.example.puntodeventa.data.model.StockUnit
+import com.example.puntodeventa.data.model.compatibleWith
 import com.example.puntodeventa.data.model.parseQuantity
 import com.example.puntodeventa.data.model.quantityText
+import com.example.puntodeventa.data.repository.NewUnit
+import com.example.puntodeventa.data.repository.ProductStock
 import com.example.puntodeventa.ui.common.AppDialog
 import com.example.puntodeventa.ui.common.ConfirmDialog
 import com.example.puntodeventa.ui.common.DialogHeader
+import com.example.puntodeventa.ui.common.ScreenHeader
 import com.example.puntodeventa.ui.pos.CategoryChip
 
-private enum class Show(val label: String) { ALL("Todo"), SUPPLIES("Insumos"), PRODUCTS("Productos"), OUT("Agotado") }
+private enum class Tab(val label: String) { PRODUCTS("Productos"), SUPPLIES("Ingredientes"), UNITS("Medidas") }
 
 private sealed interface Open {
-    data object New : Open
-    data class Arrived(val row: SupplyRow) : Open
-    data class Count(val row: SupplyRow) : Open
+    data object NewSupply : Open
+    data object NewUnit : Open
+    data class Arrived(val item: Counted) : Open
+    data class Count(val item: Counted) : Open
     data class Rename(val row: SupplyRow) : Open
     data class Delete(val row: SupplyRow) : Open
+    data class DeleteUnit(val unit: StockUnit) : Open
+    data class Setup(val product: ProductStock) : Open
 }
 
-/** Everything that is counted: supplies and products with their own stock. (Req 3) */
+/** Something with a stock of its own: an ingredient, or a product counted as it is. */
+private data class Counted(val id: String, val name: String, val stock: Double, val unit: StockUnit)
+
+/** Everything that is counted, and the units it is counted in. (spec 21 Req 3, spec 24 Req 1.5) */
 @Composable
 fun InventoryScreen(viewModel: InventoryViewModel) {
     val rows by viewModel.rows.collectAsStateWithLifecycle()
+    val products by viewModel.products.collectAsStateWithLifecycle()
+    val pantry by viewModel.pantry.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    var show by remember { mutableStateOf(Show.ALL) }
+    var tab by rememberSaveable { mutableStateOf(Tab.PRODUCTS) }
     var open by remember { mutableStateOf<Open?>(null) }
 
     LaunchedEffect(error) {
@@ -80,69 +104,89 @@ fun InventoryScreen(viewModel: InventoryViewModel) {
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Inventario",
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text("Lo que compras se suma y lo que vendes se descuenta solo", color = MaterialTheme.colorScheme.onBackground)
-            }
-            Button(onClick = { open = Open.New }) {
-                Icon(Icons.Rounded.Add, contentDescription = null)
-                Text("Nuevo insumo", Modifier.padding(start = 8.dp))
+        ScreenHeader("Inventario", "Lo que compras se suma y lo que vendes se descuenta solo") {
+            if (tab != Tab.PRODUCTS) {
+                Button(onClick = { open = if (tab == Tab.UNITS) Open.NewUnit else Open.NewSupply }) {
+                    Icon(Icons.Rounded.Add, contentDescription = null)
+                    Text(if (tab == Tab.UNITS) "Medida nueva" else "Ingrediente nuevo", Modifier.padding(start = 8.dp))
+                }
             }
         }
-        val list = rows ?: return@Column
+        val allRows = rows ?: return@Column
+        val allProducts = products ?: return@Column
+        val supplies = allRows.filter { it.productId == null }.sortedByDescending { it.stock < NOTHING_LEFT }
+        val suppliesOut = supplies.count { it.stock < NOTHING_LEFT }
+        val productsOut = allProducts.count { it.isOut }
         Row(Modifier.padding(16.dp, 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Show.entries.forEach { option ->
-                CategoryChip("${option.label} · ${list.count { it.isIn(option) }}", show == option) { show = option }
+            Tab.entries.forEach { option ->
+                val out = when (option) {
+                    Tab.PRODUCTS -> productsOut
+                    Tab.SUPPLIES -> suppliesOut
+                    Tab.UNITS -> 0
+                }
+                CategoryChip(option.label + if (out > 0) " · $out agotado(s)" else "", tab == option) { tab = option }
             }
         }
-        val visible = list.filter { it.isIn(show) }
-        if (visible.isEmpty()) {
-            Text(
-                when {
-                    list.isNotEmpty() && show == Show.OUT -> "Nada agotado"
-                    list.isNotEmpty() -> "No hay nada aquí todavía"
-                    else -> "Todavía no cuentas nada.\n\n" +
-                        "• Para ingredientes, como carne o tortillas: toca «Nuevo insumo».\n" +
-                        "• Para contar un producto o ponerle receta: Configuración → editar el producto → paso 4, Inventario."
-                },
-                color = MaterialTheme.colorScheme.onBackground,
-                fontSize = 17.sp,
-                modifier = Modifier.padding(24.dp)
-            )
-        }
+        Text(
+            when (tab) {
+                Tab.PRODUCTS -> "Lo que vendes. Toca «Contar» para que la caja avise cuántos quedan."
+                Tab.SUPPLIES -> "Lo que compras para preparar, como carne o tortillas."
+                Tab.UNITS -> "Cómo cuentas las cosas. Si falta una, como cubeta o docena, créala aquí."
+            },
+            color = MaterialTheme.colorScheme.onBackground,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 10.dp)
+        )
         val bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(300.dp),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom + 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.weight(1f)
-        ) {
-            items(visible, key = { it.id }) { row -> SupplyCard(row) { open = it } }
+        // Each tab starts at the top of its own list.
+        key(tab) {
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(300.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottom + 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                when (tab) {
+                    Tab.PRODUCTS -> {
+                        val (counted, free) = allProducts.partition { it.inventory.mode != StockMode.NONE }
+                        if (allProducts.isEmpty()) title("Todavía no tienes productos. Créalos en Productos.")
+                        if (counted.isNotEmpty()) title("Con inventario")
+                        items(counted.sortedByDescending { it.isOut }, key = { it.id }) { product ->
+                            ProductStockCard(product, allRows.firstOrNull { it.id == product.supplyId }) { open = it }
+                        }
+                        if (free.isNotEmpty()) title("Sin contar")
+                        items(free, key = { it.id }) { product -> FreeProductCard(product) { open = Open.Setup(product) } }
+                    }
+                    Tab.SUPPLIES -> {
+                        if (supplies.isEmpty()) title("Todavía no hay ingredientes. Toca «Ingrediente nuevo» para empezar.")
+                        items(supplies, key = { it.id }) { row ->
+                            SupplyCard(row, StockUnit.of(row.unit, pantry.units)) { open = it }
+                        }
+                    }
+                    Tab.UNITS -> items(pantry.units.sortedByDescending { it.isCustom }, key = { it.id }) { unit ->
+                        UnitCard(unit) { open = Open.DeleteUnit(unit) }
+                    }
+                }
+            }
         }
     }
 
     val close = { open = null }
     when (val current = open) {
         null -> Unit
-        Open.New -> NewSupplyDialog(close) { name, unit, stock -> viewModel.create(name, unit, stock); close() }
+        Open.NewSupply -> NewSupplyDialog(pantry.units, viewModel::addUnit, close) { name, unit, stock ->
+            viewModel.create(name, unit, stock)
+            close()
+        }
+        Open.NewUnit -> NewUnitDialog(pantry.units, close) { viewModel.addUnit(it); close() }
         is Open.Arrived -> QuantityDialog(
-            row = current.row, title = "¿Cuánto entró?", field = "Entró", confirm = "Sumar", onDismiss = close,
-            valid = { it > 0 }, result = { current.row.stock + it }
-        ) { viewModel.add(current.row.id, it); close() }
+            item = current.item, units = pantry.units, title = "¿Cuánto compraste?", field = "Compré",
+            confirm = "Sumar", onDismiss = close, valid = { it > 0 }, result = { current.item.stock + it }
+        ) { viewModel.add(current.item.id, it); close() }
         is Open.Count -> QuantityDialog(
-            row = current.row, title = "¿Cuánto hay en realidad?", field = "Hay", confirm = "Guardar", onDismiss = close,
-            valid = { true }, result = { it }
-        ) { viewModel.count(current.row.id, it); close() }
+            item = current.item, units = pantry.units, title = "¿Cuánto hay en realidad?", field = "Hay",
+            confirm = "Guardar", onDismiss = close, valid = { true }, result = { it }
+        ) { viewModel.count(current.item.id, it); close() }
         is Open.Rename -> RenameDialog(current.row, close) { viewModel.rename(current.row.id, it); close() }
         is Open.Delete -> ConfirmDialog(
             icon = Icons.Rounded.DeleteOutline,
@@ -154,56 +198,61 @@ fun InventoryScreen(viewModel: InventoryViewModel) {
             onDismiss = close,
             destructive = true
         )
+        is Open.DeleteUnit -> ConfirmDialog(
+            icon = Icons.Rounded.DeleteOutline,
+            title = "¿Borrar la medida ${current.unit.label}?",
+            message = "Solo se puede si no hay nada contado con ella.",
+            confirmText = "Sí, borrar",
+            onConfirm = { viewModel.deleteUnit(current.unit.id); close() },
+            onDismiss = close,
+            destructive = true
+        )
+        is Open.Setup -> SetupDialog(current.product, pantry, viewModel::addUnit, close) {
+            viewModel.saveProduct(current.product.id, it)
+            close()
+        }
     }
 }
 
-private fun SupplyRow.isIn(show: Show) = when (show) {
-    Show.ALL -> true
-    Show.SUPPLIES -> productId == null
-    Show.PRODUCTS -> productId != null
-    Show.OUT -> stock <= 0
+private val ProductStock.isOut get() = left != null && left <= 0
+
+private fun LazyGridScope.title(text: String) = item(span = { GridItemSpan(maxLineSpan) }) {
+    Text(
+        text,
+        fontSize = 18.sp,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onBackground,
+        modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp)
+    )
 }
 
-private val SupplyRow.short get() = StockUnit.of(unit).short
-
 @Composable
-private fun SupplyCard(row: SupplyRow, onOpen: (Open) -> Unit) {
-    val out = row.stock <= 0
-    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+private fun StockCard(
+    name: String,
+    detail: String,
+    amount: String,
+    out: Boolean,
+    icons: @Composable () -> Unit,
+    buttons: @Composable RowScope.() -> Unit
+) {
     Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
+                    Text(name, fontSize = 18.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
-                        "${row.emoji} ${row.name}".trim(),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
+                        detail,
+                        fontSize = 13.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Text(
-                        when {
-                            row.productId != null -> "Producto"
-                            row.uses == 0 -> "Insumo · ningún producto lo usa"
-                            else -> "Insumo · lo usan ${row.uses} producto(s)"
-                        },
-                        fontSize = 12.sp,
-                        color = muted
-                    )
                 }
-                // The stock of a product is named and removed in the product itself.
-                if (row.productId == null) {
-                    IconButton(onClick = { onOpen(Open.Rename(row)) }) {
-                        Icon(Icons.Rounded.Edit, contentDescription = "Cambiar nombre", tint = muted)
-                    }
-                    IconButton(onClick = { onOpen(Open.Delete(row)) }) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Borrar", tint = MaterialTheme.colorScheme.error)
-                    }
-                }
+                icons()
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    "${quantityText(row.stock)} ${row.short}",
+                    amount,
                     fontSize = 26.sp,
                     fontWeight = FontWeight.ExtraBold,
                     color = if (out) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
@@ -211,17 +260,131 @@ private fun SupplyCard(row: SupplyRow, onOpen: (Open) -> Unit) {
                 )
                 if (out) Text("Agotado", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { onOpen(Open.Arrived(row)) }, modifier = Modifier.weight(1f)) { Text("Sumar compra") }
-                OutlinedButton(onClick = { onOpen(Open.Count(row)) }, modifier = Modifier.weight(1f)) { Text("Corregir") }
-            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), content = buttons)
         }
     }
 }
 
 @Composable
+private fun RowScope.CountButtons(item: Counted, onOpen: (Open) -> Unit) {
+    Button(onClick = { onOpen(Open.Arrived(item)) }, modifier = Modifier.weight(1f)) { Text("Sumar compra") }
+    OutlinedButton(onClick = { onOpen(Open.Count(item)) }, modifier = Modifier.weight(1f)) { Text("Corregir") }
+}
+
+@Composable
+private fun SupplyCard(row: SupplyRow, unit: StockUnit, onOpen: (Open) -> Unit) {
+    StockCard(
+        name = row.name,
+        detail = if (row.uses == 0) "Ningún producto lo usa" else "Lo usan ${row.uses} producto(s)",
+        amount = "${quantityText(row.stock)} ${unit.short}",
+        out = row.stock < NOTHING_LEFT,
+        icons = {
+            IconButton(onClick = { onOpen(Open.Rename(row)) }) {
+                Icon(
+                    Icons.Rounded.Edit,
+                    contentDescription = "Cambiar nombre",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            IconButton(onClick = { onOpen(Open.Delete(row)) }) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Borrar", tint = MaterialTheme.colorScheme.error)
+            }
+        }
+    ) { CountButtons(Counted(row.id, row.name, row.stock, unit), onOpen) }
+}
+
+@Composable
+private fun ProductStockCard(product: ProductStock, own: SupplyRow?, onOpen: (Open) -> Unit) {
+    val unit = product.inventory.unit
+    val setup = { onOpen(Open.Setup(product)) }
+    StockCard(
+        name = "${product.emoji} ${product.name}".trim(),
+        detail = if (own != null) "Por producto" else "Receta: ${product.inventory.summary}",
+        amount = if (own != null) "${quantityText(own.stock)} ${unit.short}" else "Alcanza para ${(product.left ?: 0).coerceAtLeast(0)}",
+        out = if (own != null) own.stock < NOTHING_LEFT else product.isOut,
+        icons = {
+            if (own != null) IconButton(onClick = setup) {
+                Icon(
+                    Icons.Rounded.Edit,
+                    contentDescription = "Cambiar inventario",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    ) {
+        if (own != null) CountButtons(Counted(own.id, product.name, own.stock, unit), onOpen)
+        else OutlinedButton(onClick = setup, modifier = Modifier.weight(1f)) { Text("Ver o cambiar receta") }
+    }
+}
+
+@Composable
+private fun FreeProductCard(product: ProductStock, onCount: () -> Unit) {
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
+        Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                "${product.emoji} ${product.name}".trim(),
+                Modifier.weight(1f),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            OutlinedButton(onClick = onCount) { Text("Contar") }
+        }
+    }
+}
+
+@Composable
+private fun UnitCard(unit: StockUnit, onDelete: () -> Unit) {
+    Surface(shape = RoundedCornerShape(20.dp), color = MaterialTheme.colorScheme.surface) {
+        Row(Modifier.fillMaxWidth().heightIn(min = 72.dp).padding(16.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(unit.label, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    when {
+                        unit.equals != null -> "1 ${unit.label} = ${unit.equals}"
+                        unit.isCustom -> "Tuya · no se convierte"
+                        else -> "Viene con la app"
+                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (unit.isCustom) IconButton(onClick = onDelete) {
+                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Borrar medida", tint = MaterialTheme.colorScheme.error)
+            }
+        }
+    }
+}
+
+/** Counts a product, or gives it a recipe, without leaving the inventory. */
+@Composable
+private fun SetupDialog(
+    product: ProductStock,
+    pantry: Pantry,
+    onNewUnit: (NewUnit) -> Unit,
+    onDismiss: () -> Unit,
+    onSave: (InventoryDraft) -> Unit
+) {
+    var draft by remember { mutableStateOf(product.inventory) }
+    AppDialog(onDismiss = onDismiss, wide = 760, dismissOnOutside = false) {
+        DialogHeader(
+            Icons.Rounded.Inventory2,
+            "${product.emoji} ${product.name}".trim(),
+            "Elige cómo se descuenta cuando lo vendes",
+            onDismiss
+        )
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+            InventoryEditor(draft, pantry, { draft = it }, onNewUnit)
+        }
+        draft.error?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        DialogActions("Guardar", draft.error == null, onDismiss) { onSave(draft) }
+    }
+}
+
+@Composable
 private fun QuantityDialog(
-    row: SupplyRow,
+    item: Counted,
+    units: List<StockUnit>,
     title: String,
     field: String,
     confirm: String,
@@ -230,36 +393,55 @@ private fun QuantityDialog(
     result: (Double) -> Double,
     onConfirm: (Double) -> Unit
 ) {
-    val counted = StockUnit.of(row.unit)
     var text by remember { mutableStateOf("") }
-    val amount = parseQuantity(text)?.takeIf(valid)
-    AppDialog(onDismiss = onDismiss, wide = 480) {
-        DialogHeader(Icons.Rounded.Inventory2, title, "${row.name} · ahora: ${quantityText(row.stock)} ${counted.short}", onDismiss)
-        QuantityField("$field (${counted.short})", text, Modifier.fillMaxWidth()) { text = it }
-        if (amount != null) Text("Quedará en ${quantityText(result(amount))} ${counted.short}")
-        Actions(confirm, amount != null, onDismiss) { amount?.let(onConfirm) }
+    var typedIn by remember { mutableStateOf(item.unit) }
+    val amount = parseQuantity(text)?.takeIf(valid)?.let { typedIn.convert(it, item.unit) }
+    AppDialog(onDismiss = onDismiss, wide = 520) {
+        DialogHeader(Icons.Rounded.Inventory2, title, "${item.name} · ahora: ${quantityText(item.stock)} ${item.unit.short}", onDismiss)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            QuantityField(field, text, Modifier.weight(1f)) { text = it }
+            UnitMenu(typedIn, units.compatibleWith(item.unit)) { typedIn = it }
+        }
+        if (amount != null) {
+            Text(
+                "Quedará en ${quantityText(result(amount))} ${item.unit.short}",
+                color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        DialogActions(confirm, amount != null, onDismiss) { amount?.let(onConfirm) }
     }
 }
 
 @Composable
-private fun NewSupplyDialog(onDismiss: () -> Unit, onCreate: (String, StockUnit, Double) -> Unit) {
+private fun NewSupplyDialog(
+    units: List<StockUnit>,
+    onNewUnit: (NewUnit) -> Unit,
+    onDismiss: () -> Unit,
+    onCreate: (String, StockUnit, Double) -> Unit
+) {
     var name by remember { mutableStateOf("") }
     var unit by remember { mutableStateOf(StockUnit.KILO) }
     var stock by remember { mutableStateOf("") }
     val amount = if (stock.isBlank()) 0.0 else parseQuantity(stock)
-    AppDialog(onDismiss = onDismiss, wide = 620, dismissOnOutside = false) {
-        DialogHeader(Icons.Rounded.Inventory2, "Nuevo insumo", "Algo que compras para preparar lo que vendes", onDismiss)
-        OutlinedTextField(
-            value = name,
-            onValueChange = { name = it.take(60) },
-            label = { Text("Nombre (ej. Carne, Tortilla)") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Text("¿Cómo lo cuentas? (después no se puede cambiar)")
-        UnitChooser(unit) { unit = it }
-        QuantityField("¿Cuánto hay ahora? (${unit.short})", stock, Modifier.fillMaxWidth()) { stock = it }
-        Actions("Crear insumo", name.isNotBlank() && amount != null, onDismiss) { onCreate(name, unit, amount ?: 0.0) }
+    AppDialog(onDismiss = onDismiss, wide = 640, dismissOnOutside = false) {
+        DialogHeader(Icons.Rounded.Inventory2, "Ingrediente nuevo", "Algo que compras para preparar lo que vendes", onDismiss)
+        Column(
+            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it.take(60) },
+                label = { Text("Nombre (ej. Carne, Tortilla)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text("¿Cómo lo cuentas? (después no se puede cambiar)")
+            UnitChooser(unit, units, { unit = it }, onNewUnit)
+            QuantityField("¿Cuánto hay ahora? (${unit.short})", stock, Modifier.fillMaxWidth()) { stock = it }
+        }
+        DialogActions("Crear ingrediente", name.isNotBlank() && amount != null, onDismiss) { onCreate(name, unit, amount ?: 0.0) }
     }
 }
 
@@ -269,12 +451,12 @@ private fun RenameDialog(row: SupplyRow, onDismiss: () -> Unit, onRename: (Strin
     AppDialog(onDismiss = onDismiss, wide = 480) {
         DialogHeader(Icons.Rounded.Edit, "Cambiar nombre", "Las recetas que lo usan siguen igual", onDismiss)
         OutlinedTextField(name, { name = it.take(60) }, Modifier.fillMaxWidth(), label = { Text("Nombre") }, singleLine = true)
-        Actions("Guardar", name.isNotBlank(), onDismiss) { onRename(name) }
+        DialogActions("Guardar", name.isNotBlank(), onDismiss) { onRename(name) }
     }
 }
 
 @Composable
-private fun Actions(confirm: String, enabled: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
+internal fun DialogActions(confirm: String, enabled: Boolean, onDismiss: () -> Unit, onConfirm: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f).height(56.dp)) { Text("Cancelar") }
         Button(onClick = onConfirm, enabled = enabled, modifier = Modifier.weight(2f).height(56.dp)) { Text(confirm) }

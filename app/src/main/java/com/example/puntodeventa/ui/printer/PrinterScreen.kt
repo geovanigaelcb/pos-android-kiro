@@ -21,7 +21,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Error
@@ -59,6 +58,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.puntodeventa.data.repository.PrinterPreferencesRepository
 import com.example.puntodeventa.ui.common.ConfirmDialog
 import com.example.puntodeventa.ui.common.IconBadge
+import com.example.puntodeventa.ui.common.ScreenHeader
 import com.example.puntodeventa.ui.pos.CategoryChip
 
 private const val ACCESS_LOCAL_NETWORK = "android.permission.ACCESS_LOCAL_NETWORK"
@@ -68,7 +68,8 @@ fun PrinterScreen(
     viewModel: PrinterConfigViewModel = run {
         val context = LocalContext.current
         viewModel(factory = PrinterConfigViewModel.Factory(PrinterPreferencesRepository(context)))
-    }
+    },
+    onBack: (() -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -92,24 +93,12 @@ fun PrinterScreen(
         }
     }
 
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).imePadding()) {
+    ScreenHeader("Impresora", "Conecta la impresora de tickets por Wi-Fi", onBack = onBack)
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-            .imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column {
-            Text(
-                "Impresora",
-                fontSize = 26.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                "Conecta la impresora de tickets por Wi-Fi",
-                color = MaterialTheme.colorScheme.onBackground
-            )
-        }
-
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             items(state.printers, key = { it.id }) { printer ->
                 CategoryChip(
@@ -223,6 +212,8 @@ fun PrinterScreen(
                 }
             }
         }
+    }
+
     }
 
     val selectedId = state.selectedPrinterId

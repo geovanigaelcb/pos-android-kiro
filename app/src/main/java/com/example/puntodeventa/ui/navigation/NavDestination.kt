@@ -1,17 +1,27 @@
 package com.example.puntodeventa.ui.navigation
 
-sealed class NavDestination(val route: String, val label: String) {
+import com.example.puntodeventa.data.repository.Area
+
+/** [area] is the part the administrator can close; null is always open. (spec 23) */
+sealed class NavDestination(val route: String, val label: String, val area: Area? = null) {
     object Home       : NavDestination("home",       "Inicio")
-    object Pos        : NavDestination("pos",        "POS")
-    object Stats      : NavDestination("stats",      "Estadísticas")
-    object Inventory  : NavDestination("inventory",  "Inventario")
+    object Pos        : NavDestination("pos",        "Vender")
+    object Tickets    : NavDestination("tickets",    "Tickets", Area.TICKETS)
+    object Stats      : NavDestination("stats",      "Estadísticas", Area.STATS)
+    object Inventory  : NavDestination("inventory",  "Inventario", Area.INVENTORY)
+    object Products   : NavDestination("products",   "Productos", Area.PRODUCTS)
     object Settings   : NavDestination("settings",   "Configuración")
-    object Tickets    : NavDestination("tickets",    "Tickets")
-    object Printer    : NavDestination("printer",    "Impresora")
-    object Appearance : NavDestination("appearance", "Apariencia")
+
+    // Opened from Settings, not from the rail. (spec 24, Req 1.2)
+    object Printer    : NavDestination("printer",    "Impresora", Area.PRINTER)
+    object Appearance : NavDestination("appearance", "Apariencia", Area.APPEARANCE)
+
+    /** Where going back leads. */
+    val parent: NavDestination get() = if (this == Printer || this == Appearance) Settings else Home
 
     companion object {
         fun fromRoute(route: String): NavDestination =
-            listOf(Home, Pos, Stats, Inventory, Settings, Tickets, Printer, Appearance).firstOrNull { it.route == route } ?: Home
+            listOf(Home, Pos, Tickets, Stats, Inventory, Products, Settings, Printer, Appearance)
+                .firstOrNull { it.route == route } ?: Home
     }
 }

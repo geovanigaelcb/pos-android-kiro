@@ -11,13 +11,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -27,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.puntodeventa.data.model.TicketDesign
 import com.example.puntodeventa.data.model.TicketSize
@@ -36,7 +38,35 @@ import com.example.puntodeventa.data.model.TicketText
 import com.example.puntodeventa.data.printer.EscPosPrinterLan
 import com.example.puntodeventa.ui.common.AppDialog
 import com.example.puntodeventa.ui.common.DialogHeader
+import com.example.puntodeventa.ui.common.StepSection
 import com.example.puntodeventa.ui.pos.CategoryChip
+
+/** The same window, opened from Settings. */
+@Composable
+fun TicketDesignDialog(viewModel: TicketHistoryViewModel, onDismiss: () -> Unit) {
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    LaunchedEffect(Unit) { viewModel.refresh() }
+    LaunchedEffect(state.message, state.errorMessage) {
+        (state.errorMessage ?: state.message)?.let {
+            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+            viewModel.clearMessage()
+        }
+    }
+    TicketStyleDialog(
+        current = state.ticketStyle,
+        paperSize = state.paperSize,
+        isPrinting = state.reprintingOrderId != null,
+        onPrintSample = viewModel::printSample,
+        onSave = {
+            viewModel.saveStyle(it)
+            Toast.makeText(context, "Listo: así saldrán los tickets", Toast.LENGTH_LONG).show()
+            viewModel.clearMessage()
+            onDismiss()
+        },
+        onDismiss = onDismiss
+    )
+}
 
 /** Changes each ticket on its own, client or kitchen, with the result drawn beside it. */
 @Composable
@@ -55,7 +85,7 @@ internal fun TicketStyleDialog(
     AppDialog(onDismiss = onDismiss, wide = 1040, dismissOnOutside = false) {
         DialogHeader(
             icon = Icons.Rounded.Edit,
-            title = "Modificar tickets",
+            title = "Diseño de los tickets",
             subtitle = "Elige cuál quieres cambiar; el otro se queda igual",
             onClose = onDismiss,
             actions = {
@@ -106,13 +136,15 @@ internal fun TicketStyleDialog(
 
 @Composable
 private fun DesignForm(design: TicketDesign, kitchen: Boolean, onChange: (TicketDesign) -> Unit) {
-    SectionTitle("Arriba")
+    StepSection(1, "Arriba") {
     TicketLine("Nombre del negocio", design.businessName) { onChange(design.copy(businessName = it)) }
     if (design.businessName.show) {
         SizeChooser(design.nameSize) { onChange(design.copy(nameSize = it)) }
     }
 
-    SectionTitle(if (kitchen) "Productos" else "Productos y total")
+    }
+
+    StepSection(2, if (kitchen) "Productos" else "Productos y total", hint = "Tamaño de letra y símbolos") {
     SizeChooser(design.bodySize) { onChange(design.copy(bodySize = it)) }
     Text("Símbolos (hasta 3, sin números). Ej: x  *  -  /  >  #")
     // In small letters the client ticket is a table, with the quantity in its own column.
@@ -137,7 +169,9 @@ private fun DesignForm(design: TicketDesign, kitchen: Boolean, onChange: (Ticket
         }
     }
 
-    SectionTitle("Abajo")
+    }
+
+    StepSection(3, "Abajo") {
     TicketLine("Agradecimiento", design.thanks) { onChange(design.copy(thanks = it)) }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         ShowSwitch("Frase de la suerte", design.showPhrase) { onChange(design.copy(showPhrase = it)) }
@@ -147,11 +181,7 @@ private fun DesignForm(design: TicketDesign, kitchen: Boolean, onChange: (Ticket
     if (design.thanks.show || design.showPhrase || design.closing.show) {
         SizeChooser(design.endSize) { onChange(design.copy(endSize = it)) }
     }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(text, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    }
 }
 
 @Composable

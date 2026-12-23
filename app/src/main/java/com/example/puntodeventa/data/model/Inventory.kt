@@ -3,49 +3,81 @@ package com.example.puntodeventa.data.model
 import java.math.BigDecimal
 import java.math.RoundingMode
 
-/** How something is counted. Units with the same [measure] convert into each other. (Req 1.4) */
-enum class StockUnit(val label: String, val short: String, private val measure: String, private val size: Double) {
-    PIECE("Piezas", "pza", "piece", 1.0),
-    KILO("Kilos", "kg", "weight", 1000.0),
-    GRAM("Gramos", "g", "weight", 1.0),
-    LITER("Litros", "L", "volume", 1000.0),
-    MILLILITER("Mililitros", "ml", "volume", 1.0),
-    PACK("Paquetes", "paq", "pack", 1.0),
-    BOX("Cajas", "caja", "box", 1.0),
-    BAG("Bolsas", "bolsa", "bag", 1.0);
-
-    /** The units an amount of this one can be typed in. */
-    val compatible: List<StockUnit> get() = entries.filter { it.measure == measure }
+/**
+ * How something is counted. Units with the same [measure] convert into each other: one of this unit is
+ * [size] of the smallest. The user can add more to the ones in [entries]. (spec 22)
+ */
+data class StockUnit(
+    val id: String,
+    val label: String,
+    val short: String,
+    val measure: String,
+    val size: Double,
+    /** What one of a user's own unit equals, "19 L", when it equals something. */
+    val equals: String? = null
+) {
+    val isCustom: Boolean get() = entries.none { it.id == id }
 
     /** [amount] of this unit expressed in [other], or null when they do not measure the same. */
     fun convert(amount: Double, other: StockUnit): Double? =
         if (measure == other.measure) amount * size / other.size else null
 
+    /** What a single serving is usually measured in: grams for kilos, pieces for a dozen. */
+    val small: StockUnit get() = entries.filter { it.measure == measure }.minByOrNull { it.size } ?: this
+
     companion object {
-        fun of(name: String): StockUnit = entries.firstOrNull { it.name == name } ?: PIECE
+        val PIECE = StockUnit("PIECE", "Piezas", "pza", "piece", 1.0)
+        val KILO = StockUnit("KILO", "Kilos", "kg", "weight", 1000.0)
+        val GRAM = StockUnit("GRAM", "Gramos", "g", "weight", 1.0)
+        val LITER = StockUnit("LITER", "Litros", "L", "volume", 1000.0)
+        val MILLILITER = StockUnit("MILLILITER", "Mililitros", "ml", "volume", 1.0)
+        val PACK = StockUnit("PACK", "Paquetes", "paq", "pack", 1.0)
+        val BOX = StockUnit("BOX", "Cajas", "caja", "box", 1.0)
+        val BAG = StockUnit("BAG", "Bolsas", "bolsa", "bag", 1.0)
+
+        /** The ones that come with the app. */
+        val entries = listOf(PIECE, KILO, GRAM, LITER, MILLILITER, PACK, BOX, BAG)
+
+        /** One of the user's own: [amount] of [base], or something of its own when there is no base. */
+        fun custom(id: String, name: String, base: StockUnit?, amount: Double): StockUnit {
+            val clean = name.trim()
+            return if (base == null) StockUnit(id, clean, clean.lowercase(), id, 1.0)
+            else StockUnit(
+                id, clean, clean.lowercase(), base.measure, base.size * amount, "${quantityText(amount)} ${base.short}"
+            )
+        }
+
+        fun of(id: String, units: List<StockUnit> = entries): StockUnit =
+            units.firstOrNull { it.id == id } ?: entries.firstOrNull { it.id == id }
+                ?: StockUnit(id, "Otra medida", "u", id, 1.0)
 
         /** Reads a unit written by a person or by the AI: "kg", "Kilo", "piezas"… */
-        fun parse(text: String?): StockUnit? {
+        fun parse(text: String?, units: List<StockUnit> = entries): StockUnit? {
             val key = text.orEmpty().trim().lowercase().trimEnd('.')
             if (key.isEmpty()) return null
-            return entries.firstOrNull { unit ->
-                key == unit.name.lowercase() || key == unit.short.lowercase() ||
-                    key.removeSuffix("s") == unit.label.lowercase().removeSuffix("s") || key in ALIASES.getValue(unit)
+            return units.firstOrNull { unit ->
+                key == unit.id.lowercase() || key == unit.short.lowercase() ||
+                    key.removeSuffix("s") == unit.label.lowercase().removeSuffix("s") || key in ALIASES[unit.id].orEmpty()
             }
         }
 
         private val ALIASES = mapOf(
-            PIECE to setOf("pz", "pzas", "pzs", "unidad", "unidades"),
-            KILO to setOf("kgs", "kilogramo", "kilogramos"),
-            GRAM to setOf("gr", "grs", "gs"),
-            LITER to setOf("lt", "lts"),
-            MILLILITER to setOf("mls"),
-            PACK to setOf("paqs"),
-            BOX to emptySet(),
-            BAG to emptySet()
+            "PIECE" to setOf("pz", "pzas", "pzs", "unidad", "unidades"),
+            "KILO" to setOf("kgs", "kilogramo", "kilogramos"),
+            "GRAM" to setOf("gr", "grs", "gs"),
+            "LITER" to setOf("lt", "lts"),
+            "MILLILITER" to setOf("mls"),
+            "PACK" to setOf("paqs")
         )
     }
 }
+
+/** The units an amount of [unit] can be typed in. */
+fun List<StockUnit>.compatibleWith(unit: StockUnit): List<StockUnit> =
+    filter { it.measure == unit.measure }.ifEmpty { listOf(unit) }
+
+/** Below this there is nothing left, whatever the rounding of the conversions says. */
+const val NOTHING_LEFT = 0.0005
 
 /** What a product does with the inventory. (Req 1.1) */
 enum class StockMode(val label: String) {
@@ -56,6 +88,12 @@ enum class StockMode(val label: String) {
 
 /** A supply that can be chosen for a recipe. */
 data class SupplyOption(val id: String, val name: String, val unit: StockUnit)
+
+/** What there is to choose from while setting up an inventory. */
+data class Pantry(
+    val supplies: List<SupplyOption> = emptyList(),
+    val units: List<StockUnit> = StockUnit.entries
+)
 
 /** One supply of a recipe while it is being typed. [unit] is how it is counted, [amountUnit] how it was typed. */
 data class SupplyUse(
@@ -92,11 +130,11 @@ data class InventoryDraft(
                 else -> null
             }
             StockMode.RECIPE -> when {
-                uses.isEmpty() -> "Agrega al menos un insumo"
-                uses.any { it.name.isBlank() } -> "Falta el nombre de un insumo"
+                uses.isEmpty() -> "Agrega al menos un ingrediente"
+                uses.any { it.name.isBlank() } -> "Falta el nombre de un ingrediente"
                 uses.any { it.amount == null } ->
                     "Escribe cuánto se usa de ${uses.first { it.amount == null }.name}"
-                uses.map { it.name.trim().lowercase() }.toSet().size < uses.size -> "Hay un insumo repetido"
+                uses.map { it.name.trim().lowercase() }.toSet().size < uses.size -> "Hay un ingrediente repetido"
                 else -> null
             }
         }
@@ -131,6 +169,6 @@ fun cleanQuantity(text: String): String {
 
 /** A stored amount in the unit that reads best: 0.1 kg is shown as 100 g. */
 fun readableAmount(amount: Double, unit: StockUnit): Pair<Double, StockUnit> {
-    val smallest = unit.compatible.last()
+    val smallest = unit.small
     return if (amount < 1 && smallest != unit) unit.convert(amount, smallest)!! to smallest else amount to unit
 }

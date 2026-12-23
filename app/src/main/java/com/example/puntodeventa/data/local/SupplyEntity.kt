@@ -22,11 +22,20 @@ data class SupplyEntity(
     @PrimaryKey val id: String,
     /** Empty for the stock of a product, which goes by the name of the product. */
     val name: String,
-    /** Name of a StockUnit. */
+    /** Id of a StockUnit. */
     val unit: String,
     /** May be negative: selling is never blocked. (Req 2.3) */
     val stock: Double,
     val productId: String? = null
+)
+
+/** A unit the user added: one of it is [amount] of [baseUnit], or a thing of its own without a base. (spec 22) */
+@Entity(tableName = "stock_units")
+data class StockUnitEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val baseUnit: String?,
+    val amount: Double
 )
 
 /** How much of a supply one sale of a product spends, in the unit of the supply. */

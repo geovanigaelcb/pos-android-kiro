@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.example.puntodeventa.ui.common.ScreenHeader
 import com.example.puntodeventa.data.local.OrderEntity
 import com.example.puntodeventa.data.model.TicketStyle
 import com.example.puntodeventa.ui.common.ConfirmDialog
@@ -48,6 +48,7 @@ fun TicketHistoryScreen(
     onMessageShown: () -> Unit,
     onSaveStyle: (TicketStyle) -> Unit,
     onPrintSample: (TicketStyle) -> Unit,
+    requestDesign: (() -> Unit) -> Unit = { it() },
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -63,19 +64,16 @@ fun TicketHistoryScreen(
     }
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+        ScreenHeader(
+            "Tickets",
+            uiState.nextNumber?.let { "El siguiente ticket es el #${it.toString().padStart(3, '0')}" }
+                ?: "Consulta y vuelve a imprimir"
         ) {
-            TicketHistoryTopBar(
-                nextNumber = uiState.nextNumber,
-                modifier = Modifier.weight(1f)
-            )
-            FilledTonalButton(onClick = { editingStyle = true }, modifier = Modifier.padding(end = 10.dp)) {
+            FilledTonalButton(onClick = { requestDesign { editingStyle = true } }) {
                 Icon(Icons.Rounded.Edit, contentDescription = null)
-                Text("Modificar tickets", Modifier.padding(start = 8.dp))
+                Text("Cambiar diseño", Modifier.padding(start = 8.dp))
             }
-            FilledTonalButton(onClick = { confirmRestart = true }) {
+            FilledTonalButton(onClick = { requestDesign { confirmRestart = true } }) {
                 Icon(Icons.Rounded.RestartAlt, contentDescription = null)
                 Text("Empezar desde 001", Modifier.padding(start = 8.dp))
             }

@@ -26,17 +26,20 @@ import androidx.compose.ui.unit.dp
 import com.example.puntodeventa.data.model.InventoryDraft
 import com.example.puntodeventa.data.model.StockMode
 import com.example.puntodeventa.data.model.StockUnit
-import com.example.puntodeventa.data.model.SupplyOption
+import com.example.puntodeventa.data.model.Pantry
 import com.example.puntodeventa.data.model.SupplyUse
 import com.example.puntodeventa.data.model.cleanQuantity
+import com.example.puntodeventa.data.model.compatibleWith
+import com.example.puntodeventa.data.repository.NewUnit
 
 /** Chooses how a product is counted. The same one in the product form and in the AI review. (Req 1, 4.3) */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InventoryEditor(
     draft: InventoryDraft,
-    supplies: List<SupplyOption>,
+    pantry: Pantry,
     onChange: (InventoryDraft) -> Unit,
+    onNewUnit: (NewUnit) -> Unit,
     modifier: Modifier = Modifier,
     showError: Boolean = false
 ) {
@@ -56,7 +59,9 @@ fun InventoryEditor(
         when (draft.mode) {
             StockMode.NONE -> Unit
             StockMode.PRODUCT -> {
-                UnitChooser(draft.unit) { onChange(draft.copy(unit = it)) }
+                Text("¿Cómo lo vendes?", fontWeight = FontWeight.SemiBold)
+                UnitChooser(draft.unit, pantry.units, { onChange(draft.copy(unit = it)) }, onNewUnit)
+                Hint("Si lo compras por caja y lo vendes por pieza, elige Piezas: al sumar la compra podrás usar tu caja")
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     QuantityField("¿Cuántos hay ahora? (${draft.unit.short})", draft.stockText, Modifier.weight(1f)) {
                         onChange(draft.copy(stockText = it))
@@ -66,7 +71,7 @@ fun InventoryEditor(
                     }
                 }
             }
-            StockMode.RECIPE -> Recipe(draft, supplies, onChange)
+            StockMode.RECIPE -> Recipe(draft, pantry, onChange, onNewUnit)
         }
         if (showError) draft.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     }
@@ -74,7 +79,13 @@ fun InventoryEditor(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Recipe(draft: InventoryDraft, supplies: List<SupplyOption>, onChange: (InventoryDraft) -> Unit) {
+private fun Recipe(
+    draft: InventoryDraft,
+    pantry: Pantry,
+    onChange: (InventoryDraft) -> Unit,
+    onNewUnit: (NewUnit) -> Unit
+) {
+    val supplies = pantry.supplies
     fun has(name: String) = draft.uses.any { it.name.trim().equals(name.trim(), ignoreCase = true) }
 
     if (draft.uses.isNotEmpty()) Text("Cada venta gasta:", fontWeight = FontWeight.SemiBold)
@@ -83,12 +94,10 @@ private fun Recipe(draft: InventoryDraft, supplies: List<SupplyOption>, onChange
             onChange(draft.copy(uses = draft.uses.mapIndexed { i, old -> if (i == index) updated else old }))
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(use.name, Modifier.weight(1f), fontWeight = FontWeight.SemiBold)
-            QuantityField("Cantidad (${use.amountUnit.short})", use.amountText, Modifier.weight(1f)) {
+            QuantityField("Cantidad", use.amountText, Modifier.weight(1f)) {
                 replace(use.copy(amountText = it))
             }
-            use.unit.compatible.takeIf { it.size > 1 }?.forEach { unit ->
-                FilterChip(use.amountUnit == unit, { replace(use.copy(amountUnit = unit)) }, { Text(unit.short) })
-            }
+            UnitMenu(use.amountUnit, pantry.units.compatibleWith(use.unit)) { replace(use.copy(amountUnit = it)) }
             TextButton(onClick = { onChange(draft.copy(uses = draft.uses.filterIndexed { i, _ -> i != index })) }) {
                 Text("Quitar")
             }
@@ -97,14 +106,14 @@ private fun Recipe(draft: InventoryDraft, supplies: List<SupplyOption>, onChange
 
     val free = supplies.filterNot { has(it.name) }
     if (free.isNotEmpty()) {
-        Hint("Toca un insumo para agregarlo")
+        Hint("Toca un ingrediente para agregarlo")
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             free.forEach { supply ->
                 FilterChip(
                     selected = false,
                     onClick = {
                         // Grams and milliliters are what a single serving usually takes.
-                        val use = SupplyUse(supply.name, supply.unit, "", supply.unit.compatible.last(), supply.id)
+                        val use = SupplyUse(supply.name, supply.unit, "", supply.unit.small, supply.id)
                         onChange(draft.copy(uses = draft.uses + use))
                     },
                     label = { Text("+ ${supply.name}") }
@@ -117,18 +126,18 @@ private fun Recipe(draft: InventoryDraft, supplies: List<SupplyOption>, onChange
     var name by remember { mutableStateOf("") }
     var unit by remember { mutableStateOf(StockUnit.PIECE) }
     if (!creating) {
-        OutlinedButton(onClick = { creating = true }) { Text("+ Crear insumo nuevo") }
+        OutlinedButton(onClick = { creating = true }) { Text("+ Ingrediente nuevo") }
         return
     }
     OutlinedTextField(
         value = name,
         onValueChange = { name = it.take(60) },
-        label = { Text("Nombre del insumo (ej. Carne)") },
+        label = { Text("Nombre del ingrediente (ej. Carne)") },
         singleLine = true,
         modifier = Modifier.fillMaxWidth()
     )
-    Text("¿Cómo lo compras?")
-    UnitChooser(unit) { unit = it }
+    Text("¿Cómo lo compras?", fontWeight = FontWeight.SemiBold)
+    UnitChooser(unit, pantry.units, { unit = it }, onNewUnit)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TextButton(onClick = { creating = false; name = "" }) { Text("Cancelar") }
         OutlinedButton(
@@ -137,20 +146,12 @@ private fun Recipe(draft: InventoryDraft, supplies: List<SupplyOption>, onChange
                 // Typing the name of one that exists uses that one, with its own unit.
                 val existing = supplies.firstOrNull { it.name.trim().equals(name.trim(), ignoreCase = true) }
                 val counted = existing?.unit ?: unit
-                val use = SupplyUse(existing?.name ?: name.trim(), counted, "", counted.compatible.last(), existing?.id)
+                val use = SupplyUse(existing?.name ?: name.trim(), counted, "", counted.small, existing?.id)
                 onChange(draft.copy(uses = draft.uses + use))
                 creating = false
                 name = ""
             }
         ) { Text("Agregar a la receta") }
-    }
-}
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun UnitChooser(selected: StockUnit, onSelected: (StockUnit) -> Unit) {
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        StockUnit.entries.forEach { unit -> FilterChip(unit == selected, { onSelected(unit) }, { Text(unit.label) }) }
     }
 }
 
@@ -167,6 +168,6 @@ internal fun QuantityField(label: String, value: String, modifier: Modifier = Mo
 }
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

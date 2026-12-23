@@ -1,6 +1,6 @@
 package com.example.puntodeventa.data.ai
 
-import com.example.puntodeventa.data.model.SupplyOption
+import com.example.puntodeventa.data.model.Pantry
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -16,9 +16,9 @@ class GeminiClient(private val model: String = DEFAULT_MODEL) {
         jpegBase64: List<String>,
         existingCategories: List<String>,
         currentProducts: List<AiProduct>,
-        supplies: List<SupplyOption> = emptyList()
+        pantry: Pantry = Pantry()
     ): List<AiProduct> = withContext(Dispatchers.IO) {
-        val body = AiCatalogProtocol.requestBody(userText, jpegBase64, existingCategories, currentProducts, supplies)
+        val body = AiCatalogProtocol.requestBody(userText, jpegBase64, existingCategories, currentProducts, pantry)
         val connection = URL("$BASE_URL/$model:generateContent").openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"

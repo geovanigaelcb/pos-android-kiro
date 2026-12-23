@@ -12,12 +12,13 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.puntodeventa.data.ai.AiKeyStore
 import com.example.puntodeventa.data.ai.DraftProduct
-import com.example.puntodeventa.data.model.SupplyOption
+import com.example.puntodeventa.data.model.Pantry
 import com.example.puntodeventa.data.ai.GeminiClient
 import com.example.puntodeventa.data.ai.applyChanges
 import com.example.puntodeventa.data.ai.promptProducts
 import com.example.puntodeventa.data.local.AppDatabase
 import com.example.puntodeventa.data.repository.AiCatalogSaver
+import com.example.puntodeventa.data.repository.NewUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -40,7 +41,7 @@ data class AiAddUiState(
     val isBusy: Boolean = false,
     val error: String? = null,
     val drafts: List<DraftProduct> = emptyList(),
-    val supplies: List<SupplyOption> = emptyList(),
+    val pantry: Pantry = Pantry(),
     val followUp: String = "",
     val savedCount: Int? = null
 )
@@ -80,6 +81,11 @@ class AiAddViewModel(
         state.copy(drafts = state.drafts.mapIndexed { i, old -> if (i == index) draft else old })
     }
 
+    fun addUnit(unit: NewUnit) {
+        _uiState.update { it.copy(pantry = it.pantry.copy(units = it.pantry.units + unit.unit)) }
+        viewModelScope.launch { saver.saveUnit(unit) }
+    }
+
     fun generate(context: Context, menuId: String) {
         val state = _uiState.value
         if (state.text.isBlank() && state.photos.isEmpty()) return
@@ -101,18 +107,18 @@ class AiAddViewModel(
             try {
                 val encoded = withContext(Dispatchers.IO) { images() }
                 val existing = saver.existingProducts(menuId)
-                val supplies = saver.supplies()
+                val pantry = saver.pantry()
                 val changes = client.extractProducts(
                     keyStore.get(), request, encoded, saver.categoryNames(menuId),
-                    promptProducts(state.drafts, existing), supplies
+                    promptProducts(state.drafts, existing), pantry
                 )
-                val drafts = applyChanges(state.drafts, existing, changes, supplies)
+                val drafts = applyChanges(state.drafts, existing, changes, pantry)
                 // Edits typed while waiting would be overwritten, so the screen blocks them.
                 _uiState.update {
                     it.copy(
                         isBusy = false,
                         drafts = drafts,
-                        supplies = supplies,
+                        pantry = pantry,
                         followUp = "",
                         error = if (drafts == state.drafts) "La IA no propuso cambios. Intenta decirlo de otra forma" else null
                     )

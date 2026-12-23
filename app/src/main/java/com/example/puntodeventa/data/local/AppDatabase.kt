@@ -19,7 +19,8 @@ import com.example.puntodeventa.data.model.PAYMENT_METHOD_CASH_STORAGE_VALUE
         OrderItemEntity::class,             // version 3 — new
         OrderItemCustomizationEntity::class, // version 3 — new
         SupplyEntity::class,                // version 7 — new
-        ProductSupplyEntity::class          // version 7 — new
+        ProductSupplyEntity::class,         // version 7 — new
+        StockUnitEntity::class              // version 7 — new
     ],
     version = 7,
     exportSchema = false
@@ -89,6 +90,10 @@ abstract class AppDatabase : RoomDatabase() {
                         "amount REAL NOT NULL, PRIMARY KEY(productId, supplyId), " +
                         "FOREIGN KEY(productId) REFERENCES products(id) ON UPDATE NO ACTION ON DELETE CASCADE, " +
                         "FOREIGN KEY(supplyId) REFERENCES supplies(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS stock_units (id TEXT NOT NULL, name TEXT NOT NULL, baseUnit TEXT, " +
+                        "amount REAL NOT NULL, PRIMARY KEY(id))"
                 )
                 db.execSQL("CREATE INDEX IF NOT EXISTS index_product_supplies_supplyId ON product_supplies (supplyId)")
             }

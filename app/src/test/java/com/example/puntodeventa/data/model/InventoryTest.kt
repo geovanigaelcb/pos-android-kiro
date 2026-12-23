@@ -83,7 +83,7 @@ class InventoryTest : StringSpec({
                 AiSupply("carne", "g", 100.0), AiSupply("Queso", "g", 30.0), AiSupply("Tortilla", "pieza", null)
             ))
         )
-        val draft = applyChanges(emptyList(), emptyList(), listOf(answer), listOf(meat)).single()
+        val draft = applyChanges(emptyList(), emptyList(), listOf(answer), Pantry(listOf(meat))).single()
         val (first, cheese, tortilla) = draft.inventory.uses
         first.supplyId shouldBe "s1"
         first.name shouldBe "Carne"
@@ -106,7 +106,45 @@ class InventoryTest : StringSpec({
     }
 
     "the AI is told which supplies exist" {
-        AiCatalogProtocol.requestBody("x", emptyList(), emptyList(), supplies = listOf(meat)) shouldContain "Carne (kg)"
+        AiCatalogProtocol.requestBody("x", emptyList(), emptyList(), pantry = Pantry(listOf(meat))) shouldContain "Carne (kg)"
+    }
+
+    // ── The user's own units (spec 22) ──────────────────────────────────────
+
+    val bucket = StockUnit.custom("u1", "Cubeta", StockUnit.LITER, 19.0)
+    val dozen = StockUnit.custom("u2", "Docena", StockUnit.PIECE, 12.0)
+    val cube = StockUnit.custom("u3", "Pieza cúbica", null, 1.0)
+    val units = StockUnit.entries + listOf(bucket, dozen, cube)
+
+    "a unit of the user converts into the ones it equals" {
+        bucket.convert(2.0, StockUnit.LITER) shouldBe 38.0
+        StockUnit.MILLILITER.convert(950.0, bucket)!! shouldBe (0.05 plusOrMinus 1e-9)
+        dozen.convert(2.0, StockUnit.PIECE) shouldBe 24.0
+        bucket.convert(1.0, StockUnit.KILO) shouldBe null
+        bucket.equals shouldBe "19 L"
+        units.compatibleWith(StockUnit.LITER) shouldBe listOf(StockUnit.LITER, StockUnit.MILLILITER, bucket)
+    }
+
+    "a unit that equals nothing only goes with itself" {
+        cube.convert(3.0, cube) shouldBe 3.0
+        cube.convert(3.0, StockUnit.PIECE) shouldBe null
+        cube.small shouldBe cube
+        units.compatibleWith(cube) shouldBe listOf(cube)
+    }
+
+    "a recipe of something counted in buckets is read in milliliters" {
+        val draft = InventoryRepository.draftOf(listOf(UseRow("p", "s", "Salsa", "u1", 1.0, false, 0.05)), units)
+        draft.uses.single().amountUnit shouldBe StockUnit.MILLILITER
+        draft.uses.single().amountText shouldBe "950"
+    }
+
+    "the AI knows the units of the user" {
+        val pantry = Pantry(units = units)
+        AiCatalogProtocol.requestBody("x", emptyList(), emptyList(), pantry = pantry) shouldContain "Cubeta (1 = 19 L)"
+        val answer = AiProduct(
+            category = "Huevo", name = "Huevos", price = 40.0, inventory = AiInventory("product", "docenas", 3.0)
+        )
+        applyChanges(emptyList(), emptyList(), listOf(answer), pantry).single().inventory.unit shouldBe dozen
     }
 
     // ── Catalog copies (Req 5.3) ────────────────────────────────────────────

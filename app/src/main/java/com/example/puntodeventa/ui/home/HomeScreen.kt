@@ -2,7 +2,6 @@ package com.example.puntodeventa.ui.home
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -16,28 +15,26 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.puntodeventa.data.model.MenuItem
 import com.example.puntodeventa.ui.common.ConfirmDialog
+import com.example.puntodeventa.ui.common.ScreenHeader
+import androidx.compose.foundation.layout.Column
 
 @Composable
 fun HomeScreen(
     onNavigateToPOS: (String) -> Unit = {},
-    viewModel: HomeViewModel = viewModel()
+    viewModel: HomeViewModel = viewModel(),
+    requestEdit: (() -> Unit) -> Unit = { it() }
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     var deleting by remember { mutableStateOf<MenuItem?>(null) }
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-        contentAlignment = Alignment.TopStart
-    ) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+        ScreenHeader("Inicio", "Toca un menú para empezar a vender")
         LazyVerticalGrid(
             columns               = GridCells.Adaptive(minSize = 200.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -51,14 +48,13 @@ fun HomeScreen(
                 MenuItemCard(
                     item        = item,
                     onClick     = { onNavigateToPOS(item.id) },
-                    onEditClick = { viewModel.openEditDialog(it) }
+                    onEditClick = { menu -> requestEdit { viewModel.openEditDialog(menu) } }
                 )
             }
 
             // "+" card — always last
             item {
-                AddMenuCard(onClick = { viewModel.openDialog() })
-
+                AddMenuCard(onClick = { requestEdit { viewModel.openDialog() } })
             }
         }
     }

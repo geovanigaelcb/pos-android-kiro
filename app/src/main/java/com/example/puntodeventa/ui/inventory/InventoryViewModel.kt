@@ -4,8 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.puntodeventa.data.local.SupplyRow
+import com.example.puntodeventa.data.model.InventoryDraft
+import com.example.puntodeventa.data.model.Pantry
 import com.example.puntodeventa.data.model.StockUnit
 import com.example.puntodeventa.data.repository.InventoryRepository
+import com.example.puntodeventa.data.repository.NewUnit
+import com.example.puntodeventa.data.repository.ProductStock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -20,6 +24,12 @@ class InventoryViewModel(private val inventory: InventoryRepository) : ViewModel
     val rows: StateFlow<List<SupplyRow>?> =
         inventory.rows().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    val products: StateFlow<List<ProductStock>?> =
+        inventory.products().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val pantry: StateFlow<Pantry> =
+        inventory.pantry().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), Pantry())
+
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
@@ -29,6 +39,9 @@ class InventoryViewModel(private val inventory: InventoryRepository) : ViewModel
     fun count(id: String, stock: Double) = run { inventory.setStock(id, stock) }
     fun create(name: String, unit: StockUnit, stock: Double) = run { inventory.create(name, unit, stock) }
     fun rename(id: String, name: String) = run { inventory.rename(id, name) }
+    fun saveProduct(id: String, draft: InventoryDraft) = run { inventory.save(id, draft) }
+    fun addUnit(unit: NewUnit) = run { inventory.saveUnit(unit) }
+    fun deleteUnit(id: String) = run { inventory.deleteUnit(id) }
     fun delete(id: String) = run { inventory.delete(id) }
 
     private fun run(action: suspend () -> Unit) {

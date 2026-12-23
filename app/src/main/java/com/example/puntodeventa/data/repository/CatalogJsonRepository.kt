@@ -9,6 +9,8 @@ import com.example.puntodeventa.data.json.CustomizationOptionDto
 import com.example.puntodeventa.data.json.MenuItemDto
 import com.example.puntodeventa.data.json.InventoryUseDto
 import com.example.puntodeventa.data.json.ProductDto
+import com.example.puntodeventa.data.json.UnitDto
+import com.example.puntodeventa.data.local.StockUnitEntity
 import com.example.puntodeventa.data.local.UseRow
 import com.example.puntodeventa.data.model.StockUnit
 import com.example.puntodeventa.data.local.AppDatabase
@@ -114,7 +116,10 @@ class CatalogJsonRepository(
         val export = CatalogExport(
             version = 1,
             exportedAt = Instant.now().toString(),
-            catalog = CatalogData(menuItems = menuItemDtos)
+            catalog = CatalogData(
+                menuItems = menuItemDtos,
+                units = inventory?.unitRows().orEmpty().map { UnitDto(it.id, it.name, it.baseUnit, it.amount) }
+            )
         )
 
         return json.encodeToString(CatalogExport.serializer(), export)
@@ -155,6 +160,7 @@ class CatalogJsonRepository(
         try {
             database.withTransaction {
                 val before = inventory?.snapshot().orEmpty()
+                inventory?.restoreUnits(export.catalog.units.map { StockUnitEntity(it.id, it.name, it.base, it.amount) })
                 // Delete in child-to-parent order to respect FK constraints
                 optionDao.deleteAll()
                 groupDao.deleteAll()
@@ -262,6 +268,12 @@ class CatalogJsonRepository(
             return Result.failure(IllegalArgumentException("El archivo no trae ningún menú"))
         }
 
+        val baseIds = StockUnit.entries.map { it.id }
+        if (export.catalog.units.any { it.id.isBlank() || it.name.isBlank() || it.amount <= 0 || (it.base != null && it.base !in baseIds) }) {
+            return Result.failure(IllegalArgumentException("El archivo trae una medida inválida"))
+        }
+        val unitIds = (baseIds + export.catalog.units.map { it.id }).toSet()
+
         val allIds = mutableSetOf<String>()
 
         for (menu in export.catalog.menuItems) {
@@ -306,7 +318,7 @@ class CatalogJsonRepository(
                     }
 
                     val uses = prod.inventory.orEmpty()
-                    if (uses.any { use -> use.amount <= 0 || StockUnit.entries.none { it.name == use.unit } || (!use.own && use.name.isBlank()) } ||
+                    if (uses.any { use -> use.amount <= 0 || use.unit !in unitIds || (!use.own && use.name.isBlank()) } ||
                         uses.count { it.own } > 1 || uses.distinctBy { it.own to it.name.trim().lowercase() }.size < uses.size
                     ) {
                         return Result.failure(IllegalArgumentException("Inventario inválido en producto '${prod.name}'"))

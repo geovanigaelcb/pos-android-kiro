@@ -18,6 +18,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Edit
 import com.example.puntodeventa.ui.common.DialogHeader
 import com.example.puntodeventa.ui.common.StepSection
+import com.example.puntodeventa.data.model.Pantry
+import com.example.puntodeventa.data.model.StockMode
+import com.example.puntodeventa.ui.common.FoldSection
 import com.example.puntodeventa.ui.inventory.InventoryEditor
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -159,19 +162,21 @@ private fun NewProductFormContent(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .verticalScroll(scrollState)   // scrollable content (Req 1.6, 3.4)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
 
         DialogHeader(
             icon         = if (uiState.isEditMode) Icons.Default.Edit else Icons.Default.Add,
             title        = if (uiState.isEditMode) "Editar producto" else "Nuevo producto",
-            subtitle     = "Llena los pasos y toca el botón de abajo",
+            subtitle     = "Solo el 1 y el 2 son necesarios",
             onClose      = { if (!uiState.isSaving) onDismiss() },
             closeEnabled = !uiState.isSaving
         )
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
+
+        // Only the steps scroll, so the save button is always in sight. (spec 24, Req 1.4)
+        Column(Modifier.weight(1f, fill = false).verticalScroll(scrollState)) {
 
         StepSection(number = 1, title = "¿Qué vendes?", hint = "Elige un dibujo y ponle nombre y precio") {
         // ── Emoji picker (Req 2.1) ───────────────────────────────────────
@@ -184,6 +189,7 @@ private fun NewProductFormContent(
 
         Spacer(Modifier.height(12.dp))
 
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         // ── Name field (Req 3.1) ─────────────────────────────────────────
         OutlinedTextField(
             value          = uiState.name,
@@ -193,22 +199,8 @@ private fun NewProductFormContent(
             isError        = uiState.nameError != null,
             supportingText = uiState.nameError?.let { { Text(it) } },
             colors         = modalFieldColors(),
-            modifier       = Modifier.fillMaxWidth()
+            modifier       = Modifier.weight(2f)
         )
-
-        Spacer(Modifier.height(8.dp))
-
-        // ── Description field (Req 3.2) ──────────────────────────────────
-        OutlinedTextField(
-            value         = uiState.description,
-            onValueChange = { viewModel.updateDescription(it) },
-            label         = { Text("Descripción") },
-            minLines      = 2,
-            colors        = modalFieldColors(),
-            modifier      = Modifier.fillMaxWidth()
-        )
-
-        Spacer(Modifier.height(8.dp))
 
         // ── Price field (Req 3.3) ────────────────────────────────────────
         OutlinedTextField(
@@ -220,10 +212,20 @@ private fun NewProductFormContent(
             supportingText  = uiState.priceError?.let { { Text(it) } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
             colors          = modalFieldColors(),
-            modifier        = Modifier.fillMaxWidth()
+            modifier        = Modifier.weight(1f)
+        )
+        }
+
+        // ── Description field (Req 3.2) ──────────────────────────────────
+        OutlinedTextField(
+            value         = uiState.description,
+            onValueChange = { viewModel.updateDescription(it) },
+            label         = { Text("Descripción (opcional)") },
+            colors        = modalFieldColors(),
+            modifier      = Modifier.fillMaxWidth()
         )
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
         }
 
@@ -262,10 +264,14 @@ private fun NewProductFormContent(
 
         Spacer(Modifier.height(12.dp))
 
-        StepSection(
-            number = 3,
-            title  = "Extras y opciones",
-            hint   = "Opcional: por ejemplo «Sin cebolla» o «Queso extra +5»"
+        FoldSection(
+            number    = 3,
+            title     = "Extras y opciones",
+            summary   = if (uiState.groups.isEmpty()) "Opcional: por ejemplo «Sin cebolla» o «Queso extra +5»"
+                        else uiState.groups.joinToString { "${it.groupName.ifBlank { "Sin nombre" }} (${it.options.size})" },
+            forceOpen = uiState.groups.any { group ->
+                group.groupNameError != null || group.options.any { it.optionNameError != null || it.optionPriceError != null }
+            }
         ) {
         // ── Group cards, keyed by stable draftId (Req 10.2) ─────────────
         uiState.groups.forEachIndexed { index, group ->
@@ -298,17 +304,26 @@ private fun NewProductFormContent(
         Spacer(Modifier.height(12.dp))
 
         // (spec 21, Req 1)
-        StepSection(number = 4, title = "Inventario", hint = "Opcional: lleva la cuenta de cuántos te quedan") {
-            val supplies by remember(viewModel) { viewModel.supplies }.collectAsStateWithLifecycle(emptyList())
+        FoldSection(
+            number    = 4,
+            title     = "Inventario",
+            summary   = if (uiState.inventory.mode == StockMode.NONE) "Opcional: lleva la cuenta de cuántos te quedan"
+                        else uiState.inventory.summary,
+            forceOpen = uiState.inventoryError
+        ) {
+            val pantry by remember(viewModel) { viewModel.pantry }.collectAsStateWithLifecycle(Pantry())
             InventoryEditor(
                 draft = uiState.inventory,
-                supplies = supplies,
+                pantry = pantry,
                 onChange = viewModel::updateInventory,
+                onNewUnit = viewModel::addUnit,
                 showError = uiState.inventoryError
             )
         }
 
-        Spacer(Modifier.height(16.dp))
+        }
+
+        Spacer(Modifier.height(12.dp))
 
         // ── Global error text (Req 9.6) ──────────────────────────────────
         if (uiState.error != null) {

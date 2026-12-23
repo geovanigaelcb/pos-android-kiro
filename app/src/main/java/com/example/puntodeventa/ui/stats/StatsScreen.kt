@@ -70,6 +70,7 @@ import com.example.puntodeventa.ui.common.AppDialog
 import com.example.puntodeventa.ui.common.DialogHeader
 import com.example.puntodeventa.ui.common.IconBadge
 import com.example.puntodeventa.ui.common.OptionTile
+import com.example.puntodeventa.ui.common.ScreenHeader
 import com.example.puntodeventa.ui.pos.CategoryChip
 import kotlinx.coroutines.flow.StateFlow
 
@@ -108,26 +109,14 @@ fun StatsScreen(
     }
 
     Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        Row(
-            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
+        ScreenHeader(
+            "Estadísticas",
+            StatsFormatters.formatRangeLabel(uiState.rangeStartMillis, uiState.rangeEndMillis)
+                .takeIf { uiState.selectedFilter == TimeFilter.CUSTOM }
+                ?: "Cuánto vendiste y qué se vende más"
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    "Estadísticas",
-                    fontSize = 26.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-                Text(
-                    StatsFormatters.formatRangeLabel(uiState.rangeStartMillis, uiState.rangeEndMillis)
-                        .takeIf { uiState.selectedFilter == TimeFilter.CUSTOM }
-                        ?: "Cuánto vendiste y qué se vende más",
-                    color = MaterialTheme.colorScheme.onBackground
-                )
-            }
             // Also up here: a long list of unpaid orders pushes the recent ones far down.
-            FilledTonalButton(onClick = { showingAll = true }, modifier = Modifier.padding(end = 10.dp)) {
+            FilledTonalButton(onClick = { showingAll = true }) {
                 Icon(Icons.Rounded.Receipt, contentDescription = null)
                 Text("Ver pedidos", Modifier.padding(start = 8.dp))
             }

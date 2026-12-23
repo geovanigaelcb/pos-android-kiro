@@ -1,6 +1,6 @@
 package com.example.puntodeventa.data.ai
 
-import com.example.puntodeventa.data.model.SupplyOption
+import com.example.puntodeventa.data.model.Pantry
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -89,9 +89,10 @@ object AiCatalogProtocol {
         - Usa una de las categorías existentes cuando corresponda.
         - inventory: null si el usuario no habla de inventario, existencias ni recetas (así no cambia). Si lo pide:
           {"mode":"product","unit":"pieza","stock":24,"perSale":1} cuando se cuenta el producto tal cual (refrescos);
-          {"mode":"recipe","supplies":[{"name":"Carne","unit":"g","amount":100}]} cuando cada venta gasta insumos;
-          {"mode":"none"} para dejar de llevarlo. En una receta devuelve siempre todos sus insumos.
-          Unidades: pieza, kg, g, L, ml, paquete, caja, bolsa. Usa el nombre exacto de los "Insumos existentes"
+          {"mode":"recipe","supplies":[{"name":"Carne","unit":"g","amount":100}]} cuando cada venta gasta ingredientes;
+          {"mode":"none"} para dejar de llevarlo. En una receta devuelve siempre todos sus ingredientes.
+          Unidades: pieza, kg, g, L, ml, paquete, caja, bolsa. También sirven las "Medidas propias".
+          Usa el nombre exacto de los "Ingredientes existentes"
           cuando sea el mismo. No inventes existencias ni cantidades: si no se dicen, usa null.
     """.trimIndent()
 
@@ -100,7 +101,7 @@ object AiCatalogProtocol {
         jpegBase64: List<String>,
         existingCategories: List<String>,
         currentProducts: List<AiProduct> = emptyList(),
-        supplies: List<SupplyOption> = emptyList()
+        pantry: Pantry = Pantry()
     ): String =
         buildJsonObject {
             putJsonArray("contents") {
@@ -111,8 +112,14 @@ object AiCatalogProtocol {
                         addJsonObject {
                             put("text", "Categorías existentes: ${existingCategories.joinToString().ifBlank { "ninguna" }}")
                         }
-                        if (supplies.isNotEmpty()) addJsonObject {
-                            put("text", "Insumos existentes: ${supplies.joinToString { "${it.name} (${it.unit.short})" }}")
+                        val ownUnits = pantry.units.filter { it.isCustom }
+                        if (ownUnits.isNotEmpty()) addJsonObject {
+                            put("text", "Medidas propias: " + ownUnits.joinToString { unit ->
+                                unit.label + unit.equals?.let { " (1 = $it)" }.orEmpty()
+                            })
+                        }
+                        if (pantry.supplies.isNotEmpty()) addJsonObject {
+                            put("text", "Ingredientes existentes: ${pantry.supplies.joinToString { "${it.name} (${it.unit.short})" }}")
                         }
                         if (currentProducts.isNotEmpty()) addJsonObject {
                             val list = json.encodeToString(AiResponse.serializer(), AiResponse(currentProducts))

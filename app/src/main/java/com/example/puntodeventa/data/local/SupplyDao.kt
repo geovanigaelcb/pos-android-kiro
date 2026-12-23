@@ -28,6 +28,8 @@ data class UseRow(
     val amount: Double
 )
 
+data class ProductName(val id: String, val emoji: String, val name: String)
+
 /** How many more of a product can be sold. */
 data class LeftRow(val productId: String, val units: Double)
 
@@ -85,6 +87,36 @@ interface SupplyDao {
         SELECT u.productId AS productId, s.id AS supplyId, s.name AS name, s.unit AS unit, s.stock AS stock,
                (s.productId IS NOT NULL) AS own, u.amount AS amount
         FROM product_supplies u INNER JOIN supplies s ON s.id = u.supplyId
+        ORDER BY s.name COLLATE NOCASE ASC, s.id ASC
+        """
+    )
+    fun allUsesFlow(): Flow<List<UseRow>>
+
+    @Query("SELECT id, emoji, name FROM products ORDER BY name COLLATE NOCASE ASC, id ASC")
+    fun productsFlow(): Flow<List<ProductName>>
+
+    // ── Units of the user (spec 22) ──────────────────────────────────────────
+
+    @Upsert
+    suspend fun saveUnit(unit: StockUnitEntity)
+
+    @Query("DELETE FROM stock_units WHERE id = :id")
+    suspend fun deleteUnit(id: String)
+
+    @Query("SELECT * FROM stock_units ORDER BY name COLLATE NOCASE ASC, id ASC")
+    fun unitsFlow(): Flow<List<StockUnitEntity>>
+
+    @Query("SELECT * FROM stock_units ORDER BY name COLLATE NOCASE ASC, id ASC")
+    suspend fun unitsOnce(): List<StockUnitEntity>
+
+    @Query("SELECT COUNT(*) FROM supplies WHERE unit = :id")
+    suspend fun countWithUnit(id: String): Int
+
+    @Query(
+        """
+        SELECT u.productId AS productId, s.id AS supplyId, s.name AS name, s.unit AS unit, s.stock AS stock,
+               (s.productId IS NOT NULL) AS own, u.amount AS amount
+        FROM product_supplies u INNER JOIN supplies s ON s.id = u.supplyId
         WHERE u.productId = :productId
         ORDER BY s.name COLLATE NOCASE ASC, s.id ASC
         """
@@ -102,17 +134,17 @@ interface SupplyDao {
     )
     fun leftFlow(): Flow<List<LeftRow>>
 
-    @Query("UPDATE supplies SET stock = ROUND(stock + :amount, 3) WHERE id = :id")
+    @Query("UPDATE supplies SET stock = ROUND(stock + :amount, 9) WHERE id = :id")
     suspend fun add(id: String, amount: Double)
 
-    @Query("UPDATE supplies SET stock = ROUND(:stock, 3) WHERE id = :id")
+    @Query("UPDATE supplies SET stock = ROUND(:stock, 9) WHERE id = :id")
     suspend fun setStock(id: String, stock: Double)
 
     /** Takes out what selling [quantity] of a product spends; does nothing if it has no inventory. (Req 2.1) */
     @Query(
         """
         UPDATE supplies SET stock = ROUND(stock - :quantity *
-            (SELECT u.amount FROM product_supplies u WHERE u.productId = :productId AND u.supplyId = supplies.id), 3)
+            (SELECT u.amount FROM product_supplies u WHERE u.productId = :productId AND u.supplyId = supplies.id), 9)
         WHERE id IN (SELECT supplyId FROM product_supplies WHERE productId = :productId)
         """
     )

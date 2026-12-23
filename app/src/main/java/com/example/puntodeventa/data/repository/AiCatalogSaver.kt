@@ -22,7 +22,9 @@ class AiCatalogSaver(private val database: AppDatabase) {
 
     private val inventory = InventoryRepository(database)
 
-    suspend fun supplies() = inventory.optionsOnce()
+    suspend fun pantry() = inventory.pantryOnce()
+
+    suspend fun saveUnit(unit: NewUnit) = inventory.saveUnit(unit)
 
     suspend fun categoryNames(menuId: String): List<String> =
         database.categoryDao().getCategoriesByMenuOnce(menuId).map { it.name }

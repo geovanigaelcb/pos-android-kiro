@@ -12,8 +12,9 @@ import com.example.puntodeventa.data.model.Category
 import com.example.puntodeventa.data.model.MenuItem
 import com.example.puntodeventa.data.model.InventoryDraft
 import com.example.puntodeventa.data.model.Product
-import com.example.puntodeventa.data.model.SupplyOption
+import com.example.puntodeventa.data.model.Pantry
 import com.example.puntodeventa.data.repository.InventoryRepository
+import com.example.puntodeventa.data.repository.NewUnit
 import kotlinx.coroutines.flow.Flow
 import com.example.puntodeventa.data.repository.CategoryRepository
 import com.example.puntodeventa.data.repository.MenuRepository
@@ -127,8 +128,12 @@ class NewProductViewModel(
     private var pendingCategoryId: String? = null
     private var editIsActive = true
 
-    /** Supplies a recipe can use. */
-    val supplies: Flow<List<SupplyOption>> get() = inventoryRepository.options()
+    /** Ingredients and units to choose from. */
+    val pantry: Flow<Pantry> get() = inventoryRepository.pantry()
+
+    fun addUnit(unit: NewUnit) {
+        viewModelScope.launch { inventoryRepository.saveUnit(unit) }
+    }
 
     fun updateInventory(draft: InventoryDraft) =
         _uiState.update { it.copy(inventory = draft, inventoryError = it.inventoryError && draft.error != null) }
@@ -402,7 +407,7 @@ class NewProductViewModel(
                 emoji             = product.emoji,
                 name              = product.name,
                 description       = product.description,
-                priceText         = product.basePrice.toString(),
+                priceText         = plainPrice(product.basePrice),
                 selectedCategory  = matchingCategory,
                 isSaving          = false,
                 saveResult        = null,
@@ -433,7 +438,7 @@ class NewProductViewModel(
                             OptionDraft(
                                 draftId        = opt.id,
                                 optionName     = opt.optionName,
-                                extraPriceText = if (opt.extraPrice == 0.0) "" else opt.extraPrice.toString()
+                                extraPriceText = if (opt.extraPrice == 0.0) "" else plainPrice(opt.extraPrice)
                             )
                         }
                     )
@@ -707,3 +712,7 @@ class NewProductViewModel(
             ) as T
     }
 }
+
+/** 19 and 19.5, not 19.0. */
+internal fun plainPrice(price: Double): String =
+    java.math.BigDecimal.valueOf(price).let { if (it.signum() == 0) "0" else it.stripTrailingZeros().toPlainString() }
