@@ -35,8 +35,16 @@ class InventoryViewModel(private val inventory: InventoryRepository) : ViewModel
 
     fun clearError() { _error.value = null }
 
-    fun add(id: String, amount: Double) = run { inventory.add(id, amount) }
-    fun count(id: String, stock: Double) = run { inventory.setStock(id, stock) }
+    fun moves(id: String) = inventory.moves(id)
+
+    /** (spec 34, Req 2.1) */
+    internal fun adjust(id: String, how: Adjust, amount: Double, reason: String?) = run {
+        when (how) {
+            Adjust.ADD -> inventory.add(id, amount, reason)
+            Adjust.TAKE -> inventory.add(id, -amount, reason)
+            Adjust.SET -> inventory.setStock(id, amount, reason)
+        }
+    }
     fun create(name: String, unit: StockUnit, stock: Double, onCreated: (String) -> Unit) =
         run { onCreated(inventory.create(name, unit, stock)) }
     fun setUsers(supplyId: String, changes: Map<String, Double?>) = run { inventory.setUsers(supplyId, changes) }

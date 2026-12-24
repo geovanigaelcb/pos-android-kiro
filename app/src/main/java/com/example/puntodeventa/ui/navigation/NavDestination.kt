@@ -8,6 +8,7 @@ sealed class NavDestination(val route: String, val label: String, val area: Area
     object Pos        : NavDestination("pos",        "Vender")
     object Tickets    : NavDestination("tickets",    "Tickets", Area.TICKETS)
     object Debts      : NavDestination("debts",      "Por cobrar", Area.DEBTS)
+    object Rentals    : NavDestination("rentals",    "Rentas")
     object Stats      : NavDestination("stats",      "Estadísticas", Area.STATS)
     object Inventory  : NavDestination("inventory",  "Inventario", Area.INVENTORY)
     object Products   : NavDestination("products",   "Productos", Area.PRODUCTS)
@@ -22,7 +23,7 @@ sealed class NavDestination(val route: String, val label: String, val area: Area
 
     companion object {
         fun fromRoute(route: String): NavDestination =
-            listOf(Home, Pos, Tickets, Debts, Stats, Inventory, Products, Settings, Printer, Appearance)
+            listOf(Home, Pos, Tickets, Debts, Rentals, Stats, Inventory, Products, Settings, Printer, Appearance)
                 .firstOrNull { it.route == route } ?: Home
     }
 }

@@ -67,7 +67,10 @@ import com.example.puntodeventa.ui.debts.DebtsScreen
 import com.example.puntodeventa.ui.debts.DebtsViewModel
 import com.example.puntodeventa.ui.promotions.PromoTarget
 import com.example.puntodeventa.ui.promotions.PromotionsDialog
+import com.example.puntodeventa.ui.promotions.PriceChangeDialog
 import com.example.puntodeventa.ui.promotions.ServiceDialog
+import com.example.puntodeventa.ui.rentals.RentalsScreen
+import com.example.puntodeventa.ui.rentals.RentalsViewModel
 import com.example.puntodeventa.ui.settings.PrintOptionsDialog
 import kotlinx.coroutines.flow.map
 import com.example.puntodeventa.ui.stats.StatsScreen
@@ -217,9 +220,16 @@ class MainActivity : ComponentActivity() {
                     // Persistent left navigation rail — must remain first child
                     val toBuy by remember { inventoryRepo.toBuy() }.collectAsStateWithLifecycle(0)
                     val debts by remember { orderRepo.getPendingOrdersFlow() }.collectAsStateWithLifecycle(emptyList())
+                    val rents by remember { orderRepo.rentsFlow() }.collectAsStateWithLifecycle(false)
+                    val rented by remember { orderRepo.rentedFlow() }.collectAsStateWithLifecycle(emptyList())
+                    // Counted again on every change of screen, because time passes by itself.
+                    val late = remember(rented, currentDestination) { System.currentTimeMillis().let { now -> rented.count { it.until < now } } }
                     AppNavRail(
                         productsIcon = productsIcon,
-                        counts = mapOf(NavDestination.Inventory to toBuy, NavDestination.Debts to debts.size),
+                        showsRentals = rents,
+                        counts = mapOf(
+                            NavDestination.Inventory to toBuy, NavDestination.Debts to debts.size, NavDestination.Rentals to late
+                        ),
                         currentDestination    = currentDestination,
                         onDestinationSelected = ::goTo,
                         isLocked = { it.area?.let(accessState::allows) == false },
@@ -290,7 +300,8 @@ class MainActivity : ComponentActivity() {
                                     productRepository  = productRepo,
                                     orderRepository    = orderRepo,
                                     menuId             = activeMenuId,
-                                    inventory          = inventoryRepo
+                                    inventory          = inventoryRepo,
+                                    saleOptions        = saleOptions
                                 )
                             )
                             var menu by rememberSaveable { mutableStateOf(activeMenuId) }
@@ -306,12 +317,14 @@ class MainActivity : ComponentActivity() {
                                 topProductNames        = topProducts.map { it.productName },
                                 onMenuChange           = { menu = it },
                                 viewModel              = addViewModel,
+                                requestDiscount        = { access.requestOnce(Area.CANCEL, it) },
                                 customizationGroupDao  = db.customizationGroupDao(),
                                 customizationOptionDao = db.customizationOptionDao(),
                                 menuItems              = homeUiState.menuItems,
                                 adding                 = adding
                             )
                         }
+                        NavDestination.Rentals -> RentalsScreen(viewModel(factory = RentalsViewModel.Factory(orderRepo)))
                         NavDestination.Inventory -> InventoryScreen(
                             viewModel = viewModel(factory = InventoryViewModel.Factory(inventoryRepo))
                         )
@@ -367,6 +380,9 @@ class MainActivity : ComponentActivity() {
                                         productsIcon = it
                                         saleOptions.productsIcon = it.name
                                     }) { open = null }
+                                }
+                                Setting.PRICE -> if (accessState.allows(Area.SALES)) {
+                                    PriceChangeDialog(saleOptions) { open = null }
                                 }
                                 Setting.SERVICE -> if (accessState.allows(Area.SALES)) {
                                     ServiceDialog(saleOptions) { open = null }

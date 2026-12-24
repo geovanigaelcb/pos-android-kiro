@@ -34,7 +34,13 @@ class SaleOptionsRepository(private val prefs: SharedPreferences) {
         get() = prefs.getString(PRODUCTS_ICON, null)
         set(value) = prefs.edit().putString(PRODUCTS_ICON, value).apply()
 
+    /** Whether the price can be changed for one sale. (spec 34, Req 4.1) */
+    var changesPrice: Boolean
+        get() = prefs.getBoolean(CHANGES_PRICE, false)
+        set(value) = prefs.edit().putBoolean(CHANGES_PRICE, value).apply()
+
     companion object {
+        private const val CHANGES_PRICE = "changes_price"
         private const val PRODUCTS_ICON = "products_icon"
         private const val WHEN = "print_when"
         private const val CLIENT = "print_client"

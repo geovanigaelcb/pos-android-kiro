@@ -161,11 +161,12 @@ class DebtsViewModel(
 
     /** Adds the products and, if asked, tells only the kitchen about them; [onSaved] runs once they are in. (spec 30, Req 3) */
     fun addItems(order: OrderEntity, lines: List<CartItem>, tellKitchen: Boolean, onSaved: () -> Unit) = change {
+        val now = System.currentTimeMillis()
         val added = lines.filterNot { it.isDivider }.map { line ->
             line to OrderItemEntity(
                 id = UUID.randomUUID().toString(), orderId = order.id, productId = line.productId, productName = line.productName,
                 quantity = line.quantity, basePrice = line.basePrice, totalPrice = line.totalPrice,
-                extraNotes = line.extraNotes.ifBlank { null }
+                extraNotes = line.notesAt(now).ifBlank { null }, rentUntil = line.rentUntil(now)
             )
         }
         val change = orders.addItems(order.id, added.map { it.second }, added.flatMap { (line, item) ->
@@ -176,7 +177,7 @@ class DebtsViewModel(
         onSaved()
         if (tellKitchen) {
             try {
-                printKitchen(order, lines)
+                printKitchen(order, lines, now)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -193,7 +194,7 @@ class DebtsViewModel(
         "Ticket enviado a la impresora"
     }
 
-    private suspend fun printKitchen(order: OrderEntity, lines: List<CartItem>) {
+    private suspend fun printKitchen(order: OrderEntity, lines: List<CartItem>, now: Long) {
         val design = styles.load().kitchen
         val gives = orders.gives()
         val ticket = TicketFormatter.formatInternalTicketSegmented(
@@ -204,7 +205,7 @@ class DebtsViewModel(
             items = lines.map { line ->
                 TicketLineItem(
                     line.quantity, line.productName, line.totalPrice,
-                    line.selectedCustomizations.map { it.optionName }, line.extraNotes, line.isDivider,
+                    line.selectedCustomizations.map { it.optionName }, line.notesAt(now), line.isDivider,
                     gives[line.productId]
                 )
             },

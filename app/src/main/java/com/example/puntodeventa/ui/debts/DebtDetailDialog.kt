@@ -57,6 +57,12 @@ import com.example.puntodeventa.data.model.quantityLabel
 import com.example.puntodeventa.data.model.isSaidExactly
 import androidx.compose.material3.FilledTonalButton
 import com.example.puntodeventa.ui.pos.typedAmount
+import com.example.puntodeventa.ui.pos.BILLS
+import com.example.puntodeventa.ui.pos.Bill
+import com.example.puntodeventa.ui.pos.COINS
+import com.example.puntodeventa.ui.pos.ChangePicture
+import com.example.puntodeventa.ui.pos.Coin
+import com.example.puntodeventa.ui.pos.ReceivedPieces
 import com.example.puntodeventa.ui.stats.StatsFormatters
 import com.example.puntodeventa.ui.tickets.ticketNumberOf
 
@@ -228,7 +234,7 @@ internal fun MoneyField(label: String, text: String, modifier: Modifier = Modifi
     )
 }
 
-/** One payment, whole or a part; more cash than what is owed gives change. (Req 2.3) */
+/** One payment, whole or a part; more cash than what is owed gives change. (Req 2.3; bills: spec 34, Req 1) */
 @Composable
 private fun PayDialog(
     owed: Double,
@@ -240,28 +246,68 @@ private fun PayDialog(
     val whole = owed.toBigDecimal().toPlainString().removeSuffix(".0")
     var method by remember { mutableStateOf(PaymentMethod.CASH) }
     var text by remember { mutableStateOf(if (startsFull) whole else "") }
+    // The bills tapped; empty while the amount is written by hand.
+    var pieces by remember { mutableStateOf(emptyMap<Int, Int>()) }
+    fun change(value: Int, by: Int) {
+        val counts = pieces + (value to (pieces[value] ?: 0) + by)
+        val sum = counts.entries.sumOf { it.key * it.value }
+        if (sum > 999_999) return
+        pieces = counts.filterValues { it > 0 }
+        text = if (sum == 0) "" else "$sum"
+    }
+    fun write(value: String) {
+        text = value
+        pieces = emptyMap()
+    }
     val typed = typedAmount(text)
     val over = typed?.let { cents(it - owed) } ?: 0.0
-    val valid = typed != null && (over <= 0 || method == PaymentMethod.CASH)
-    AppDialog(onDismiss = onDismiss, wide = 540) {
+    val cash = method == PaymentMethod.CASH
+    val valid = typed != null && (over <= 0 || cash)
+    AppDialog(onDismiss = onDismiss, wide = if (cash) 980 else 540, dismissOnOutside = pieces.isEmpty()) {
         DialogHeader(Icons.Rounded.Payments, title, "Le faltan ${money(owed)}", onDismiss)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            PaymentMethod.entries.forEach { FilterChip(it == method, { method = it }, { Text(it.displayName) }) }
+            PaymentMethod.entries.forEach { option ->
+                FilterChip(option == method, {
+                    // Bills only mean something in cash.
+                    if (option != PaymentMethod.CASH && pieces.isNotEmpty()) write("")
+                    method = option
+                }, { Text(option.displayName) })
+            }
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MoneyField("Cantidad", text, Modifier.weight(1f)) { text = it }
-            OutlinedButton(onClick = { text = whole }) { Text("Todo") }
+        Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            if (cash) {
+                Column(Modifier.weight(1.2f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Toca lo que te dio")
+                    BILLS.chunked(3).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            row.forEach { value -> Bill(value, pieces[value] ?: 0, Modifier.weight(1f)) { change(value, 1) } }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        COINS.forEach { value -> Coin(value, pieces[value] ?: 0) { change(value, 1) } }
+                    }
+                }
+            }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    MoneyField("Cantidad", text, Modifier.weight(1f)) { write(it) }
+                    OutlinedButton(onClick = { write(whole) }) { Text("Todo") }
+                }
+                ReceivedPieces(pieces, MaterialTheme.colorScheme.onSurface) { change(it, -1) }
+                Text(
+                    when {
+                        typed == null -> if (cash) "Toca los billetes o escribe lo que te dio, aunque sea una parte" else "Escribe lo que te dio, aunque sea una parte"
+                        over > 0 && cash -> "Queda pagado. Dale ${money(over)} de cambio"
+                        over > 0 -> "Es más de lo que debe"
+                        over == 0.0 -> "Queda pagado"
+                        else -> "Le faltarán ${money(-over)}"
+                    },
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                if (cash && over > 0) ChangePicture(over)
+            }
         }
-        Text(
-            when {
-                typed == null -> "Escribe lo que te dio, aunque sea una parte"
-                over > 0 && method == PaymentMethod.CASH -> "Queda pagado. Dale ${money(over)} de cambio"
-                over > 0 -> "Es más de lo que debe"
-                over == 0.0 -> "Queda pagado"
-                else -> "Le faltarán ${money(-over)}"
-            },
-            fontWeight = FontWeight.SemiBold
-        )
         DialogActions("Guardar pago", valid, onDismiss) { onPay(method, minOf(typed!!, owed)) }
     }
 }

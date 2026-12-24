@@ -188,7 +188,7 @@ fun CheckoutPanel(
                     OutlinedTextField(
                         value = checkoutState.customerName,
                         onValueChange = { onCustomerNameChange(it.take(40)) },
-                        label = { Text("Nombre del cliente (opcional)") },
+                        label = { Text(if (cartItems.any { it.rentPer != null }) "¿Quién lo renta? Escribe su nombre" else "Nombre del cliente (opcional)") },
                         leadingIcon = { Icon(Icons.Rounded.Person, contentDescription = null) },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
@@ -279,7 +279,7 @@ fun CheckoutPanel(
                     ) {
                         if (isCash && paysNow && !isSplit) {
                             CashStatus(cartTotal, checkoutState.cashReceived) {
-                                ReceivedPieces(checkoutState.denominationCounts, onDenominationRemoved)
+                                ReceivedPieces(checkoutState.denominationCounts, onRemove = onDenominationRemoved)
                             }
                         }
                     }
@@ -488,7 +488,7 @@ private fun MethodButton(method: PaymentMethod, selected: Boolean, modifier: Mod
 
 /** A banknote: coloured paper with an inner frame, a round seal and its value. */
 @Composable
-private fun Bill(value: Int, count: Int, modifier: Modifier, onClick: () -> Unit) {
+internal fun Bill(value: Int, count: Int, modifier: Modifier, onClick: () -> Unit) {
     Surface(onClick = onClick, shape = RoundedCornerShape(8.dp), color = BILL_COLORS.getValue(value), modifier = modifier.height(86.dp)) {
         Box(Modifier.padding(5.dp).border(1.dp, Color.White.copy(alpha = 0.6f), RoundedCornerShape(5.dp))) {
             Box(
@@ -505,7 +505,7 @@ private fun Bill(value: Int, count: Int, modifier: Modifier, onClick: () -> Unit
 }
 
 @Composable
-private fun Coin(value: Int, count: Int, onClick: () -> Unit) {
+internal fun Coin(value: Int, count: Int, onClick: () -> Unit) {
     Box {
         Surface(onClick = onClick, shape = CircleShape, color = coinColor(value), modifier = Modifier.size(82.dp)) {
             Box(
@@ -552,13 +552,13 @@ private fun CashStatus(total: Double, received: Double, receivedDetail: @Composa
 
 /** What the customer handed over, piece by piece; tapping one takes only that one back. */
 @Composable
-private fun ReceivedPieces(counts: Map<Int, Int>, onRemove: (Int) -> Unit) {
+internal fun ReceivedPieces(counts: Map<Int, Int>, ink: Color = MaterialTheme.colorScheme.onBackground, onRemove: (Int) -> Unit) {
     val pieces = receivedPieces(counts)
     if (pieces.isEmpty()) return
     Text(
         "Te dio (toca uno para quitarlo)",
         fontSize = 13.sp,
-        color = MaterialTheme.colorScheme.onBackground
+        color = ink
     )
     pieces.chunked(3).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -573,12 +573,12 @@ private fun ReceivedPieces(counts: Map<Int, Int>, onRemove: (Int) -> Unit) {
                         .clickable(onClickLabel = "Quitar $$value") { onRemove(value) },
                     contentAlignment = Alignment.Center
                 ) {
-                    val ink = if (isBill) Color.White else Color(0xFF2B2B2B)
-                    Text("$$value", color = ink, fontWeight = FontWeight.Black, fontSize = if (isBill) 19.sp else 14.sp)
+                    val pieceInk = if (isBill) Color.White else Color(0xFF2B2B2B)
+                    Text("$$value", color = pieceInk, fontWeight = FontWeight.Black, fontSize = if (isBill) 19.sp else 14.sp)
                     Icon(
                         Icons.Rounded.Close,
                         contentDescription = "Quitar $$value",
-                        tint = ink.copy(alpha = 0.8f),
+                        tint = pieceInk.copy(alpha = 0.8f),
                         modifier = Modifier.align(if (isBill) Alignment.TopEnd else Alignment.TopCenter).padding(2.dp)
                             .size(if (isBill) 16.dp else 11.dp)
                     )

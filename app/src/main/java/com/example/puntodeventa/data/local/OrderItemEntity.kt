@@ -35,7 +35,10 @@ data class OrderItemEntity(
     val cost: Double? = null,
     /** What was paid for this line on its own; the payments of the whole order are not here. (spec 30, Req 2.2) */
     @ColumnInfo(defaultValue = "0")
-    val paid: Double = 0.0
+    val paid: Double = 0.0,
+    /** When what was rented has to be back; null for what is sold. (spec 34, Req 3.4) */
+    val rentUntil: Long? = null,
+    val rentReturnedAt: Long? = null
 ) {
     private val net: Double get() = cents(totalPrice - discount)
 

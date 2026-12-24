@@ -1,7 +1,7 @@
 # AGENT.md — PuntoDeVenta
 
 > **Mapa de contexto maestro.** Este archivo describe el estado **real** del proyecto (no el planificado).
-> Última actualización: 2026-12-23 · Rama: `master` · Specs indexadas: 35 · Specs completas: 33/35
+> Última actualización: 2026-12-23 · Rama: `master` · Specs indexadas: 36 · Specs completas: 33/36
 > **Reglas de trabajo:** ver [`CLAUDE.md`](../CLAUDE.md). Lo hecho sin spec propia está en §3, "Trabajo sin spec".
 > Estado local: soporte **multiimpresora LAN + discovery** implementado; **dashboard de estadísticas enterprise** con gráfica de ventas interactiva, indicadores de comparación vs periodo anterior, desglose por método de pago y exportación CSV — entregado y pushed a `main` y `master`.
 
@@ -44,7 +44,7 @@ Flujo funcional completo hoy:
 | UI | Jetpack Compose (BOM `2026.02.01`) + Material 3 + `material-icons-extended` |
 | Build | Gradle KTS + **version catalog** (`libs.*`), AGP `9.2.1`, KSP `2.2.10-2.0.2` |
 | SDK | `minSdk 24` · `compileSdk 37` · `targetSdk 37` |
-| Persistencia | Room `2.7.1` (KSP) + DataStore Preferences `1.1.4` (tema e impresoras) + SharedPreferences solo para migración legacy de impresoras. **AppDatabase v10** con migraciones 4→5, 5→6, 6→7, 7→8, 8→9 y 9→10. |
+| Persistencia | Room `2.7.1` (KSP) + DataStore Preferences `1.1.4` (tema e impresoras) + SharedPreferences solo para migración legacy de impresoras. **AppDatabase v11** con migraciones 4→5 hasta 10→11. |
 | Serialización | kotlinx-serialization-json `1.8.1` (catálogo y lista de impresoras) |
 | Lifecycle | lifecycle `2.11.0` (viewmodel-compose, runtime-compose), activity-compose `1.13.0` |
 | Arquitectura | MVVM + UDF, `StateFlow` / `collectAsStateWithLifecycle()` |
@@ -99,7 +99,8 @@ app/src/main/java/com/example/puntodeventa/
     │                            #       discovery, ControlPanel, StatusPanel, ViewModel/UiState
     ├── inventory/               # InventoryScreen, InventoryViewModel, InventoryEditor (formulario e IA)
     ├── debts/                   # Por cobrar: DebtsScreen, DebtsViewModel, DebtDetailDialog (pagos, liquidar un producto, descuento, cancelar); agregar productos usa `PosScreen` con `AddingTo`
-    ├── promotions/              # PromotionsDialog: promociones y aquí / para llevar
+    ├── rentals/                 # Rentas: qué está rentado, quién lo tiene y qué va tarde
+    ├── promotions/              # PromotionsDialog: promociones, aquí / para llevar y cambiar el precio
     ├── ai/                      # "Agregar con IA": AiAddDialog, AiAddViewModel
     ├── common/                  # Ventanas compartidas: AppDialog, ConfirmDialog, StepSection, OptionTile
     └── settings/                # SettingsScreen.kt (placeholder huérfano, sin ruta)
@@ -110,7 +111,7 @@ app/src/main/java/com/example/puntodeventa/
 
 ### 2.2 Base de datos (Room)
 
-`data/local/AppDatabase.kt` — `punto_de_venta_db`, **version = 8**, `exportSchema = false`,
+`data/local/AppDatabase.kt` — `punto_de_venta_db`, **version = 11**, `exportSchema = false`,
 singleton `@Volatile INSTANCE` + `synchronized` vía `getInstance(context)`.
 
 Jerarquía de entidades (todas las FK con `onDelete = CASCADE` e `Index` en la columna FK):
@@ -125,6 +126,7 @@ menu_items (MenuItemEntity)
 supplies (SupplyEntity)                  # id, name, unit, stock, productId? (existencias propias de un producto)
 └── product_supplies.supplyId + productId # amount: lo que gasta cada venta, en la unidad del insumo
 
+stock_moves (StockMoveEntity)            # cambios a mano del inventario: supplyId, change, reason, timestamp
 stock_units (StockUnitEntity)            # medidas del usuario: id, name, baseUnit?, amount
 promotions (PromotionEntity)             # descuentos automáticos por producto, categoría o día
 
@@ -270,6 +272,7 @@ renumerar, mover ni borrar specs.**
 | 31 | `31_what_is_given_and_drawings` | **6/7** | Qué se da en cada venta (`products.givesAmount/givesUnit`, `Gives`), borrar el inventario de un producto, dibujos propios guardados como carácter privado (`Drawing`; **sus códigos no se cambian**) y lista de emojis con buscador (`EmojiGrid`). Donde salga un emoji se usa `EmojiText`, no `Text`. Falta: que la IA llene cuánto se da. |
 | 32 | `32_shared_ingredient_and_ticket_quantity` | **3/3** | Marcar desde un ingrediente todos los productos que lo gastan (`SupplyUsersDialog`, `InventoryRepository.setUsers`) y elegir cómo sale la cantidad en cada ticket (`TicketDesign.quantityAs`). En el texto guardado, un renglón con lo que se da **empieza con un espacio**. |
 | 33 | `33_sell_by_measure` | **3/3** | Al vender se escribe directo la medida (12.213 m³, 750 kg) en productos por partes que dicen cuánto se da; `Gives.quantityFor/amountIn`. La cantidad guardada sigue en productos y sin redondear; si no se dice exacta (`isSaidExactly`), los tickets dicen lo que se da. |
+| 34 | `34_rent_price_adjust` | **6/7** | Renta (`products.rentPer`, `order_items.rentUntil/rentReturnedAt`, pantalla Rentas; `basePrice` de la línea ya es precio × tiempo), cambiar el precio al vender (`SaleOptionsRepository.changesPrice`), agregar/quitar/corregir inventario con motivo (`AdjustDialog`) y billetes en Anotar pago. Falta corregir los nombres mal escritos en la caja. |
 
 ### Trabajo sin spec (después de la 19)
 

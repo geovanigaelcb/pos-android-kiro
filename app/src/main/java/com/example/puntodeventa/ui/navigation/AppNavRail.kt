@@ -12,6 +12,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ConfirmationNumber
+import androidx.compose.material.icons.filled.EventRepeat
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Inventory2
 import androidx.compose.material.icons.filled.Lock
@@ -46,6 +47,7 @@ private val railItems = listOf(
     RailItem(NavDestination.Pos,       Icons.Default.ShoppingCart),
     RailItem(NavDestination.Tickets,   Icons.Default.ConfirmationNumber),
     RailItem(NavDestination.Debts,     Icons.Default.RequestQuote),
+    RailItem(NavDestination.Rentals,   Icons.Default.EventRepeat),
     RailItem(NavDestination.Stats,     Icons.Default.ShowChart),
     RailItem(NavDestination.Inventory, Icons.Default.Inventory2),
     RailItem(NavDestination.Products,  ProductsIcon.GENERAL.icon),
@@ -65,7 +67,9 @@ fun AppNavRail(
     onLock: (() -> Unit)? = null,
     /** How many things of a screen need attention. */
     counts: Map<NavDestination, Int> = emptyMap(),
-    productsIcon: ProductsIcon = ProductsIcon.GENERAL
+    productsIcon: ProductsIcon = ProductsIcon.GENERAL,
+    /** Only a business that rents something sees Rentas. (spec 34, Req 3.4) */
+    showsRentals: Boolean = false
 ) {
     val surfaceColor = MaterialTheme.colorScheme.surface
     // The screens inside Settings keep it marked.
@@ -78,7 +82,7 @@ fun AppNavRail(
         containerColor = surfaceColor,
     ) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            railItems.forEach { item ->
+            railItems.filter { it.destination != NavDestination.Rentals || showsRentals }.forEach { item ->
                 RailButton(
                     icon = if (item.destination == NavDestination.Products) productsIcon.icon else item.icon,
                     label = item.destination.label,

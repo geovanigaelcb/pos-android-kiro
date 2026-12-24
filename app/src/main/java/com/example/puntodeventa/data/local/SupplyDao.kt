@@ -42,6 +42,8 @@ data class ProductName(val id: String, val emoji: String, val name: String, val 
 
 data class ProductGives(val id: String, val amount: Double, val unit: String)
 
+data class ProductRent(val id: String, val rentPer: String)
+
 data class ProductCost(val id: String, val cost: Double)
 
 /** How many more of a product can be sold; [low] when something it spends reached its warning. */
@@ -134,6 +136,17 @@ interface SupplyDao {
 
     @Query("SELECT id FROM products WHERE sellsParts = 1")
     suspend fun soldByParts(): List<String>
+
+    @Query("SELECT id, rentPer FROM products WHERE rentPer IS NOT NULL")
+    suspend fun rented(): List<ProductRent>
+
+    // ── Changes made by hand (spec 34, Req 2.2) ──────────────────────────────
+
+    @Insert
+    suspend fun insertMove(move: StockMoveEntity)
+
+    @Query("SELECT * FROM stock_moves WHERE supplyId = :supplyId ORDER BY timestamp DESC, rowid DESC LIMIT 5")
+    fun movesFlow(supplyId: String): Flow<List<StockMoveEntity>>
 
     // ── Units of the user (spec 22) ──────────────────────────────────────────
 

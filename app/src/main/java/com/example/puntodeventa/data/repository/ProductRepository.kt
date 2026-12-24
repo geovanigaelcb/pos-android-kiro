@@ -10,6 +10,7 @@ import com.example.puntodeventa.data.local.ProductDao
 import com.example.puntodeventa.data.local.ProductEntity
 import com.example.puntodeventa.data.local.SelectionType
 import com.example.puntodeventa.data.model.Product
+import com.example.puntodeventa.data.model.RentPer
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -106,7 +107,8 @@ class ProductRepository(
             cost        = cost,
             sellsParts  = sellsParts,
             givesAmount = givesAmount,
-            givesUnit   = givesUnit
+            givesUnit   = givesUnit,
+            rentPer     = RentPer.of(rentPer)
         )
 
     private fun Product.toEntity(): ProductEntity =
@@ -121,6 +123,7 @@ class ProductRepository(
             cost        = cost,
             sellsParts  = sellsParts,
             givesAmount = givesAmount,
-            givesUnit   = givesUnit
+            givesUnit   = givesUnit,
+            rentPer     = rentPer?.name
         )
 }

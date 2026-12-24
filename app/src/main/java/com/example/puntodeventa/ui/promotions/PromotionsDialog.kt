@@ -1,5 +1,6 @@
 package com.example.puntodeventa.ui.promotions
 
+import androidx.compose.material.icons.rounded.PriceChange
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -242,6 +243,30 @@ fun ServiceDialog(options: SaleOptionsRepository, onDismiss: () -> Unit) {
         Text(
             if (chosen.isEmpty()) "Todo apagado: al cobrar no se pregunta nada."
             else "Al cobrar se elige, empieza en «${chosen.first().label}» y sale en los dos tickets.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+/** Lets the price be written for one sale. (spec 34, Req 4.1) */
+@Composable
+fun PriceChangeDialog(options: SaleOptionsRepository, onDismiss: () -> Unit) {
+    var on by remember { mutableStateOf(options.changesPrice) }
+    AppDialog(onDismiss = onDismiss, wide = 560) {
+        DialogHeader(Icons.Rounded.PriceChange, "Cambiar el precio al vender", "Para dar otro precio sin tocar el producto", onDismiss)
+        Row(
+            Modifier.fillMaxWidth().toggleable(on, role = Role.Switch) {
+                on = it
+                options.changesPrice = it
+            }.padding(vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Se puede cambiar", Modifier.weight(1f), fontSize = 18.sp)
+            AppSwitch(on, onCheckedChange = null)
+        }
+        Text(
+            if (on) "Al tocar un producto en Vender sale «Cambiar el precio». Pide la contraseña si la pides para hacer descuentos."
+            else "Apagado: siempre se cobra el precio del producto.",
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }

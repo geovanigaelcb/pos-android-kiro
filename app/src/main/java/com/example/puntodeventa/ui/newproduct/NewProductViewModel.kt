@@ -1,6 +1,7 @@
 package com.example.puntodeventa.ui.newproduct
 
 import com.example.puntodeventa.data.model.parseQuantity
+import com.example.puntodeventa.data.model.RentPer
 import com.example.puntodeventa.data.model.StockUnit
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -78,6 +79,8 @@ data class NewProductUiState(
     val costText: String = "",
     /** (spec 30, Req 1.1) */
     val sellsParts: Boolean = false,
+    /** (spec 34, Req 3.1) */
+    val rentPer: RentPer? = null,
     /** What one of it is; blank when it is not told. (spec 31, Req 1.1) */
     val givesText: String = "",
     val givesUnit: String = StockUnit.PIECE.id,
@@ -228,6 +231,8 @@ class NewProductViewModel(
     fun updateGives(text: String) = _uiState.update { it.copy(givesText = text) }
 
     fun setGivesUnit(unit: StockUnit) = _uiState.update { it.copy(givesUnit = unit.id) }
+
+    fun setRentPer(value: RentPer?) = _uiState.update { it.copy(rentPer = value) }
 
     fun setSellsParts(value: Boolean) = _uiState.update { it.copy(sellsParts = value) }
 
@@ -445,6 +450,7 @@ class NewProductViewModel(
                 priceText         = plainPrice(product.basePrice),
                 costText          = product.cost?.let(::plainPrice).orEmpty(),
                 sellsParts        = product.sellsParts,
+                rentPer           = product.rentPer,
                 givesText         = product.givesAmount?.let(::quantityText).orEmpty(),
                 givesUnit         = product.givesUnit ?: StockUnit.PIECE.id,
                 selectedCategory  = matchingCategory,
@@ -595,6 +601,7 @@ class NewProductViewModel(
                                 basePrice   = basePrice,
                                 cost        = s.costText.toDoubleOrNull(),
                                 sellsParts  = s.sellsParts,
+                                rentPer     = s.rentPer,
                                 givesAmount = gives,
                                 givesUnit   = s.givesUnit.takeIf { gives != null },
                                 isActive    = editIsActive,
@@ -641,6 +648,7 @@ class NewProductViewModel(
                                 basePrice   = basePrice,
                                 cost        = s.costText.toDoubleOrNull(),
                                 sellsParts  = s.sellsParts,
+                                rentPer     = s.rentPer,
                                 givesAmount = gives,
                                 givesUnit   = s.givesUnit.takeIf { gives != null },
                                 isActive    = true,

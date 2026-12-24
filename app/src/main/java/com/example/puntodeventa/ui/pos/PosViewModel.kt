@@ -256,6 +256,9 @@ class PosViewModel(
     /** Prints what did not come out of the last sale, without repeating what did. (spec 28, Req 2.3) */
     private var printPending: (suspend () -> Unit)? = null
 
+    /** (spec 34, Req 4.1) */
+    val changesPrice: Boolean get() = saleOptions?.changesPrice ?: false
+
     val printOptions: PrintOptions get() = saleOptions?.printing ?: PrintOptions()
 
     private val _printProblem = MutableStateFlow<String?>(null)
@@ -723,6 +726,8 @@ class PosViewModel(
     fun isCompletarOrdenEnabled(): Boolean {
         val state = _checkoutState.value
         val cartTotal = priceNow().total
+        // Someone has to bring it back. (spec 34, Req 3.3)
+        if (state.customerName.isBlank() && _cartItems.value.any { it.rentPer != null }) return false
         if (state.split.isNotEmpty()) {
             // Whoever owes needs a name, or nobody could be charged later. (spec 25, Req 1.2)
             val settled = settle(cartTotal, state.split)
@@ -825,7 +830,7 @@ class PosViewModel(
                 productName = item.productName,
                 lineTotal = item.totalPrice,
                 customizations = item.selectedCustomizations.map { it.optionName },
-                extraNotes = item.extraNotes,
+                extraNotes = item.notesAt(timestamp),
                 isDivider = item.isDivider,
                 gives = givesNow[item.productId]
             )
@@ -960,8 +965,9 @@ class PosViewModel(
                     quantity = cartItem.quantity,
                     basePrice = cartItem.basePrice,
                     totalPrice = cartItem.totalPrice,
-                    extraNotes = cartItem.extraNotes.ifBlank { null },
-                    discount = price.perLine[cartItem.id] ?: 0.0
+                    extraNotes = cartItem.notesAt(timestamp).ifBlank { null },
+                    discount = price.perLine[cartItem.id] ?: 0.0,
+                    rentUntil = cartItem.rentUntil(timestamp)
                 )
             }
 

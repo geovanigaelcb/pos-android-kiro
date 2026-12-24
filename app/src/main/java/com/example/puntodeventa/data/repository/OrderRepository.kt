@@ -6,6 +6,7 @@ import com.example.puntodeventa.data.local.Debt
 import com.example.puntodeventa.data.local.OrderDao
 import com.example.puntodeventa.data.local.OrderItemSupplyEntity
 import com.example.puntodeventa.data.local.PaymentEntity
+import com.example.puntodeventa.data.local.Rental
 import com.example.puntodeventa.data.local.UseRow
 import com.example.puntodeventa.data.local.OrderEntity
 import com.example.puntodeventa.data.local.OrderItemCustomizationEntity
@@ -217,6 +218,28 @@ class OrderRepository(
         orderDao.updateOrder(cancelled.copy(clientTicketText = ticketOf(cancelled)))
     }
 
+    fun rentedFlow(): Flow<List<Rental>> = orderDao.rentedFlow()
+
+    fun returnedFlow(): Flow<List<Rental>> = orderDao.returnedFlow()
+
+    /** Whether this business rents something. */
+    fun rentsFlow(): Flow<Boolean> = orderDao.rentsFlow()
+
+    /**
+     * It came back: the product itself returns to the inventory, not what was spent with it. What came back is no
+     * longer taken by the sale, so cancelling it later does not add it twice. (spec 34, Req 3.5)
+     */
+    suspend fun returnRental(itemId: String) = database.withTransaction {
+        val supplies = database.supplyDao()
+        val item = orderDao.itemById(itemId) ?: error("Ya no existe esa renta")
+        check(item.rentUntil != null && item.rentReturnedAt == null) { "Ya estaba regresado" }
+        val (own, spent) = supplies.takenBy(itemId).partition { supplies.find(it.supplyId)?.productId == item.productId }
+        own.forEach { supplies.add(it.supplyId, it.amount) }
+        supplies.forgetTaken(itemId)
+        supplies.insertTaken(spent)
+        orderDao.updateItem(item.copy(rentReturnedAt = System.currentTimeMillis()))
+    }
+
     /** Applies [edit] to an order still owed and works its total, status and ticket out again. */
     private suspend fun change(orderId: String, edit: suspend (OrderEntity) -> OrderEntity): OrderChange =
         database.withTransaction {
@@ -280,6 +303,8 @@ class OrderRepository(
         }
         perPiece.forEach { (id, amount) -> supplies.add(id, -amount * item.quantity) }
         supplies.insertTaken(perPiece.map { (id, amount) -> OrderItemSupplyEntity(item.id, id, amount * item.quantity) })
+        // What is rented comes back, so it costs nothing. (spec 34)
+        if (item.rentUntil != null) cost = 0.0
         if (cost != null) orderDao.updateItem(item.copy(cost = cost))
     }
 

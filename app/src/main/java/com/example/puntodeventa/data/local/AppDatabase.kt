@@ -24,9 +24,10 @@ import com.example.puntodeventa.data.model.UNPAID_SQL
         StockUnitEntity::class,             // version 7 — new
         PaymentEntity::class,               // version 8 — new
         OrderItemSupplyEntity::class,       // version 8 — new
-        PromotionEntity::class              // version 8 — new
+        PromotionEntity::class,             // version 8 — new
+        StockMoveEntity::class              // version 11 — new
     ],
-    version = 10,
+    version = 11,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -182,6 +183,21 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        /** v10 → v11: rentals and the changes made by hand to the inventory. (spec 34) */
+        val MIGRATION_10_11 = object : Migration(10, 11) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE products ADD COLUMN rentPer TEXT")
+                db.execSQL("ALTER TABLE order_items ADD COLUMN rentUntil INTEGER")
+                db.execSQL("ALTER TABLE order_items ADD COLUMN rentReturnedAt INTEGER")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS stock_moves (id TEXT NOT NULL, supplyId TEXT NOT NULL, `change` REAL NOT NULL, " +
+                        "reason TEXT, timestamp INTEGER NOT NULL, PRIMARY KEY(id), " +
+                        "FOREIGN KEY(supplyId) REFERENCES supplies(id) ON UPDATE NO ACTION ON DELETE CASCADE)"
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS index_stock_moves_supplyId ON stock_moves (supplyId)")
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             val existing = INSTANCE
             if (existing != null) return existing
@@ -196,7 +212,7 @@ abstract class AppDatabase : RoomDatabase() {
                         AppDatabase::class.java,
                         "punto_de_venta_db"
                     )
-                        .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10) // preserves order history on upgrade
+                        .addMigrations(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11) // preserves order history on upgrade
                         // Only the very old, pre-sales schemas may be rebuilt. A later version without a
                         // migration fails loudly instead of erasing the order history.
                         .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3)

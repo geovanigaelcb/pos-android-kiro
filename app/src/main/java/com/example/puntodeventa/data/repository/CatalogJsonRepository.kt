@@ -101,7 +101,8 @@ class CatalogJsonRepository(
                         cost = product.cost,
                         sellsParts = product.sellsParts,
                         givesAmount = product.givesAmount ?: 0.0,
-                        givesUnit = product.givesUnit
+                        givesUnit = product.givesUnit,
+                        rentPer = product.rentPer.orEmpty()
                     )
                 }
 
@@ -172,6 +173,7 @@ class CatalogJsonRepository(
                 val costsBefore = inventory?.productCosts().orEmpty()
                 val givesBefore = inventory?.productGives().orEmpty()
                 val partsBefore = inventory?.productsSoldByParts().orEmpty()
+                val rentBefore = inventory?.productsRented().orEmpty()
                 inventory?.restoreUnits(export.catalog.units.map { StockUnitEntity(it.id, it.name, it.base, it.amount) })
                 // Delete in child-to-parent order to respect FK constraints
                 optionDao.deleteAll()
@@ -216,7 +218,8 @@ class CatalogJsonRepository(
                                     cost = prodDto.cost ?: costsBefore[prodDto.id],
                                     sellsParts = prodDto.sellsParts ?: (prodDto.id in partsBefore),
                                     givesAmount = givesNew ?: givesOld?.amount,
-                                    givesUnit = if (givesNew != null) prodDto.givesUnit else givesOld?.unit
+                                    givesUnit = if (givesNew != null) prodDto.givesUnit else givesOld?.unit,
+                                    rentPer = (prodDto.rentPer ?: rentBefore[prodDto.id])?.ifEmpty { null }
                                 )
                             )
 

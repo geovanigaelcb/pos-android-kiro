@@ -259,6 +259,7 @@ fun PosScreen(
             product = selectedProduct!!,
             gives = gives[selectedProduct!!.id],
             units = units,
+            askPrice = requestDiscount.takeIf { viewModel.changesPrice },
             customizationGroups = customizationGroups,
             customizationOptions = customizationOptions,
             onAddToCart = { cartItem ->
@@ -278,6 +279,7 @@ fun PosScreen(
             product = editingProduct!!,
             gives = gives[editingProduct.id],
             units = units,
+            askPrice = requestDiscount.takeIf { viewModel.changesPrice },
             customizationGroups = editCustomizationGroups,
             customizationOptions = editCustomizationOptions,
             onAddToCart = { updatedItem ->

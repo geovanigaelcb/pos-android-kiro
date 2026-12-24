@@ -30,5 +30,6 @@ data class ProductEntity(
     @ColumnInfo(defaultValue = "0")
     val sellsParts: Boolean = false,      // half of one can be sold (spec 30)
     val givesAmount: Double? = null,      // what one of it is, "1 TON"; null = not told (spec 31)
-    val givesUnit: String? = null
+    val givesUnit: String? = null,
+    val rentPer: String? = null           // name of a RentPer; null = it is sold (spec 34)
 )

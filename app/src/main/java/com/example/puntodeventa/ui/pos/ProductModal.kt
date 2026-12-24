@@ -58,7 +58,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.puntodeventa.data.local.CustomizationGroupEntity
 import com.example.puntodeventa.data.local.CustomizationOptionEntity
+import com.example.puntodeventa.data.model.MAX_RENT_TIMES
 import com.example.puntodeventa.data.model.Product
+import com.example.puntodeventa.data.model.RentPer
+import com.example.puntodeventa.data.model.quantityText
+import com.example.puntodeventa.data.model.shortDate
+import com.example.puntodeventa.ui.debts.MoneyField
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.material3.MaterialTheme
 import java.util.UUID
 
@@ -87,7 +95,9 @@ fun ProductModal(
     quickNotes: List<String> = emptyList(),
     /** What one of it is, when it is known. (spec 31, Req 1.3) */
     gives: Gives? = null,
-    units: List<StockUnit> = StockUnit.entries
+    units: List<StockUnit> = StockUnit.entries,
+    /** Asks for the password if needed and then lets the price be written; null when it is off. (spec 34, Req 4) */
+    askPrice: ((() -> Unit) -> Unit)? = null
 ) {
     val isEditMode = editingCartItem != null
 
@@ -113,6 +123,13 @@ fun ProductModal(
         if (measured == null) choose(value) else measured.quantityFor(value, typedIn)?.let(::choose)
     }
     fun said(value: Double) = if (measured == null) quantityLabel(value) else "${quantityLabel(value)} ${typedIn.short}"
+    // Null while the price is the one of the product. (spec 34, Req 4.2)
+    var priceText by remember { mutableStateOf(editingCartItem?.ownPrice?.let(::quantityText)) }
+    val ownPrice = priceText?.let(::typedAmount)
+    val rate = ownPrice ?: product.basePrice
+    // (spec 34, Req 3.2)
+    var rentTimes by remember { mutableIntStateOf(editingCartItem?.rentTimes ?: 1) }
+    val basePrice = if (product.rentPer == null) rate else cents(rate * rentTimes)
     var extraNotes by remember { mutableStateOf(editingCartItem?.extraNotes ?: "") }
 
     // For "multiple_checkboxes": track selected option IDs per group
@@ -153,7 +170,7 @@ fun ProductModal(
         checkboxSelections = checkboxSelections,
         radioSelections = radioSelections
     )
-    val totalPrice = calculateItemTotal(product.basePrice, selected.map { it.extraPrice }, quantity)
+    val totalPrice = calculateItemTotal(basePrice, selected.map { it.extraPrice }, quantity)
 
     // A tall, narrow sheet: options go top to bottom and the quantity stays always in reach.
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -174,7 +191,7 @@ fun ProductModal(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = "${money(product.basePrice)} ${if (gives != null) "por ${gives.text()}" else if (product.sellsParts) "completo" else "por pieza"}",
+                            text = "${money(rate)} ${if (product.rentPer != null) "por ${product.rentPer.one}" else if (gives != null) "por ${gives.text()}" else if (product.sellsParts) "completo" else "por pieza"}",
                             fontSize = 15.sp,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -186,6 +203,18 @@ fun ProductModal(
                                 color = MaterialTheme.colorScheme.primary
                             )
                         }
+                    }
+                }
+                if (askPrice != null || priceText != null) {
+                    if (priceText == null) {
+                        TextButton(onClick = { askPrice?.invoke { priceText = "" } }) { Text("Cambiar el precio", fontSize = 16.sp) }
+                    } else Row(
+                        Modifier.padding(top = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MoneyField("Precio solo para esta venta", priceText.orEmpty(), Modifier.weight(1f)) { priceText = it }
+                        TextButton(onClick = { priceText = null }) { Text("El de siempre") }
                     }
                 }
                 Column(
@@ -241,6 +270,7 @@ fun ProductModal(
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
+                product.rentPer?.let { per -> RentTime(per, rentTimes) { rentTimes = it } }
                 // First of all, because the buttons are only shortcuts. (spec 30, Req 1.2)
                 if (measurable != null) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -330,16 +360,19 @@ fun ProductModal(
                                     productId = product.id,
                                     productName = product.name,
                                     emoji = product.emoji,
-                                    basePrice = product.basePrice,
+                                    basePrice = basePrice,
                                     quantity = quantity,
                                     selectedCustomizations = selected,
                                     extraNotes = extraNotes,
                                     totalPrice = totalPrice,
-                                    categoryId = product.categoryId
+                                    categoryId = product.categoryId,
+                                    rentPer = product.rentPer?.name,
+                                    rentTimes = if (product.rentPer == null) 1 else rentTimes,
+                                    ownPrice = ownPrice
                                 )
                             )
                         },
-                        enabled = quantityFits,
+                        enabled = quantityFits && (priceText == null || ownPrice != null),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.weight(2f).height(60.dp)
                     ) {
@@ -352,6 +385,27 @@ fun ProductModal(
                     }
                 }
             }
+        }
+    }
+}
+
+/** For how long, and when it comes back. (spec 34, Req 3.2) */
+@Composable
+private fun RentTime(per: RentPer, times: Int, onChange: (Int) -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)
+    ) {
+        Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Lo renta ${per.text(times)}", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text("Regresa el ${shortDate(per.until(System.currentTimeMillis(), times))}", fontSize = 14.sp)
+            }
+            FilledTonalButton({ onChange(times - 1) }, enabled = times > 1) { Text("−", fontSize = 24.sp) }
+            Spacer(Modifier.width(8.dp))
+            FilledTonalButton({ onChange(times + 1) }, enabled = times < MAX_RENT_TIMES) { Text("+", fontSize = 24.sp) }
         }
     }
 }

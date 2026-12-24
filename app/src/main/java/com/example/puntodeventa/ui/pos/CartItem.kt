@@ -1,5 +1,7 @@
 package com.example.puntodeventa.ui.pos
 
+import com.example.puntodeventa.data.model.RentPer
+import com.example.puntodeventa.data.model.shortDate
 import kotlinx.serialization.Serializable
 
 /**
@@ -44,5 +46,19 @@ data class CartItem(
     val totalPrice: Double,
     val isDivider: Boolean = false,
     /** For the promotions of a category. */
-    val categoryId: String? = null
-)
+    val categoryId: String? = null,
+    /** Name of a RentPer; [basePrice] is then for the whole time, [rentTimes] of it. (spec 34, Req 3.2) */
+    val rentPer: String? = null,
+    val rentTimes: Int = 1,
+    /** The price written for this sale only, before the time it is rented. (spec 34, Req 4.2) */
+    val ownPrice: Double? = null
+) {
+    fun rentUntil(now: Long): Long? = RentPer.of(rentPer)?.until(now, rentTimes)
+
+    /** The notes, with how long it is rented and when it comes back. */
+    fun notesAt(now: Long): String {
+        val per = RentPer.of(rentPer) ?: return extraNotes
+        val rent = "Renta ${per.text(rentTimes)}, regresa ${shortDate(per.until(now, rentTimes))}"
+        return listOf(rent, extraNotes).filter { it.isNotBlank() }.joinToString(". ")
+    }
+}

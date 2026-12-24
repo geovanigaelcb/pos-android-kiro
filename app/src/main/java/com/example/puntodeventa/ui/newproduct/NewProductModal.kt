@@ -1,5 +1,7 @@
 package com.example.puntodeventa.ui.newproduct
 
+import com.example.puntodeventa.data.model.RentPer
+import androidx.compose.material3.FilterChip
 import com.example.puntodeventa.ui.inventory.UnitMenu
 import com.example.puntodeventa.ui.inventory.QuantityField
 import com.example.puntodeventa.data.model.parseQuantity
@@ -278,6 +280,33 @@ private fun NewProductFormContent(
                 )
             }
             AppSwitch(uiState.sellsParts, onCheckedChange = null)
+        }
+
+        // (spec 34, Req 3.1)
+        val rentPer = uiState.rentPer
+        Row(
+            Modifier.fillMaxWidth().toggleable(rentPer != null, role = Role.Switch) {
+                viewModel.setRentPer(if (it) RentPer.DAY else null)
+            }.padding(vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Se renta", fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (rentPer == null) "Para lo que prestas y te regresan, como una revolvedora"
+                    else "El precio de arriba es por ${rentPer.one}. Verás quién lo tiene en Rentas.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            AppSwitch(rentPer != null, onCheckedChange = null)
+        }
+        if (rentPer != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                RentPer.entries.forEach { per ->
+                    FilterChip(per == rentPer, { viewModel.setRentPer(per) }, { Text("Por ${per.one}") })
+                }
+            }
         }
 
         // ── Description field (Req 3.2) ──────────────────────────────────

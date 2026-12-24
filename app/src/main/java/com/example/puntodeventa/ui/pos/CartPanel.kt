@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.example.puntodeventa.data.model.MAX_QUANTITY_SOLD
+import com.example.puntodeventa.data.model.RentPer
 import com.example.puntodeventa.data.model.quantityLabel
 import com.example.puntodeventa.data.model.isSaidExactly
 import androidx.compose.ui.unit.sp
@@ -60,6 +61,8 @@ internal fun itemDetails(item: CartItem): String = buildList {
     item.selectedCustomizations.forEach {
         add(if (it.extraPrice > 0) "${it.optionName} +${money(it.extraPrice)}" else it.optionName)
     }
+    RentPer.of(item.rentPer)?.let { add("Renta por ${it.text(item.rentTimes)}") }
+    item.ownPrice?.let { add("Precio cambiado a ${money(it)}") }
     if (item.extraNotes.isNotBlank()) add("Nota: ${item.extraNotes}")
 }.joinToString(" · ")
 

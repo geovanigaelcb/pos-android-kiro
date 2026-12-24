@@ -46,8 +46,9 @@ private val OWED_COLOR = Color(0xFFE08A3C)
 private val TICKET_NUMBER = Regex("Ticket: (\\S+)")
 
 /** The number printed on the ticket, or null for orders saved without its text. */
-internal fun ticketNumberOf(order: OrderEntity): String? =
-    order.clientTicketText?.let { TICKET_NUMBER.find(it)?.groupValues?.get(1) }
+internal fun ticketNumberOf(order: OrderEntity): String? = ticketNumberIn(order.clientTicketText)
+
+internal fun ticketNumberIn(text: String?): String? = text?.let { TICKET_NUMBER.find(it)?.groupValues?.get(1) }
 
 @Composable
 fun TicketCard(

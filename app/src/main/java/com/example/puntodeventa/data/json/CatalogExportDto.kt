@@ -56,7 +56,9 @@ data class ProductDto(
     val sellsParts: Boolean? = null,
     /** 0 when it was not told; null in copies made before it existed. (spec 31) */
     val givesAmount: Double? = null,
-    val givesUnit: String? = null
+    val givesUnit: String? = null,
+    /** Empty when it is not rented; null in copies made before it existed. (spec 34) */
+    val rentPer: String? = null
 )
 
 /** One supply the product spends; [own] is the stock of the product itself, which has no name. */

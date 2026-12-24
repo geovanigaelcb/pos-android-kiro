@@ -11,7 +11,7 @@ enum class Area(val label: String, val detail: String) {
     PRODUCTS("Productos", "Precios, categorías, extras y notas"),
     TICKETS("Tickets", "Ver ventas anteriores y volver a imprimir"),
     DEBTS("Por cobrar", "Quién debe, anotar pagos y cambiar esos pedidos"),
-    CANCEL("Cancelar ventas y hacer descuentos", "Quitar una venta ya hecha o bajar el precio al cobrar"),
+    CANCEL("Cancelar ventas y hacer descuentos", "Quitar una venta ya hecha, bajar o cambiar el precio"),
     MENUS("Menús de Inicio", "Crear, cambiar o borrar menús"),
     TICKET_DESIGN("Diseño de los tickets", "Textos, tamaños y empezar desde 001"),
     SALES("Promociones y para llevar", "Crear promociones y elegir qué se pregunta al cobrar"),

@@ -6,6 +6,7 @@ import com.example.puntodeventa.data.local.CustomizationOptionEntity
 import com.example.puntodeventa.data.local.LeftRow
 import com.example.puntodeventa.data.local.ProductGives
 import com.example.puntodeventa.data.local.ProductSupplyEntity
+import com.example.puntodeventa.data.local.StockMoveEntity
 import com.example.puntodeventa.data.local.StockUnitEntity
 import com.example.puntodeventa.data.local.SupplyEntity
 import com.example.puntodeventa.data.local.SupplyRow
@@ -141,9 +142,19 @@ class InventoryRepository(private val database: AppDatabase) {
 
     // ── Inventory screen (Req 3) ─────────────────────────────────────────────
 
-    suspend fun add(id: String, amount: Double) = dao.add(id, amount)
+    /** Puts in, or takes out when it is less than 0, and writes down why. (spec 34, Req 2) */
+    suspend fun add(id: String, amount: Double, reason: String? = null) = database.withTransaction {
+        dao.add(id, amount)
+        dao.insertMove(StockMoveEntity(newId(), id, amount, reason, System.currentTimeMillis()))
+    }
 
-    suspend fun setStock(id: String, stock: Double) = dao.setStock(id, stock)
+    suspend fun setStock(id: String, stock: Double, reason: String? = null) = database.withTransaction {
+        val before = dao.find(id)?.stock ?: error("Ya no existe")
+        dao.setStock(id, stock)
+        dao.insertMove(StockMoveEntity(newId(), id, stock - before, reason, System.currentTimeMillis()))
+    }
+
+    fun moves(id: String): Flow<List<StockMoveEntity>> = dao.movesFlow(id)
 
     /** The id of the new ingredient. */
     suspend fun create(name: String, unit: StockUnit, stock: Double): String = database.withTransaction {
@@ -215,6 +226,8 @@ class InventoryRepository(private val database: AppDatabase) {
     suspend fun optionUses(): Map<String, CustomizationOptionEntity> = dao.optionsWithSupply().associateBy { it.id }
 
     suspend fun productsSoldByParts(): Set<String> = dao.soldByParts().toSet()
+
+    suspend fun productsRented(): Map<String, String> = dao.rented().associate { it.id to it.rentPer }
 
     suspend fun productGives(): Map<String, ProductGives> = dao.givesOnce().associateBy { it.id }
 

@@ -139,7 +139,7 @@ private fun ProductCard(product: Product, inCart: Double, left: Double?, low: Bo
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = String.format(Locale.US, "$%.2f", product.basePrice),
+                        text = String.format(Locale.US, "$%.2f", product.basePrice) + (product.rentPer?.let { " / ${it.one}" } ?: ""),
                         color = MaterialTheme.colorScheme.primary,
                         fontSize = 20.sp,
                         fontWeight = FontWeight.ExtraBold,

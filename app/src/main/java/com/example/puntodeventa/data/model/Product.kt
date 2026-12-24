@@ -14,5 +14,7 @@ data class Product(
     val sellsParts: Boolean = false,
     /** What one of it is, "1 TON"; null when it was not told. (spec 31, Req 1.1) */
     val givesAmount: Double? = null,
-    val givesUnit: String? = null
+    val givesUnit: String? = null,
+    /** It is rented and [basePrice] is for this long; null when it is sold. (spec 34, Req 3.1) */
+    val rentPer: RentPer? = null
 )

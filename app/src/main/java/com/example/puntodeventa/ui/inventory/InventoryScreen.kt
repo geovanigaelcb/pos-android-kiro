@@ -59,7 +59,6 @@ import com.example.puntodeventa.data.model.InventoryDraft
 import com.example.puntodeventa.data.model.Pantry
 import com.example.puntodeventa.data.model.StockMode
 import com.example.puntodeventa.data.model.StockUnit
-import com.example.puntodeventa.data.model.compatibleWith
 import com.example.puntodeventa.data.model.parseQuantity
 import com.example.puntodeventa.data.model.quantityText
 import com.example.puntodeventa.data.repository.NewUnit
@@ -76,8 +75,7 @@ private enum class Tab(val label: String) { PRODUCTS("Productos"), SUPPLIES("Ing
 private sealed interface Open {
     data object NewSupply : Open
     data object NewUnit : Open
-    data class Arrived(val item: Counted) : Open
-    data class Count(val item: Counted) : Open
+    data class Change(val item: Counted, val how: Adjust) : Open
     data class Limits(val row: SupplyRow, val unit: StockUnit) : Open
     data class Rename(val row: SupplyRow) : Open
     data class Users(val supplyId: String, val name: String, val unit: StockUnit) : Open
@@ -184,14 +182,14 @@ fun InventoryScreen(viewModel: InventoryViewModel) {
             viewModel.create(name, unit, stock) { id -> open = Open.Users(id, name.trim(), unit) }
         }
         Open.NewUnit -> NewUnitDialog(pantry.units, close) { viewModel.addUnit(it); close() }
-        is Open.Arrived -> QuantityDialog(
-            item = current.item, units = pantry.units, title = "¿Cuánto compraste?", field = "Compré",
-            confirm = "Sumar", onDismiss = close, valid = { it > 0 }, result = { current.item.stock + it }
-        ) { viewModel.add(current.item.id, it); close() }
-        is Open.Count -> QuantityDialog(
-            item = current.item, units = pantry.units, title = "¿Cuánto hay en realidad?", field = "Hay",
-            confirm = "Guardar", onDismiss = close, valid = { true }, result = { it }
-        ) { viewModel.count(current.item.id, it); close() }
+        // (spec 34, Req 2)
+        is Open.Change -> AdjustDialog(
+            name = current.item.name, stock = current.item.stock, unit = current.item.unit, units = pantry.units,
+            start = current.how, moves = viewModel.moves(current.item.id), onDismiss = close
+        ) { how, amount, reason ->
+            viewModel.adjust(current.item.id, how, amount, reason)
+            close()
+        }
         is Open.Limits -> LimitsDialog(current.row, current.unit, close) { min, cost ->
             viewModel.setLimits(current.row.id, min, cost)
             close()
@@ -292,8 +290,10 @@ private fun StockCard(
 
 @Composable
 private fun RowScope.CountButtons(item: Counted, onOpen: (Open) -> Unit) {
-    Button(onClick = { onOpen(Open.Arrived(item)) }, modifier = Modifier.weight(1f)) { Text("Sumar compra") }
-    OutlinedButton(onClick = { onOpen(Open.Count(item)) }, modifier = Modifier.weight(1f)) { Text("Corregir") }
+    val padding = PaddingValues(horizontal = 4.dp)
+    Button({ onOpen(Open.Change(item, Adjust.ADD)) }, Modifier.weight(1f), contentPadding = padding) { Text("Agregar", maxLines = 1) }
+    OutlinedButton({ onOpen(Open.Change(item, Adjust.TAKE)) }, Modifier.weight(1f), contentPadding = padding) { Text("Quitar", maxLines = 1) }
+    OutlinedButton({ onOpen(Open.Change(item, Adjust.SET)) }, Modifier.weight(1f), contentPadding = padding) { Text("Corregir", maxLines = 1) }
 }
 
 @Composable
@@ -420,38 +420,6 @@ private fun SetupDialog(
         }
         draft.error?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         DialogActions("Guardar", draft.error == null, onDismiss) { onSave(draft) }
-    }
-}
-
-@Composable
-private fun QuantityDialog(
-    item: Counted,
-    units: List<StockUnit>,
-    title: String,
-    field: String,
-    confirm: String,
-    onDismiss: () -> Unit,
-    valid: (Double) -> Boolean,
-    result: (Double) -> Double,
-    onConfirm: (Double) -> Unit
-) {
-    var text by remember { mutableStateOf("") }
-    var typedIn by remember { mutableStateOf(item.unit) }
-    val amount = parseQuantity(text)?.takeIf(valid)?.let { typedIn.convert(it, item.unit) }
-    AppDialog(onDismiss = onDismiss, wide = 520) {
-        DialogHeader(Icons.Rounded.Inventory2, title, "${item.name} · ahora: ${quantityText(item.stock)} ${item.unit.short}", onDismiss)
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            QuantityField(field, text, Modifier.weight(1f)) { text = it }
-            UnitMenu(typedIn, units.compatibleWith(item.unit)) { typedIn = it }
-        }
-        if (amount != null) {
-            Text(
-                "Quedará en ${quantityText(result(amount))} ${item.unit.short}",
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.SemiBold
-            )
-        }
-        DialogActions(confirm, amount != null, onDismiss) { amount?.let(onConfirm) }
     }
 }
 

@@ -14,6 +14,18 @@ import com.example.puntodeventa.data.model.ProfitSummary
 import com.example.puntodeventa.data.model.STATUS_CANCELLED
 import com.example.puntodeventa.data.model.UNPAID_SQL
 
+/** One rented line with who has it. (spec 34, Req 3.4) */
+data class Rental(
+    val itemId: String,
+    val productName: String,
+    val quantity: Double,
+    val until: Long,
+    val returnedAt: Long?,
+    val customerName: String?,
+    val since: Long,
+    val ticketText: String?
+)
+
 @Dao
 interface OrderDao {
 
@@ -103,6 +115,33 @@ interface OrderDao {
         WHERE i.orderId = :orderId ORDER BY c.rowid ASC
     """)
     suspend fun customizationsOnce(orderId: String): List<OrderItemCustomizationEntity>
+
+    // ── Rentals (spec 34, Req 3.4) ───────────────────────────────────────────
+
+    /** What is out, the first one due on top. */
+    @Query("""
+        SELECT i.id AS itemId, i.productName AS productName, i.quantity AS quantity, i.rentUntil AS until,
+               i.rentReturnedAt AS returnedAt, o.customerName AS customerName, o.timestamp AS since, o.clientTicketText AS ticketText
+        FROM order_items i INNER JOIN orders o ON o.id = i.orderId
+        WHERE i.rentUntil IS NOT NULL AND i.rentReturnedAt IS NULL AND o.status != '$STATUS_CANCELLED'
+        ORDER BY i.rentUntil ASC, i.rowid ASC
+    """)
+    fun rentedFlow(): kotlinx.coroutines.flow.Flow<List<Rental>>
+
+    @Query("""
+        SELECT i.id AS itemId, i.productName AS productName, i.quantity AS quantity, i.rentUntil AS until,
+               i.rentReturnedAt AS returnedAt, o.customerName AS customerName, o.timestamp AS since, o.clientTicketText AS ticketText
+        FROM order_items i INNER JOIN orders o ON o.id = i.orderId
+        WHERE i.rentUntil IS NOT NULL AND i.rentReturnedAt IS NOT NULL AND o.status != '$STATUS_CANCELLED'
+        ORDER BY i.rentReturnedAt DESC, i.rowid DESC LIMIT 100
+    """)
+    fun returnedFlow(): kotlinx.coroutines.flow.Flow<List<Rental>>
+
+    @Query("SELECT EXISTS(SELECT 1 FROM products WHERE rentPer IS NOT NULL) OR EXISTS(SELECT 1 FROM order_items WHERE rentUntil IS NOT NULL)")
+    fun rentsFlow(): kotlinx.coroutines.flow.Flow<Boolean>
+
+    @Query("SELECT * FROM order_items WHERE id = :id")
+    suspend fun itemById(id: String): OrderItemEntity?
 
     @Update
     suspend fun updateOrder(order: OrderEntity)
